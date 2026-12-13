@@ -30,19 +30,21 @@
       height: 100%;
       width: 100%;
       z-index: 1;
-      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      will-change: transform;
+      transition: transform 0.35s ease-out;
       transform-origin: 50% 60%;
     }
     body.mode-3d #map {
-      transform: rotateX(22deg) scale(1.32);
+      transform: rotateX(22deg) scale(1.26);
     }
     body.ride-fullscreen #map {
       position: absolute !important;
-      width: 220vmax !important;
-      height: 220vmax !important;
+      width: 155vmax !important;
+      height: 155vmax !important;
       left: 50% !important;
       top: 50% !important;
       transform-origin: 50% 50% !important;
+      transition: transform 0.25s linear;
       transform: translate(-50%, -50%) rotateZ(var(--map-bearing, 0deg));
     }
     body.mode-3d.ride-fullscreen #map {
@@ -278,7 +280,7 @@
 
         <!-- PRO FULL-SCREEN OVERLAY TOP: Turn-by-Turn Banner -->
         <div id="fs-top-hud" class="hidden absolute top-3 left-3 right-3 z-40 max-w-xl mx-auto">
-          <div class="bg-slate-950/90 backdrop-blur-md border border-emerald-500/40 rounded-2xl p-3.5 shadow-2xl flex items-center justify-between gap-3">
+          <div class="bg-slate-950/95 border border-emerald-500/40 rounded-2xl p-3.5 shadow-2xl flex items-center justify-between gap-3">
             <div class="flex items-center gap-3 min-w-0">
               <div class="w-12 h-12 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0 shadow-lg">
                 <i data-lucide="navigation-2" class="w-6 h-6"></i>
@@ -307,7 +309,7 @@
 
         <!-- PRO FULL-SCREEN OVERLAY BOTTOM: Speed, Remaining, Timer & Close -->
         <div id="fs-bottom-hud" class="hidden absolute bottom-3 left-3 right-3 z-40 max-w-xl mx-auto">
-          <div class="bg-slate-950/95 backdrop-blur-md border border-slate-700 rounded-2xl overflow-hidden shadow-2xl">
+          <div class="bg-slate-950/95 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl">
             <div class="w-full h-1.5 bg-slate-800">
               <div id="hud-progress-bar" class="h-full bg-gradient-to-l from-emerald-400 to-sky-400 transition-all duration-500" style="width: 0%"></div>
             </div>
@@ -407,7 +409,7 @@
     } catch (e) {}
 
     // Leaflet Map Setup (100% Canvas + Android WebView compatible) with 3D Perspective Stage
-    const map = L.map('map', { zoomControl: true }).setView([state.startLat, state.startLng], 14);
+    const map = L.map('map', { zoomControl: true, preferCanvas: true }).setView([state.startLat, state.startLng], 14);
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
       maxZoom: 19,
       attribution: 'Tiles &copy; Esri'
@@ -736,10 +738,10 @@
         lineJoin: 'round'
       }).addTo(routeLayer);
 
-      // Add dense continuous directional chevrons (>>>>>) every ~75m along the green route
+      // Lightweight pure-CSS directional chevrons (~48 max) for smooth 60fps mobile performance
       if (latLngs.length >= 2) {
-        const spacingKm = Math.max(0.06, (routeData.distance / 1000) / 260);
-        let accumKm = spacingKm * 0.4;
+        const spacingKm = Math.max(0.18, (routeData.distance / 1000) / 48);
+        let accumKm = Math.min(0.05, spacingKm * 0.3);
         for (let i = 0; i < latLngs.length - 1; i++) {
           const p1 = latLngs[i];
           const p2 = latLngs[i + 1];
@@ -753,9 +755,9 @@
             const lng = p1[1] + (p2[1] - p1[1]) * t;
             const arrowIcon = L.divIcon({
               className: 'route-dir-arrow',
-              html: `<div style="width:16px;height:16px;display:flex;align-items:center;justify-content:center;transform:rotate(${brg.toFixed(1)}deg);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M6 16L12 8L18 16" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`,
-              iconSize: [16, 16],
-              iconAnchor: [8, 8]
+              html: `<div style="width:12px;height:12px;transform:rotate(${brg.toFixed(0)}deg);display:flex;align-items:center;justify-content:center;"><span style="width:7px;height:7px;border-top:2.5px solid #fff;border-right:2.5px solid #fff;transform:rotate(-45deg);display:block;"></span></div>`,
+              iconSize: [12, 12],
+              iconAnchor: [6, 6]
             });
             L.marker([lat, lng], { icon: arrowIcon, interactive: false }).addTo(routeArrowsLayer);
             d += spacingKm;
@@ -893,7 +895,7 @@
       }
 
       if (state.ride.followMap) {
-        map.setView([lat, lng], Math.max(map.getZoom(), 16), { animate: true });
+        map.setView([lat, lng], Math.max(map.getZoom(), 16), { animate: false });
       }
 
       const totalKm = state.currentRoute ? state.currentRoute.distanceKm : state.targetKm;
@@ -1123,7 +1125,23 @@ ${trkpts}
       if (document.visibilityState === 'visible') requestWakeLock();
     });
 
+    // Auto-detect GPS location immediately on app launch
+    function autoLocateOnStart() {
+      if (!navigator.geolocation) return;
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          if (state.ride.active) return;
+          updateStartPoint(pos.coords.latitude, pos.coords.longitude, 'موقعك الحالي (تلقائي)');
+          map.setView([pos.coords.latitude, pos.coords.longitude], 15);
+          showToast('تم تحديد موقعك تلقائياً', 'success');
+        },
+        () => {},
+        { enableHighAccuracy: true, timeout: 8000, maximumAge: 30000 }
+      );
+    }
+
     renderHistory();
+    autoLocateOnStart();
   </script>
 </body>
 </html>
