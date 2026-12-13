@@ -77,6 +77,12 @@
       border: none !important;
       height: 100% !important;
     }
+    body.map-dark .leaflet-tile-pane {
+      filter: invert(100%) hue-rotate(180deg) brightness(86%) contrast(96%) saturate(85%);
+    }
+    body.map-dark #map-stage {
+      background: #020617;
+    }
     .leaflet-popup-content-wrapper {
       direction: rtl;
       text-align: right;
@@ -113,6 +119,10 @@
         </div>
       </div>
       <div class="flex items-center gap-2">
+        <button id="btn-night-toggle" type="button" title="الوضع الليلي للخريطة (توفير البطارية)" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-amber-300 transition cursor-pointer">
+          <i id="icon-night-hdr" data-lucide="moon" class="w-4 h-4"></i>
+          <span id="label-night-hdr" class="hidden sm:inline">ليلي</span>
+        </button>
         <button id="btn-3d-toggle" type="button" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-extrabold text-emerald-300 transition cursor-pointer">
           <i data-lucide="box" class="w-4 h-4"></i>
           <span id="label-3d-toggle">3D</span>
@@ -282,6 +292,9 @@
               </div>
             </div>
             <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btn-night-fs" type="button" title="الوضع الليلي" class="w-10 h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-amber-300 cursor-pointer">
+                <i id="icon-night-fs" data-lucide="moon" class="w-5 h-5"></i>
+              </button>
               <button id="btn-voice-toggle" type="button" title="الصوت" class="w-10 h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-emerald-400 cursor-pointer">
                 <i id="icon-voice" data-lucide="volume-2" class="w-5 h-5"></i>
               </button>
@@ -365,6 +378,7 @@
       numWaypoints: 4,
       speedKmh: 20,
       is3D: true,
+      nightMode: false,
       voiceEnabled: true,
       currentRoute: null,
       history: [],
@@ -389,6 +403,7 @@
     try {
       const saved = localStorage.getItem('cycling_loop_history_v2');
       if (saved) state.history = JSON.parse(saved) || [];
+      if (localStorage.getItem('cycling_loop_night') === '1') state.nightMode = true;
     } catch (e) {}
 
     // Leaflet Map Setup (100% Canvas + Android WebView compatible) with 3D Perspective Stage
@@ -417,6 +432,7 @@
 
     let riderMarker = null;
     let routeLayer = L.layerGroup().addTo(map);
+    let routeArrowsLayer = L.layerGroup().addTo(map);
     let waypointLayer = L.layerGroup().addTo(map);
     let riddenLayer = L.polyline([], { color: '#38bdf8', weight: 6, opacity: 0.95 }).addTo(map);
 
@@ -487,6 +503,35 @@
         window.speechSynthesis.speak(utter);
       } catch (e) {}
     }
+
+    const elBtnNightHdr = document.getElementById('btn-night-toggle');
+    const elBtnNightFs = document.getElementById('btn-night-fs');
+    const elIconNightHdr = document.getElementById('icon-night-hdr');
+    const elIconNightFs = document.getElementById('icon-night-fs');
+    const elLabelNightHdr = document.getElementById('label-night-hdr');
+
+    function applyNightMode() {
+      document.body.classList.toggle('map-dark', state.nightMode);
+      const iconName = state.nightMode ? 'sun' : 'moon';
+      elIconNightHdr.setAttribute('data-lucide', iconName);
+      elIconNightFs.setAttribute('data-lucide', iconName);
+      elLabelNightHdr.textContent = state.nightMode ? 'نهاري' : 'ليلي';
+      elBtnNightHdr.className = state.nightMode
+        ? 'inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-indigo-500/25 hover:bg-indigo-500/35 border border-indigo-400/50 text-xs font-extrabold text-indigo-200 transition cursor-pointer'
+        : 'inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-amber-300 transition cursor-pointer';
+      if (window.lucide) lucide.createIcons();
+    }
+
+    function toggleNightMode() {
+      state.nightMode = !state.nightMode;
+      try { localStorage.setItem('cycling_loop_night', state.nightMode ? '1' : '0'); } catch (e) {}
+      applyNightMode();
+      showToast(state.nightMode ? 'تم تفعيل الوضع الليلي لتوفير البطارية' : 'تم التحويل إلى الوضع النهاري', 'success');
+    }
+
+    elBtnNightHdr.addEventListener('click', toggleNightMode);
+    elBtnNightFs.addEventListener('click', toggleNightMode);
+    applyNightMode();
 
     elBtn3D.addEventListener('click', () => {
       state.is3D = !state.is3D;
@@ -678,6 +723,7 @@
 
     function renderRoute(routeData, waypoints, isFallback = false) {
       routeLayer.clearLayers();
+      routeArrowsLayer.clearLayers();
       waypointLayer.clearLayers();
       riddenLayer.setLatLngs([]);
 
@@ -689,6 +735,34 @@
         opacity: 0.95,
         lineJoin: 'round'
       }).addTo(routeLayer);
+
+      // Add dense continuous directional chevrons (>>>>>) every ~75m along the green route
+      if (latLngs.length >= 2) {
+        const spacingKm = Math.max(0.06, (routeData.distance / 1000) / 260);
+        let accumKm = spacingKm * 0.4;
+        for (let i = 0; i < latLngs.length - 1; i++) {
+          const p1 = latLngs[i];
+          const p2 = latLngs[i + 1];
+          const segKm = haversineKm(p1[0], p1[1], p2[0], p2[1]);
+          if (segKm <= 0) continue;
+          const brg = calculateBearing(p1[0], p1[1], p2[0], p2[1]);
+          let d = accumKm;
+          while (d <= segKm) {
+            const t = d / segKm;
+            const lat = p1[0] + (p2[0] - p1[0]) * t;
+            const lng = p1[1] + (p2[1] - p1[1]) * t;
+            const arrowIcon = L.divIcon({
+              className: 'route-dir-arrow',
+              html: `<div style="width:16px;height:16px;display:flex;align-items:center;justify-content:center;transform:rotate(${brg.toFixed(1)}deg);"><svg width="13" height="13" viewBox="0 0 24 24" fill="none"><path d="M6 16L12 8L18 16" stroke="#ffffff" stroke-width="3.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>`,
+              iconSize: [16, 16],
+              iconAnchor: [8, 8]
+            });
+            L.marker([lat, lng], { icon: arrowIcon, interactive: false }).addTo(routeArrowsLayer);
+            d += spacingKm;
+          }
+          accumKm = d - segKm;
+        }
+      }
 
       waypoints.forEach((wp, idx) => {
         const icon = L.divIcon({
@@ -1033,6 +1107,20 @@ ${trkpts}
       a.remove();
       URL.revokeObjectURL(url);
       showToast('تم تحميل ملف GPX', 'success');
+    });
+
+    // Keep screen awake via Wake Lock API (for browser/PWA usage)
+    let wakeLock = null;
+    async function requestWakeLock() {
+      try {
+        if ('wakeLock' in navigator) {
+          wakeLock = await navigator.wakeLock.request('screen');
+        }
+      } catch (e) {}
+    }
+    requestWakeLock();
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible') requestWakeLock();
     });
 
     renderHistory();
