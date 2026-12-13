@@ -2,26 +2,80 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>مسار الدراجة العشوائي — مخطط الطرق الدائرية</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>مسار الدراجة الدائري 3D — ملاحة احترافية</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
   <style>
-    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap');
+    @import url('https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&display=swap');
     body {
       font-family: 'Cairo', 'Inter', system-ui, -apple-system, sans-serif;
     }
-    #map {
-      height: 460px;
+    #map-stage {
+      height: 440px;
       width: 100%;
-      z-index: 1;
+      overflow: hidden;
+      perspective: 950px;
+      background: #0f172a;
+      position: relative;
     }
     @media (min-width: 1024px) {
-      #map {
+      #map-stage {
         height: 580px;
       }
+    }
+    #map {
+      height: 100%;
+      width: 100%;
+      z-index: 1;
+      transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+      transform-origin: 50% 60%;
+    }
+    body.mode-3d #map {
+      transform: rotateX(22deg) scale(1.32);
+    }
+    body.ride-fullscreen #map {
+      position: absolute !important;
+      width: 220vmax !important;
+      height: 220vmax !important;
+      left: 50% !important;
+      top: 50% !important;
+      transform-origin: 50% 50% !important;
+      transform: translate(-50%, -50%) rotateZ(var(--map-bearing, 0deg));
+    }
+    body.mode-3d.ride-fullscreen #map {
+      transform: translate(-50%, -50%) rotateX(34deg) rotateZ(var(--map-bearing, 0deg));
+    }
+    body.ride-fullscreen .leaflet-control-container {
+      display: none !important;
+    }
+    /* Full-Screen Pro Navigation Mode */
+    body.ride-fullscreen {
+      overflow: hidden;
+    }
+    body.ride-fullscreen #main-header,
+    body.ride-fullscreen #planner-column,
+    body.ride-fullscreen #steps-card {
+      display: none !important;
+    }
+    body.ride-fullscreen #main-layout {
+      padding: 0 !important;
+      margin: 0 !important;
+      max-width: 100% !important;
+      display: block !important;
+    }
+    body.ride-fullscreen #map-column {
+      width: 100vw !important;
+      height: 100vh !important;
+      height: 100dvh !important;
+    }
+    body.ride-fullscreen #map-wrapper,
+    body.ride-fullscreen #map-stage {
+      border-radius: 0 !important;
+      border: none !important;
+      height: 100% !important;
     }
     .leaflet-popup-content-wrapper {
       direction: rtl;
@@ -31,40 +85,55 @@
     input[type="range"] {
       accent-color: #10b981;
     }
+    @keyframes pulseRing {
+      0% { transform: scale(0.9); opacity: 0.9; }
+      70% { transform: scale(2.1); opacity: 0; }
+      100% { transform: scale(2.1); opacity: 0; }
+    }
+    .gps-pulse {
+      animation: pulseRing 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+    }
   </style>
 </head>
-<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col">
+<body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col mode-3d">
 
   <!-- Header -->
-  <header class="bg-slate-900/90 border-b border-slate-800 sticky top-0 z-30 backdrop-blur">
+  <header id="main-header" class="bg-slate-900/95 border-b border-slate-800 sticky top-0 z-30 backdrop-blur">
     <div class="max-w-6xl mx-auto px-4 py-3 flex items-center justify-between gap-3">
       <div class="flex items-center gap-3">
         <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
           <i data-lucide="bike" class="w-6 h-6"></i>
         </div>
         <div>
-          <h1 class="text-lg sm:text-xl font-extrabold text-white leading-tight">مسار الدراجة الدائري</h1>
-          <p class="text-xs text-slate-400">توليد طرق عشوائية على الخريطة من نقطة البداية وإليها</p>
+          <h1 class="text-base sm:text-xl font-extrabold text-white leading-tight flex items-center gap-2">
+            <span>مسار الدراجة الدائري</span>
+            <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">3D</span>
+          </h1>
+          <p class="text-[11px] sm:text-xs text-slate-400">خريطة ثلاثية الأبعاد وملاحة احترافية داخل التطبيق</p>
         </div>
       </div>
       <div class="flex items-center gap-2">
+        <button id="btn-3d-toggle" type="button" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-extrabold text-emerald-300 transition cursor-pointer">
+          <i data-lucide="box" class="w-4 h-4"></i>
+          <span id="label-3d-toggle">3D</span>
+        </button>
         <button id="btn-gps" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-semibold text-emerald-400 transition cursor-pointer">
           <i data-lucide="locate-fixed" class="w-4 h-4"></i>
-          <span>موقعي الحالي</span>
+          <span>موقعي</span>
         </button>
       </div>
     </div>
   </header>
 
   <!-- Toast Banner -->
-  <div id="toast" class="hidden fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl shadow-xl border text-sm font-semibold transition-all max-w-md text-center"></div>
+  <div id="toast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl shadow-xl border text-sm font-semibold transition-all max-w-md text-center"></div>
 
   <!-- Main Content -->
-  <main class="max-w-6xl w-full mx-auto px-4 py-5 grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1">
+  <main id="main-layout" class="max-w-6xl w-full mx-auto px-4 py-4 grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1">
 
-    <!-- Controls Panel -->
-    <section class="lg:col-span-4 flex flex-col gap-4">
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg space-y-5">
+    <!-- Planner Column -->
+    <section id="planner-column" class="lg:col-span-4 flex flex-col gap-4 order-2 lg:order-1">
+      <div id="planner-card" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg space-y-4">
 
         <!-- Start Point Info -->
         <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3.5">
@@ -75,7 +144,7 @@
             </span>
             <span class="text-[11px] text-emerald-400/90 bg-emerald-500/10 px-2 py-0.5 rounded-full">انقر على الخريطة للتغيير</span>
           </div>
-          <p id="start-coords" class="text-sm font-mono text-slate-200 dir-ltr text-left">21.42250, 39.82330</p>
+          <p id="start-coords" class="text-sm font-mono text-slate-200 text-left" dir="ltr">21.42250, 39.82330</p>
           <p id="start-label" class="text-xs text-slate-400 mt-1">مكة المكرمة (افتراضي)</p>
         </div>
 
@@ -97,7 +166,7 @@
         <!-- Loop Complexity & Speed -->
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label for="waypoints-select" class="block text-xs font-bold text-slate-400 mb-1.5">شكل المسار الدائري</label>
+            <label for="waypoints-select" class="block text-xs font-bold text-slate-400 mb-1.5">شكل المسار</label>
             <select id="waypoints-select" class="w-full bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs sm:text-sm text-slate-200 focus:outline-none focus:border-emerald-500">
               <option value="3">مثلث (3 نقاط)</option>
               <option value="4" selected>دائري متوازن (4 نقاط)</option>
@@ -115,19 +184,31 @@
         </div>
 
         <!-- Generate Button -->
-        <button id="btn-generate" type="button" class="w-full py-3.5 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-extrabold text-base shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition cursor-pointer">
+        <button id="btn-generate" type="button" class="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm sm:text-base shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition cursor-pointer">
           <i data-lucide="shuffle" class="w-5 h-5"></i>
-          <span id="btn-generate-text">توليد مسار دائري عشوائي</span>
+          <span>توليد مسار دائري عشوائي</span>
         </button>
+
+        <!-- Start Ride Inside App Button -->
+        <div id="start-ride-actions" class="hidden space-y-2 pt-2 border-t border-slate-800">
+          <button id="btn-start-ride" type="button" class="w-full py-3.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.99] text-slate-950 font-extrabold text-base shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 transition cursor-pointer">
+            <i data-lucide="navigation" class="w-5 h-5 fill-current"></i>
+            <span>ابدأ الرحلة على الخريطة 3D</span>
+          </button>
+          <button id="btn-simulate-ride" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-300 flex items-center justify-center gap-1.5 transition cursor-pointer">
+            <i data-lucide="fast-forward" class="w-3.5 h-3.5 text-sky-400"></i>
+            <span>معاينة حية (محاكاة 3D)</span>
+          </button>
+        </div>
 
         <!-- Stats Cards -->
         <div class="grid grid-cols-3 gap-2.5 pt-1">
           <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
-            <div class="text-[11px] text-slate-400 mb-0.5">المسافة الفعلية</div>
+            <div class="text-[11px] text-slate-400 mb-0.5">المسافة</div>
             <div id="stat-distance" class="text-base font-extrabold text-white">—</div>
           </div>
           <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
-            <div class="text-[11px] text-slate-400 mb-0.5">الوقت المتوقع</div>
+            <div class="text-[11px] text-slate-400 mb-0.5">الوقت</div>
             <div id="stat-duration" class="text-base font-extrabold text-white">—</div>
           </div>
           <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3 text-center">
@@ -136,18 +217,23 @@
           </div>
         </div>
 
-        <!-- Action Buttons -->
-        <div class="grid grid-cols-2 gap-2.5">
-          <button id="btn-gpx" type="button" disabled class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed border border-slate-700 text-xs font-bold text-slate-200 flex items-center justify-center gap-1.5 transition cursor-pointer">
-            <i data-lucide="download" class="w-4 h-4 text-emerald-400"></i>
-            <span>تحميل GPX</span>
-          </button>
-          <button id="btn-gmaps" type="button" disabled class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed border border-slate-700 text-xs font-bold text-slate-200 flex items-center justify-center gap-1.5 transition cursor-pointer">
-            <i data-lucide="navigation" class="w-4 h-4 text-sky-400"></i>
-            <span>فتح في الخرائط</span>
-          </button>
-        </div>
+        <!-- Secondary Export -->
+        <button id="btn-gpx" type="button" disabled class="w-full py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed border border-slate-700 text-xs font-bold text-slate-200 flex items-center justify-center gap-1.5 transition cursor-pointer">
+          <i data-lucide="download" class="w-4 h-4 text-emerald-400"></i>
+          <span>حفظ ملف GPX</span>
+        </button>
+      </div>
 
+      <!-- Ride Summary Card -->
+      <div id="ride-summary-card" class="hidden bg-slate-900 border border-emerald-500/50 rounded-2xl p-4 shadow-lg space-y-3">
+        <div class="flex items-center justify-between">
+          <h2 class="text-sm font-extrabold text-emerald-400 flex items-center gap-1.5">
+            <i data-lucide="award" class="w-5 h-5"></i>
+            ملخص الرحلة المكتملة
+          </h2>
+          <button id="btn-close-summary" type="button" class="text-xs text-slate-400 hover:text-white cursor-pointer">إغلاق</button>
+        </div>
+        <div id="summary-stats" class="grid grid-cols-3 gap-2 text-center text-xs"></div>
       </div>
 
       <!-- Saved / Recent History -->
@@ -155,37 +241,114 @@
         <div class="flex items-center justify-between mb-2.5">
           <h2 class="text-sm font-bold text-slate-200 flex items-center gap-1.5">
             <i data-lucide="history" class="w-4 h-4 text-emerald-400"></i>
-            آخر المسارات المولدة
+            سجل الرحلات
           </h2>
           <button id="btn-clear-history" type="button" class="text-xs text-slate-400 hover:text-rose-400 transition cursor-pointer">مسح</button>
         </div>
         <div id="history-list" class="space-y-2 text-xs text-slate-400">
-          <p class="text-slate-500 text-center py-2">لم يتم توليد مسارات بعد.</p>
+          <p class="text-slate-500 text-center py-2">لم يتم تسجيل رحلات بعد.</p>
         </div>
       </div>
     </section>
 
-    <!-- Map & Directions Panel -->
-    <section class="lg:col-span-8 flex flex-col gap-4">
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg relative">
-        <div id="map"></div>
-        <div id="map-loading" class="hidden absolute inset-0 bg-slate-950/70 backdrop-blur-sm z-20 flex flex-col items-center justify-center gap-3">
+    <!-- Map & Directions Column -->
+    <section id="map-column" class="lg:col-span-8 flex flex-col gap-4 order-1 lg:order-2">
+      <div id="map-wrapper" class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg relative">
+        <div id="map-stage">
+          <div id="map"></div>
+          <!-- Subtle top horizon gradient in 3D mode -->
+          <div class="pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-slate-950/50 to-transparent z-10"></div>
+        </div>
+
+        <!-- Loading Overlay -->
+        <div id="map-loading" class="hidden absolute inset-0 bg-slate-950/75 backdrop-blur-sm z-30 flex flex-col items-center justify-center gap-3">
           <div class="w-10 h-10 border-4 border-emerald-500/30 border-t-emerald-400 rounded-full animate-spin"></div>
           <p class="text-sm font-bold text-emerald-300">جاري رسم المسار الدائري على الطرق...</p>
+        </div>
+
+        <!-- PRO FULL-SCREEN OVERLAY TOP: Turn-by-Turn Banner -->
+        <div id="fs-top-hud" class="hidden absolute top-3 left-3 right-3 z-40 max-w-xl mx-auto">
+          <div class="bg-slate-950/90 backdrop-blur-md border border-emerald-500/40 rounded-2xl p-3.5 shadow-2xl flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+              <div class="w-12 h-12 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0 shadow-lg">
+                <i data-lucide="navigation-2" class="w-6 h-6"></i>
+              </div>
+              <div class="min-w-0">
+                <div class="flex items-center gap-2">
+                  <span id="live-next-dist" class="text-sm font-mono font-extrabold text-emerald-400">—</span>
+                  <span class="text-[11px] text-slate-400">التوجيه القادم</span>
+                </div>
+                <p id="live-next-instruction" class="text-sm sm:text-base font-extrabold text-white truncate">انطلق على المسار المحدد بالأخضر</p>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="btn-voice-toggle" type="button" title="الصوت" class="w-10 h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-emerald-400 cursor-pointer">
+                <i id="icon-voice" data-lucide="volume-2" class="w-5 h-5"></i>
+              </button>
+              <button id="btn-recenter" type="button" title="توسيط موقعي" class="w-10 h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-sky-400 cursor-pointer">
+                <i data-lucide="crosshair" class="w-5 h-5"></i>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- PRO FULL-SCREEN OVERLAY BOTTOM: Speed, Remaining, Timer & Close -->
+        <div id="fs-bottom-hud" class="hidden absolute bottom-3 left-3 right-3 z-40 max-w-xl mx-auto">
+          <div class="bg-slate-950/95 backdrop-blur-md border border-slate-700 rounded-2xl overflow-hidden shadow-2xl">
+            <div class="w-full h-1.5 bg-slate-800">
+              <div id="hud-progress-bar" class="h-full bg-gradient-to-l from-emerald-400 to-sky-400 transition-all duration-500" style="width: 0%"></div>
+            </div>
+
+            <div class="p-3.5 sm:p-4 space-y-3">
+              <div class="grid grid-cols-4 gap-2 text-center items-center">
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-2 px-1">
+                  <div class="text-[10px] text-slate-400">السرعة</div>
+                  <div id="hud-speed" class="text-lg sm:text-xl font-mono font-black text-sky-400 leading-tight">0</div>
+                  <div class="text-[10px] text-slate-500">كم/س</div>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-2 px-1">
+                  <div class="text-[10px] text-slate-400">المتبقي</div>
+                  <div id="hud-remaining" class="text-lg sm:text-xl font-mono font-black text-amber-400 leading-tight">—</div>
+                  <div class="text-[10px] text-slate-500">كم</div>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-2 px-1">
+                  <div class="text-[10px] text-slate-400">المقطوع</div>
+                  <div id="hud-covered" class="text-lg sm:text-xl font-mono font-black text-emerald-400 leading-tight">0.0</div>
+                  <div class="text-[10px] text-slate-500">كم</div>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-2 px-1">
+                  <div class="text-[10px] text-slate-400">الوقت</div>
+                  <div id="hud-timer" class="text-base sm:text-lg font-mono font-black text-white leading-tight mt-0.5">00:00</div>
+                  <div id="hud-progress-pct" class="text-[10px] text-emerald-400 font-bold">0%</div>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-2 gap-2.5">
+                <button id="btn-pause-ride" type="button" class="py-2.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 font-bold text-sm flex items-center justify-center gap-1.5 transition cursor-pointer">
+                  <i data-lucide="pause" class="w-4 h-4"></i>
+                  <span id="btn-pause-text">إيقاف مؤقت</span>
+                </button>
+                <button id="btn-finish-ride" type="button" class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/20 transition cursor-pointer">
+                  <i data-lucide="x-circle" class="w-4 h-4"></i>
+                  <span>إغلاق وإنهاء الرحلة</span>
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       </div>
 
       <!-- Turn-by-turn / Route Info -->
-      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+      <div id="steps-card" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
         <div class="flex items-center justify-between mb-3">
           <h2 class="text-sm font-bold text-slate-200 flex items-center gap-1.5">
             <i data-lucide="route" class="w-4 h-4 text-emerald-400"></i>
-            تفاصيل المسار الدائري
+            خطوات المسار الدائري
           </h2>
           <span id="route-status-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400">جاهز للتوليد</span>
         </div>
         <div id="steps-container" class="max-h-48 overflow-y-auto space-y-1.5 text-xs text-slate-300 pr-1">
-          <p class="text-slate-500">اختر المسافة المطلوبة ثم اضغط على «توليد مسار دائري عشوائي» لبدء الرحلة.</p>
+          <p class="text-slate-500">اختر المسافة المطلوبة ثم اضغط «توليد مسار دائري عشوائي» ثم «ابدأ الرحلة على الخريطة 3D».</p>
         </div>
       </div>
     </section>
@@ -193,29 +356,43 @@
   </main>
 
   <script>
-    // Initialize icons
-    if (window.lucide) {
-      lucide.createIcons();
-    }
+    if (window.lucide) lucide.createIcons();
 
-    // Default start: Makkah, Saudi Arabia
     const state = {
       startLat: 21.42250,
       startLng: 39.82330,
       targetKm: 15,
       numWaypoints: 4,
       speedKmh: 20,
-      currentRoute: null, // { coords: [[lat, lng]...], waypoints: [[lat, lng]...], distanceKm, steps }
-      history: []
+      is3D: true,
+      voiceEnabled: true,
+      currentRoute: null,
+      history: [],
+      ride: {
+        active: false,
+        paused: false,
+        simulating: false,
+        followMap: true,
+        watchId: null,
+        timerId: null,
+        simId: null,
+        elapsedSec: 0,
+        coveredKm: 0,
+        currentSpeedKmh: 0,
+        lastPos: null,
+        lastTimeMs: null,
+        riddenCoords: [],
+        lastSpokenStepIdx: -1
+      }
     };
 
     try {
-      const saved = localStorage.getItem('cycling_loop_history_v1');
+      const saved = localStorage.getItem('cycling_loop_history_v2');
       if (saved) state.history = JSON.parse(saved) || [];
     } catch (e) {}
 
-    // Initialize Leaflet map with ArcGIS World Street Map (no-referrer safe)
-    const map = L.map('map', { zoomControl: true }).setView([state.startLat, state.startLng], 13);
+    // Leaflet Map Setup (100% Canvas + Android WebView compatible) with 3D Perspective Stage
+    const map = L.map('map', { zoomControl: true }).setView([state.startLat, state.startLng], 14);
     L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
       maxZoom: 19,
       attribution: 'Tiles &copy; Esri'
@@ -228,13 +405,22 @@
       iconAnchor: [10, 10]
     });
 
-    let startMarker = L.marker([state.startLat, state.startLng], { icon: startIcon, draggable: true }).addTo(map);
+    const riderIcon = L.divIcon({
+      className: 'custom-rider-marker',
+      html: '<div style="position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;"><div class="gps-pulse" style="position:absolute;width:28px;height:28px;border-radius:50%;background:rgba(56,189,248,0.5);"></div><div style="width:16px;height:16px;border-radius:50%;background:#38bdf8;border:3px solid #ffffff;box-shadow:0 2px 10px rgba(0,0,0,0.7);"></div></div>',
+      iconSize: [28, 28],
+      iconAnchor: [14, 14]
+    });
+
+    let startMarker = L.marker([state.startLat, state.startLat ? state.startLng : 39.82330], { icon: startIcon, draggable: true }).addTo(map);
     startMarker.bindPopup('<b>نقطة البداية والنهاية</b><br>اسحب العلامة أو انقر على الخريطة');
 
+    let riderMarker = null;
     let routeLayer = L.layerGroup().addTo(map);
     let waypointLayer = L.layerGroup().addTo(map);
+    let riddenLayer = L.polyline([], { color: '#38bdf8', weight: 6, opacity: 0.95 }).addTo(map);
 
-    // DOM Elements
+    // Elements
     const elStartCoords = document.getElementById('start-coords');
     const elStartLabel = document.getElementById('start-label');
     const elSlider = document.getElementById('distance-slider');
@@ -242,9 +428,16 @@
     const elWaypoints = document.getElementById('waypoints-select');
     const elSpeed = document.getElementById('speed-select');
     const elBtnGenerate = document.getElementById('btn-generate');
+    const elStartRideActions = document.getElementById('start-ride-actions');
+    const elBtnStartRide = document.getElementById('btn-start-ride');
+    const elBtnSimRide = document.getElementById('btn-simulate-ride');
+    const elBtn3D = document.getElementById('btn-3d-toggle');
+    const elLabel3D = document.getElementById('label-3d-toggle');
     const elBtnGps = document.getElementById('btn-gps');
     const elBtnGpx = document.getElementById('btn-gpx');
-    const elBtnGmaps = document.getElementById('btn-gmaps');
+    const elBtnVoice = document.getElementById('btn-voice-toggle');
+    const elIconVoice = document.getElementById('icon-voice');
+    const elBtnRecenter = document.getElementById('btn-recenter');
     const elBtnClearHistory = document.getElementById('btn-clear-history');
     const elStatDist = document.getElementById('stat-distance');
     const elStatDur = document.getElementById('stat-duration');
@@ -255,20 +448,89 @@
     const elHistory = document.getElementById('history-list');
     const elToast = document.getElementById('toast');
 
+    const elFsTopHud = document.getElementById('fs-top-hud');
+    const elFsBottomHud = document.getElementById('fs-bottom-hud');
+    const elLiveNextDist = document.getElementById('live-next-dist');
+    const elLiveNextInst = document.getElementById('live-next-instruction');
+    const elHudTimer = document.getElementById('hud-timer');
+    const elHudSpeed = document.getElementById('hud-speed');
+    const elHudCovered = document.getElementById('hud-covered');
+    const elHudRemaining = document.getElementById('hud-remaining');
+    const elHudPct = document.getElementById('hud-progress-pct');
+    const elHudBar = document.getElementById('hud-progress-bar');
+    const elBtnPause = document.getElementById('btn-pause-ride');
+    const elBtnPauseText = document.getElementById('btn-pause-text');
+    const elBtnFinish = document.getElementById('btn-finish-ride');
+    const elSummaryCard = document.getElementById('ride-summary-card');
+    const elSummaryStats = document.getElementById('summary-stats');
+    const elBtnCloseSummary = document.getElementById('btn-close-summary');
+
     let toastTimer = null;
     function showToast(msg, type = 'info') {
       clearTimeout(toastTimer);
       elToast.textContent = msg;
-      elToast.className = 'fixed bottom-5 left-1/2 -translate-x-1/2 z-50 px-4 py-2.5 rounded-xl shadow-xl border text-sm font-semibold transition-all max-w-md text-center';
-      if (type === 'error') {
-        elToast.classList.add('bg-rose-950', 'border-rose-700', 'text-rose-200');
-      } else if (type === 'success') {
-        elToast.classList.add('bg-emerald-950', 'border-emerald-700', 'text-emerald-200');
-      } else {
-        elToast.classList.add('bg-slate-900', 'border-slate-700', 'text-slate-100');
-      }
+      elToast.className = 'fixed top-20 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl shadow-xl border text-sm font-semibold transition-all max-w-md text-center';
+      if (type === 'error') elToast.classList.add('bg-rose-950', 'border-rose-700', 'text-rose-200');
+      else if (type === 'success') elToast.classList.add('bg-emerald-950', 'border-emerald-700', 'text-emerald-200');
+      else elToast.classList.add('bg-slate-900', 'border-slate-700', 'text-slate-100');
       elToast.classList.remove('hidden');
-      toastTimer = setTimeout(() => elToast.classList.add('hidden'), 3800);
+      toastTimer = setTimeout(() => elToast.classList.add('hidden'), 3200);
+    }
+
+    function speakArabic(text) {
+      if (!state.voiceEnabled || !('speechSynthesis' in window)) return;
+      try {
+        window.speechSynthesis.cancel();
+        const utter = new SpeechSynthesisUtterance(text);
+        utter.lang = 'ar-SA';
+        utter.rate = 1.0;
+        window.speechSynthesis.speak(utter);
+      } catch (e) {}
+    }
+
+    elBtn3D.addEventListener('click', () => {
+      state.is3D = !state.is3D;
+      document.body.classList.toggle('mode-3d', state.is3D);
+      elLabel3D.textContent = state.is3D ? '3D' : '2D';
+      setTimeout(() => map.invalidateSize(), 300);
+      showToast(state.is3D ? 'تم تفعيل العرض ثلاثي الأبعاد 3D' : 'تم التحويل إلى العرض المسطح 2D');
+    });
+
+    elBtnVoice.addEventListener('click', () => {
+      state.voiceEnabled = !state.voiceEnabled;
+      elIconVoice.setAttribute('data-lucide', state.voiceEnabled ? 'volume-2' : 'volume-x');
+      elIconVoice.className = state.voiceEnabled ? 'w-5 h-5 text-emerald-400' : 'w-5 h-5 text-slate-500';
+      if (window.lucide) lucide.createIcons();
+      showToast(state.voiceEnabled ? 'تم تفعيل الصوت' : 'تم كتم الصوت');
+    });
+
+    elBtnRecenter.addEventListener('click', () => {
+      state.ride.followMap = true;
+      if (state.ride.lastPos) {
+        map.setView(state.ride.lastPos, 17, { animate: true });
+      }
+      showToast('تم توسيط الخريطة على موقعك');
+    });
+
+    map.on('dragstart', () => {
+      if (state.ride.active) state.ride.followMap = false;
+    });
+
+    function calculateBearing(lat1, lon1, lat2, lon2) {
+      const y = Math.sin((lon2 - lon1) * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180);
+      const x = Math.cos(lat1 * Math.PI / 180) * Math.sin(lat2 * Math.PI / 180) -
+                Math.sin(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) * Math.cos((lon2 - lon1) * Math.PI / 180);
+      return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+    }
+
+    function haversineKm(lat1, lon1, lat2, lon2) {
+      const R = 6371;
+      const dLat = (lat2 - lat1) * Math.PI / 180;
+      const dLon = (lon2 - lon1) * Math.PI / 180;
+      const a = Math.sin(dLat / 2) ** 2 +
+        Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+        Math.sin(dLon / 2) ** 2;
+      return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
     }
 
     function updateStartPoint(lat, lng, label) {
@@ -280,11 +542,13 @@
     }
 
     map.on('click', (e) => {
+      if (state.ride.active) return;
       updateStartPoint(e.latlng.lat, e.latlng.lng, 'نقطة محددة على الخريطة');
       showToast('تم تحديث نقطة البداية والنهاية', 'success');
     });
 
     startMarker.on('dragend', () => {
+      if (state.ride.active) return;
       const pos = startMarker.getLatLng();
       updateStartPoint(pos.lat, pos.lng, 'نقطة محددة على الخريطة');
     });
@@ -298,11 +562,9 @@
     function updatePresetHighlight() {
       document.querySelectorAll('.preset-dist').forEach(btn => {
         const d = Number(btn.dataset.dist);
-        if (d === state.targetKm) {
-          btn.className = 'preset-dist flex-1 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition cursor-pointer';
-        } else {
-          btn.className = 'preset-dist flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700 transition cursor-pointer';
-        }
+        btn.className = d === state.targetKm
+          ? 'preset-dist flex-1 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition cursor-pointer'
+          : 'preset-dist flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700 transition cursor-pointer';
       });
     }
 
@@ -315,62 +577,43 @@
       });
     });
 
-    elWaypoints.addEventListener('change', () => {
-      state.numWaypoints = Number(elWaypoints.value);
-    });
-
+    elWaypoints.addEventListener('change', () => { state.numWaypoints = Number(elWaypoints.value); });
     elSpeed.addEventListener('change', () => {
       state.speedKmh = Number(elSpeed.value);
-      if (state.currentRoute) {
-        updateStatsDisplay(state.currentRoute.distanceKm);
-      }
+      if (state.currentRoute) updateStatsDisplay(state.currentRoute.distanceKm);
     });
 
     elBtnGps.addEventListener('click', () => {
       if (!navigator.geolocation) {
-        showToast('المتصفح لا يدعم تحديد الموقع الجغرافي (GPS)', 'error');
+        showToast('المتصفح لا يدعم GPS', 'error');
         return;
       }
       showToast('جاري تحديد موقعك الحالي...');
       navigator.geolocation.getCurrentPosition(
         (pos) => {
           updateStartPoint(pos.coords.latitude, pos.coords.longitude, 'موقعك الحالي (GPS)');
-          map.setView([pos.coords.latitude, pos.coords.longitude], 14);
+          map.setView([pos.coords.latitude, pos.coords.longitude], 15);
           showToast('تم تحديد موقعك بنجاح!', 'success');
         },
-        () => {
-          showToast('تعذر الوصول إلى GPS، يمكنك النقر على الخريطة لاختيار البداية', 'error');
-        },
+        () => showToast('تعذر الوصول إلى GPS، يمكنك النقر على الخريطة', 'error'),
         { enableHighAccuracy: true, timeout: 8000 }
       );
     });
 
-    // Geometry helper: offset lat/lng by distance (km) and bearing (radians)
     function destinationPoint(lat, lng, distKm, bearingRad) {
       const R = 6371;
       const lat1 = lat * Math.PI / 180;
       const lng1 = lng * Math.PI / 180;
       const angularDist = distKm / R;
-
-      const lat2 = Math.asin(
-        Math.sin(lat1) * Math.cos(angularDist) +
-        Math.cos(lat1) * Math.sin(angularDist) * Math.cos(bearingRad)
-      );
-      const lng2 = lng1 + Math.atan2(
-        Math.sin(bearingRad) * Math.sin(angularDist) * Math.cos(lat1),
-        Math.cos(angularDist) - Math.sin(lat1) * Math.sin(lat2)
-      );
-
+      const lat2 = Math.asin(Math.sin(lat1) * Math.cos(angularDist) + Math.cos(lat1) * Math.sin(angularDist) * Math.cos(bearingRad));
+      const lng2 = lng1 + Math.atan2(Math.sin(bearingRad) * Math.sin(angularDist) * Math.cos(lat1), Math.cos(angularDist) - Math.sin(lat1) * Math.sin(lat2));
       return [lat2 * 180 / Math.PI, lng2 * 180 / Math.PI];
     }
 
     function generateLoopWaypoints(centerLat, centerLng, targetKm, count, scaleFactor = 1.0) {
-      // Tortuosity factor ~1.35 for real roads vs straight-line polygon
       const effectiveRadiusKm = ((targetKm / 1.38) / (2 * Math.PI)) * scaleFactor;
-      // Place center of loop offset in a random direction so start/end is on the perimeter
       const startAngle = Math.random() * 2 * Math.PI;
       const loopCenter = destinationPoint(centerLat, centerLng, effectiveRadiusKm, startAngle);
-
       const direction = Math.random() > 0.5 ? 1 : -1;
       const baseBearing = (startAngle + Math.PI) % (2 * Math.PI);
       const waypoints = [];
@@ -380,21 +623,15 @@
         const angleJitter = (Math.random() - 0.5) * 0.35;
         const radiusJitter = 0.8 + Math.random() * 0.4;
         const angle = baseBearing + direction * (fraction * 2 * Math.PI) + angleJitter;
-        const pt = destinationPoint(loopCenter[0], loopCenter[1], effectiveRadiusKm * radiusJitter, angle);
-        waypoints.push(pt);
+        waypoints.push(destinationPoint(loopCenter[0], loopCenter[1], effectiveRadiusKm * radiusJitter, angle));
       }
       return waypoints;
     }
 
     async function fetchOsrmLoop(waypoints) {
-      const allPts = [
-        [state.startLat, state.startLng],
-        ...waypoints,
-        [state.startLat, state.startLng]
-      ];
+      const allPts = [[state.startLat, state.startLng], ...waypoints, [state.startLat, state.startLng]];
       const coordStr = allPts.map(p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';');
       const url = `https://router.project-osrm.org/route/v1/bike/${coordStr}?overview=full&geometries=geojson&steps=true`;
-
       const res = await fetch(url);
       if (!res.ok) throw new Error('OSRM HTTP error');
       const data = await res.json();
@@ -406,31 +643,53 @@
       const totalMin = Math.max(1, Math.round(hoursFloat * 60));
       const h = Math.floor(totalMin / 60);
       const m = totalMin % 60;
-      if (h === 0) return `${m} د`;
-      return `${h} س ${m} د`;
+      return h === 0 ? `${m} د` : `${h} س ${m} د`;
+    }
+
+    function formatTimer(sec) {
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      const mm = String(m).padStart(2, '0');
+      const ss = String(s).padStart(2, '0');
+      return h > 0 ? `${String(h).padStart(2, '0')}:${mm}:${ss}` : `${mm}:${ss}`;
     }
 
     function updateStatsDisplay(distanceKm) {
       const hours = distanceKm / state.speedKmh;
-      const calories = Math.round(hours * 480); // ~480 kcal/hour moderate cycling
+      const calories = Math.round(hours * 480);
       elStatDist.textContent = `${distanceKm.toFixed(1)} كم`;
       elStatDur.textContent = formatDuration(hours);
       elStatCal.textContent = `${calories}`;
     }
 
+    function translateManeuver(step) {
+      const m = step.maneuver || {};
+      const mod = m.modifier || '';
+      const type = m.type || '';
+      const road = step.name ? ` إلى ${step.name}` : '';
+      if (type === 'arrive') return 'وصلت إلى نقطة النهاية!';
+      if (type === 'depart') return `انطلق${road}`;
+      if (mod.includes('right')) return `اتجه يميناً${road}`;
+      if (mod.includes('left')) return `اتجه يساراً${road}`;
+      if (mod === 'uturn') return `استدر للخلف${road}`;
+      return `استمر للأمام${road}`;
+    }
+
     function renderRoute(routeData, waypoints, isFallback = false) {
       routeLayer.clearLayers();
       waypointLayer.clearLayers();
+      riddenLayer.setLatLngs([]);
 
       const latLngs = routeData.geometry.coordinates.map(c => [c[1], c[0]]);
+      L.polyline(latLngs, { color: '#064e3b', weight: 9, opacity: 0.75, lineJoin: 'round' }).addTo(routeLayer);
       const poly = L.polyline(latLngs, {
         color: isFallback ? '#f59e0b' : '#10b981',
         weight: 5,
-        opacity: 0.9,
+        opacity: 0.95,
         lineJoin: 'round'
       }).addTo(routeLayer);
 
-      // Add numbered waypoint markers
       waypoints.forEach((wp, idx) => {
         const icon = L.divIcon({
           className: 'wp-marker',
@@ -441,48 +700,41 @@
         L.marker(wp, { icon }).addTo(waypointLayer).bindPopup(`نقطة عبور ${idx + 1}`);
       });
 
-      map.fitBounds(poly.getBounds(), { padding: [36, 36] });
+      map.fitBounds(poly.getBounds(), { padding: [45, 45] });
 
       const distanceKm = routeData.distance / 1000;
       updateStatsDisplay(distanceKm);
 
-      // Extract steps
       const steps = [];
       if (routeData.legs) {
         routeData.legs.forEach((leg) => {
           if (leg.steps) {
             leg.steps.forEach((s) => {
-              if (s.distance > 15) {
-                const name = s.name ? `عبر ${s.name}` : 'استمر في المسار';
+              if (s.distance > 15 || (s.maneuver && s.maneuver.type === 'arrive')) {
+                const name = translateManeuver(s);
                 const distStr = s.distance >= 1000 ? `${(s.distance / 1000).toFixed(2)} كم` : `${Math.round(s.distance)} م`;
-                steps.push({ name, distStr });
+                const loc = s.maneuver && s.maneuver.location ? [s.maneuver.location[1], s.maneuver.location[0]] : null;
+                steps.push({ name, distStr, loc });
               }
             });
           }
         });
       }
 
-      state.currentRoute = {
-        coords: latLngs,
-        waypoints,
-        distanceKm,
-        steps,
-        createdAt: new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })
-      };
-
+      state.currentRoute = { coords: latLngs, waypoints, distanceKm, steps };
       elBtnGpx.disabled = false;
-      elBtnGmaps.disabled = false;
+      elStartRideActions.classList.remove('hidden');
 
       if (isFallback) {
-        elBadge.textContent = 'مسار تقديري (تعذر الاتصال بخادم الطرق)';
+        elBadge.textContent = 'مسار تقديري';
         elBadge.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-amber-500/20 text-amber-300';
       } else {
-        elBadge.textContent = `مسار فعلي على الطرق (${distanceKm.toFixed(1)} كم)`;
+        elBadge.textContent = `مسار فعلي (${distanceKm.toFixed(1)} كم)`;
         elBadge.className = 'text-[11px] px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300';
       }
 
       if (steps.length > 0) {
-        elSteps.innerHTML = steps.slice(0, 40).map((s, i) => `
+        elSteps.innerHTML = steps.slice(0, 50).map((s, i) => `
           <div class="flex items-center justify-between bg-slate-950/60 border border-slate-800/80 rounded-lg px-3 py-2">
             <span class="text-slate-200"><span class="text-emerald-400 font-bold ml-1.5">${i + 1}.</span>${s.name}</span>
             <span class="text-slate-400 font-mono text-[11px] shrink-0 mr-2">${s.distStr}</span>
@@ -491,35 +743,262 @@
       } else {
         elSteps.innerHTML = `<p class="text-slate-400">مسار دائري يبدأ وينتهي عند نفس النقطة بطول ${distanceKm.toFixed(1)} كم.</p>`;
       }
-
-      saveToHistory(distanceKm);
     }
 
-    function saveToHistory(distanceKm) {
+    async function handleGenerate() {
+      elLoading.classList.remove('hidden');
+      elBtnGenerate.disabled = true;
+      elSummaryCard.classList.add('hidden');
+
+      try {
+        let waypoints = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, 1.0);
+        let route = await fetchOsrmLoop(waypoints);
+        let distKm = route.distance / 1000;
+
+        if (distKm > 0 && Math.abs(distKm - state.targetKm) / state.targetKm > 0.20) {
+          const ratio = Math.min(2.2, Math.max(0.45, state.targetKm / distKm));
+          const tunedWps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, ratio);
+          try {
+            const tunedRoute = await fetchOsrmLoop(tunedWps);
+            waypoints = tunedWps;
+            route = tunedRoute;
+          } catch (e) {}
+        }
+
+        renderRoute(route, waypoints, false);
+        showToast(`تم تجهيز المسار (${(route.distance / 1000).toFixed(1)} كم)`, 'success');
+      } catch (err) {
+        const fallbackWps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, 1.0);
+        const loopPts = [[state.startLat, state.startLng], ...fallbackWps, [state.startLat, state.startLng]];
+        const coords = loopPts.map(p => [p[1], p[0]]);
+        renderRoute({ geometry: { coordinates: coords }, distance: state.targetKm * 1000, legs: [] }, fallbackWps, true);
+        showToast('تم رسم مسار دائري تقديري', 'error');
+      } finally {
+        elLoading.classList.add('hidden');
+        elBtnGenerate.disabled = false;
+      }
+    }
+
+    elBtnGenerate.addEventListener('click', handleGenerate);
+
+    // --- PRO FULL-SCREEN 3D NAVIGATION MODE ---
+    function updateRiderPosition(lat, lng, speedMs = null) {
+      if (!state.ride.active || state.ride.paused) return;
+
+      const nowMs = Date.now();
+      if (!riderMarker) {
+        riderMarker = L.marker([lat, lng], { icon: riderIcon }).addTo(map);
+      } else {
+        riderMarker.setLatLng([lat, lng]);
+      }
+
+      let computedSpeed = null;
+      if (state.ride.lastPos) {
+        const deltaKm = haversineKm(state.ride.lastPos[0], state.ride.lastPos[1], lat, lng);
+        if (deltaKm > 0.002 && deltaKm < 0.5) {
+          state.ride.coveredKm += deltaKm;
+          const bearing = calculateBearing(state.ride.lastPos[0], state.ride.lastPos[1], lat, lng);
+          if (state.ride.followMap) {
+            document.documentElement.style.setProperty('--map-bearing', `${-bearing.toFixed(1)}deg`);
+          }
+          if (state.ride.lastTimeMs) {
+            const dtHours = (nowMs - state.ride.lastTimeMs) / 3600000;
+            if (dtHours > 0) computedSpeed = Math.round(deltaKm / dtHours);
+          }
+        }
+      }
+      state.ride.lastPos = [lat, lng];
+      state.ride.lastTimeMs = nowMs;
+      state.ride.riddenCoords.push([lat, lng]);
+      riddenLayer.setLatLngs(state.ride.riddenCoords);
+
+      if (speedMs !== null && !isNaN(speedMs)) {
+        state.ride.currentSpeedKmh = Math.round(speedMs * 3.6);
+      } else if (computedSpeed !== null && computedSpeed < 70) {
+        state.ride.currentSpeedKmh = computedSpeed;
+      }
+
+      if (state.ride.followMap) {
+        map.setView([lat, lng], Math.max(map.getZoom(), 16), { animate: true });
+      }
+
+      const totalKm = state.currentRoute ? state.currentRoute.distanceKm : state.targetKm;
+      const remainingKm = Math.max(0, totalKm - state.ride.coveredKm);
+      const pct = Math.min(100, Math.round((state.ride.coveredKm / totalKm) * 100));
+
+      elHudSpeed.textContent = `${state.ride.currentSpeedKmh}`;
+      elHudRemaining.textContent = `${remainingKm.toFixed(1)}`;
+      elHudCovered.textContent = `${state.ride.coveredKm.toFixed(1)}`;
+      elHudPct.textContent = `${pct}%`;
+      elHudBar.style.width = `${pct}%`;
+
+      if (state.currentRoute && state.currentRoute.steps.length > 0) {
+        let bestIdx = 0;
+        let bestDist = Infinity;
+        state.currentRoute.steps.forEach((s, idx) => {
+          if (s.loc) {
+            const d = haversineKm(lat, lng, s.loc[0], s.loc[1]);
+            if (d < bestDist) {
+              bestDist = d;
+              bestIdx = idx;
+            }
+          }
+        });
+        const nextIdx = Math.min(state.currentRoute.steps.length - 1, bestIdx + 1);
+        const nextStep = state.currentRoute.steps[nextIdx];
+        if (nextStep && nextStep.loc) {
+          const distM = Math.round(haversineKm(lat, lng, nextStep.loc[0], nextStep.loc[1]) * 1000);
+          elLiveNextDist.textContent = distM >= 1000 ? `${(distM / 1000).toFixed(1)} كم` : `${distM} م`;
+          elLiveNextInst.textContent = nextStep.name;
+          if (distM <= 60 && state.ride.lastSpokenStepIdx !== nextIdx) {
+            state.ride.lastSpokenStepIdx = nextIdx;
+            speakArabic(`بعد ${distM} متر، ${nextStep.name}`);
+          }
+        }
+      }
+    }
+
+    function beginRide(simulate = false) {
+      if (!state.currentRoute) return;
+      state.ride.active = true;
+      state.ride.paused = false;
+      state.ride.simulating = simulate;
+      state.ride.followMap = true;
+      state.ride.elapsedSec = 0;
+      state.ride.coveredKm = 0;
+      state.ride.currentSpeedKmh = simulate ? state.speedKmh : 0;
+      state.ride.lastPos = null;
+      state.ride.lastTimeMs = null;
+      state.ride.riddenCoords = [];
+      state.ride.lastSpokenStepIdx = -1;
+      riddenLayer.setLatLngs([]);
+
+      document.body.classList.add('ride-fullscreen');
+      elFsTopHud.classList.remove('hidden');
+      elFsBottomHud.classList.remove('hidden');
+      elSummaryCard.classList.add('hidden');
+
+      setTimeout(() => {
+        map.invalidateSize();
+        map.setView([state.startLat, state.startLng], 16);
+      }, 100);
+
+      elHudTimer.textContent = '00:00';
+      elHudSpeed.textContent = simulate ? `${state.speedKmh}` : '0';
+      elHudCovered.textContent = '0.0';
+      elHudRemaining.textContent = `${state.currentRoute.distanceKm.toFixed(1)}`;
+      elHudPct.textContent = '0%';
+      elHudBar.style.width = '0%';
+
+      speakArabic('بدأت الرحلة، انطلق على المسار الأخضر');
+
+      state.ride.timerId = setInterval(() => {
+        if (!state.ride.paused) {
+          state.ride.elapsedSec += 1;
+          elHudTimer.textContent = formatTimer(state.ride.elapsedSec);
+        }
+      }, 1000);
+
+      if (simulate) {
+        let simIdx = 0;
+        const pts = state.currentRoute.coords;
+        updateRiderPosition(pts[0][0], pts[0][1], state.speedKmh / 3.6);
+        state.ride.simId = setInterval(() => {
+          if (state.ride.paused) return;
+          simIdx += Math.max(1, Math.floor(pts.length / 80));
+          if (simIdx >= pts.length) {
+            simIdx = pts.length - 1;
+            updateRiderPosition(pts[simIdx][0], pts[simIdx][1], state.speedKmh / 3.6);
+            finishRide();
+            return;
+          }
+          updateRiderPosition(pts[simIdx][0], pts[simIdx][1], state.speedKmh / 3.6);
+        }, 450);
+      } else {
+        if (!navigator.geolocation) {
+          showToast('الجهاز لا يدعم تتبع GPS المباشر', 'error');
+          return;
+        }
+        state.ride.watchId = navigator.geolocation.watchPosition(
+          (pos) => updateRiderPosition(pos.coords.latitude, pos.coords.longitude, pos.coords.speed),
+          () => showToast('في انتظار إشارة GPS...', 'error'),
+          { enableHighAccuracy: true, maximumAge: 2000, timeout: 10000 }
+        );
+      }
+    }
+
+    function finishRide() {
+      clearInterval(state.ride.timerId);
+      clearInterval(state.ride.simId);
+      if (state.ride.watchId !== null && navigator.geolocation) {
+        navigator.geolocation.clearWatch(state.ride.watchId);
+      }
+
+      const covered = state.ride.coveredKm;
+      const secs = state.ride.elapsedSec;
+      const calories = Math.round((secs / 3600) * 480);
+
+      state.ride.active = false;
+      state.ride.watchId = null;
+
+      document.documentElement.style.setProperty('--map-bearing', '0deg');
+      document.body.classList.remove('ride-fullscreen');
+      elFsTopHud.classList.add('hidden');
+      elFsBottomHud.classList.add('hidden');
+
+      setTimeout(() => {
+        map.invalidateSize();
+      }, 100);
+
+      elSummaryStats.innerHTML = `
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+          <div class="text-slate-400">المسافة</div>
+          <div class="font-extrabold text-emerald-400 text-sm mt-0.5">${covered.toFixed(2)} كم</div>
+        </div>
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+          <div class="text-slate-400">المدة</div>
+          <div class="font-extrabold text-white text-sm mt-0.5">${formatTimer(secs)}</div>
+        </div>
+        <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
+          <div class="text-slate-400">السعرات</div>
+          <div class="font-extrabold text-amber-400 text-sm mt-0.5">${calories}</div>
+        </div>
+      `;
+      elSummaryCard.classList.remove('hidden');
+      speakArabic('تم إكمال الرحلة بنجاح');
+
       state.history.unshift({
-        lat: state.startLat,
-        lng: state.startLng,
+        actualKm: Number(covered.toFixed(2)),
         targetKm: state.targetKm,
-        actualKm: Number(distanceKm.toFixed(1)),
+        duration: formatTimer(secs),
         time: new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })
       });
-      state.history = state.history.slice(0, 5);
-      try {
-        localStorage.setItem('cycling_loop_history_v1', JSON.stringify(state.history));
-      } catch (e) {}
+      state.history = state.history.slice(0, 6);
+      try { localStorage.setItem('cycling_loop_history_v2', JSON.stringify(state.history)); } catch (e) {}
       renderHistory();
     }
 
+    elBtnStartRide.addEventListener('click', () => beginRide(false));
+    elBtnSimRide.addEventListener('click', () => beginRide(true));
+
+    elBtnPause.addEventListener('click', () => {
+      state.ride.paused = !state.ride.paused;
+      elBtnPauseText.textContent = state.ride.paused ? 'استئناف' : 'إيقاف مؤقت';
+    });
+
+    elBtnFinish.addEventListener('click', finishRide);
+    elBtnCloseSummary.addEventListener('click', () => elSummaryCard.classList.add('hidden'));
+
     function renderHistory() {
       if (!state.history.length) {
-        elHistory.innerHTML = '<p class="text-slate-500 text-center py-2">لم يتم توليد مسارات بعد.</p>';
+        elHistory.innerHTML = '<p class="text-slate-500 text-center py-2">لم يتم تسجيل رحلات بعد.</p>';
         return;
       }
       elHistory.innerHTML = state.history.map((item) => `
         <div class="flex items-center justify-between bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-2">
           <div>
-            <span class="font-bold text-slate-200">${item.actualKm} كم</span>
-            <span class="text-slate-500 mr-1">(الهدف ${item.targetKm} كم)</span>
+            <span class="font-bold text-emerald-400">${item.actualKm} كم</span>
+            <span class="text-slate-400 mr-1.5">(${item.duration || '—'})</span>
           </div>
           <span class="text-slate-500">${item.time}</span>
         </div>
@@ -528,50 +1007,9 @@
 
     elBtnClearHistory.addEventListener('click', () => {
       state.history = [];
-      try {
-        localStorage.removeItem('cycling_loop_history_v1');
-      } catch (e) {}
+      try { localStorage.removeItem('cycling_loop_history_v2'); } catch (e) {}
       renderHistory();
     });
-
-    async function handleGenerate() {
-      elLoading.classList.remove('hidden');
-      elBtnGenerate.disabled = true;
-
-      try {
-        let waypoints = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, 1.0);
-        let route = await fetchOsrmLoop(waypoints);
-        let distKm = route.distance / 1000;
-
-        // Calibrate once if off by >20%
-        if (distKm > 0 && Math.abs(distKm - state.targetKm) / state.targetKm > 0.20) {
-          const ratio = Math.min(2.2, Math.max(0.45, state.targetKm / distKm));
-          const tunedWaypoints = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, ratio);
-          try {
-            const tunedRoute = await fetchOsrmLoop(tunedWaypoints);
-            waypoints = tunedWaypoints;
-            route = tunedRoute;
-          } catch (e) {
-            // Keep first route if calibration fails
-          }
-        }
-
-        renderRoute(route, waypoints, false);
-        showToast(`تم توليد مسار دائري بطول ${(route.distance / 1000).toFixed(1)} كم`, 'success');
-      } catch (err) {
-        // Fallback geometric loop if OSRM is unreachable
-        const fallbackWps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, 1.0);
-        const loopPts = [[state.startLat, state.startLng], ...fallbackWps, [state.startLat, state.startLng]];
-        const coords = loopPts.map(p => [p[1], p[0]]);
-        renderRoute({ geometry: { coordinates: coords }, distance: state.targetKm * 1000, legs: [] }, fallbackWps, true);
-        showToast('تعذر الاتصال بخادم الطرق، تم رسم مسار دائري تقديري', 'error');
-      } finally {
-        elLoading.classList.add('hidden');
-        elBtnGenerate.disabled = false;
-      }
-    }
-
-    elBtnGenerate.addEventListener('click', handleGenerate);
 
     elBtnGpx.addEventListener('click', () => {
       if (!state.currentRoute) return;
@@ -594,18 +1032,9 @@ ${trkpts}
       a.click();
       a.remove();
       URL.revokeObjectURL(url);
-      showToast('تم تحميل ملف المسار GPX', 'success');
+      showToast('تم تحميل ملف GPX', 'success');
     });
 
-    elBtnGmaps.addEventListener('click', () => {
-      if (!state.currentRoute) return;
-      const origin = `${state.startLat},${state.startLng}`;
-      const wps = state.currentRoute.waypoints.map(p => `${p[0].toFixed(5)},${p[1].toFixed(5)}`).join('|');
-      const url = `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(origin)}&waypoints=${encodeURIComponent(wps)}&travelmode=bicycling`;
-      window.open(url, '_blank', 'noopener,noreferrer');
-    });
-
-    // Initial render
     renderHistory();
   </script>
 </body>
