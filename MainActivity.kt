@@ -75,6 +75,8 @@ class MainActivity : AppCompatActivity() {
             domStorageEnabled = true
             setGeolocationEnabled(true)
             allowFileAccess = true
+            databaseEnabled = true
+            cacheMode = android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK
         }
 
         webView.addJavascriptInterface(AndroidBleBridge(), "AndroidBleBridge")

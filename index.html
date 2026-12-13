@@ -34,13 +34,23 @@
       transition: transform 0.35s ease-out;
       transform-origin: 50% 60%;
     }
+    #map-stage {
+      perspective: 750px;
+      position: relative;
+      z-index: 1;
+    }
+    body.ride-fullscreen #fs-top-hud,
+    body.ride-fullscreen #fs-bottom-hud {
+      position: fixed !important;
+      z-index: 9999 !important;
+    }
     body.mode-3d #map {
-      transform: rotateX(22deg) scale(1.26);
+      transform: rotateX(44deg) scale(1.42);
     }
     body.ride-fullscreen #map {
       position: absolute !important;
-      width: 155vmax !important;
-      height: 155vmax !important;
+      width: 210vmax !important;
+      height: 210vmax !important;
       left: 50% !important;
       top: 50% !important;
       transform-origin: 50% 50% !important;
@@ -48,7 +58,7 @@
       transform: translate(-50%, -50%) rotateZ(var(--map-bearing, 0deg));
     }
     body.mode-3d.ride-fullscreen #map {
-      transform: translate(-50%, -50%) rotateX(34deg) rotateZ(var(--map-bearing, 0deg));
+      transform: translate(-50%, -50%) rotateX(46deg) scale(1.18) rotateZ(var(--map-bearing, 0deg));
     }
     body.ride-fullscreen .leaflet-control-container {
       display: none !important;
@@ -80,7 +90,7 @@
       height: 100% !important;
     }
     body.map-dark .leaflet-tile-pane {
-      filter: invert(100%) hue-rotate(180deg) brightness(86%) contrast(96%) saturate(85%);
+      filter: brightness(0.95) contrast(1.05);
     }
     body.map-dark #map-stage {
       background: #020617;
@@ -124,6 +134,18 @@
         <button id="btn-watch-connect" type="button" title="ربط ساعة هواوي عبر البلوتوث" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-xs font-extrabold text-rose-300 transition cursor-pointer">
           <i data-lucide="heart-pulse" class="w-4 h-4"></i>
           <span id="label-watch-btn">ربط الساعة</span>
+        </button>
+        <button id="btn-ofm-toggle" type="button" title="خريطة OpenFreeMap 3D المجانية (مباني ثلاثية الأبعاد)" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-extrabold text-emerald-300 transition cursor-pointer">
+          <i data-lucide="building-2" class="w-4 h-4"></i>
+          <span class="hidden sm:inline">3D مجاني</span>
+        </button>
+        <button id="btn-mapbox-toggle" type="button" title="تفعيل خريطة Mapbox 3D الحقيقية" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-xs font-extrabold text-indigo-300 transition cursor-pointer">
+          <i data-lucide="sparkles" class="w-4 h-4"></i>
+          <span id="label-mapbox-btn" class="hidden sm:inline">Mapbox</span>
+        </button>
+        <button id="btn-map-style" type="button" title="تغيير نمط الخريطة" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-sky-300 transition cursor-pointer">
+          <i data-lucide="layers" class="w-4 h-4"></i>
+          <span id="label-map-style" class="hidden sm:inline">تفصيلية</span>
         </button>
         <button id="btn-night-toggle" type="button" title="الوضع الليلي للخريطة (توفير البطارية)" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-amber-300 transition cursor-pointer">
           <i id="icon-night-hdr" data-lucide="moon" class="w-4 h-4"></i>
@@ -196,6 +218,22 @@
               <option value="20" selected>متوسطة (20 كم/س)</option>
               <option value="26">سريعة (26 كم/س)</option>
             </select>
+          </div>
+        </div>
+
+        <!-- Zoom Level Setting -->
+        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3">
+          <div class="flex items-center justify-between mb-1.5">
+            <label for="zoom-slider" class="text-xs font-bold text-slate-300 flex items-center gap-1.5">
+              <i data-lucide="zoom-in" class="w-4 h-4 text-sky-400"></i>
+              مستوى التكبير والتصغير (الزوم)
+            </label>
+            <span id="zoom-value-label" class="text-xs font-mono font-extrabold text-sky-400 bg-sky-500/15 px-2 py-0.5 rounded-md">18.5</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <button id="btn-zoom-out-set" type="button" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-black text-sm flex items-center justify-center cursor-pointer">-</button>
+            <input id="zoom-slider" type="range" min="15" max="19.5" step="0.5" value="18.5" class="flex-1 accent-sky-400 cursor-pointer" />
+            <button id="btn-zoom-in-set" type="button" class="w-8 h-8 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white font-black text-sm flex items-center justify-center cursor-pointer">+</button>
           </div>
         </div>
 
@@ -272,6 +310,7 @@
       <div id="map-wrapper" class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg relative">
         <div id="map-stage">
           <div id="map"></div>
+          <div id="mapbox-container" class="hidden absolute inset-0 z-20" style="width:100%;height:100%;direction:ltr;"></div>
           <!-- Subtle top horizon gradient in 3D mode -->
           <div class="pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-slate-950/50 to-transparent z-10"></div>
         </div>
@@ -290,14 +329,20 @@
                 <i data-lucide="navigation-2" class="w-6 h-6"></i>
               </div>
               <div class="min-w-0">
-                <div class="flex items-center gap-2">
+                <div class="flex items-center gap-2 flex-wrap">
+                  <span id="live-seg-badge" class="hidden text-[11px] font-black px-2 py-0.5 rounded-full text-white border border-slate-950 shadow">الخط 1</span>
                   <span id="live-next-dist" class="text-sm font-mono font-extrabold text-emerald-400">—</span>
                   <span class="text-[11px] text-slate-400">التوجيه القادم</span>
                 </div>
                 <p id="live-next-instruction" class="text-sm sm:text-base font-extrabold text-white truncate">انطلق على المسار المحدد بالأخضر</p>
               </div>
             </div>
-            <div class="flex items-center gap-1.5 shrink-0">
+            <div class="flex items-center gap-1 shrink-0 flex-wrap justify-end max-w-[140px] sm:max-w-none">
+              <button id="btn-zoom-in-fs" type="button" title="تكبير" class="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-white font-black text-base cursor-pointer">+</button>
+              <button id="btn-zoom-out-fs" type="button" title="تصغير" class="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-white font-black text-base cursor-pointer">-</button>
+              <button id="btn-map-style-fs" type="button" title="تغيير نمط الخريطة" class="w-10 h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-sky-300 cursor-pointer">
+                <i data-lucide="layers" class="w-5 h-5"></i>
+              </button>
               <button id="btn-night-fs" type="button" title="الوضع الليلي" class="w-10 h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-amber-300 cursor-pointer">
                 <i id="icon-night-fs" data-lucide="moon" class="w-5 h-5"></i>
               </button>
@@ -374,7 +419,10 @@
             <i data-lucide="route" class="w-4 h-4 text-emerald-400"></i>
             خطوات المسار الدائري
           </h2>
-          <span id="route-status-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400">جاهز للتوليد</span>
+          <div class="flex items-center gap-1.5">
+            <span id="offline-cache-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">حفظ الخريطة...</span>
+            <span id="route-status-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400">جاهز للتوليد</span>
+          </div>
         </div>
         <div id="steps-container" class="max-h-48 overflow-y-auto space-y-1.5 text-xs text-slate-300 pr-1">
           <p class="text-slate-500">اختر المسافة المطلوبة ثم اضغط «توليد مسار دائري عشوائي» ثم «ابدأ الرحلة على الخريطة 3D».</p>
@@ -383,6 +431,29 @@
     </section>
 
   </main>
+
+  <!-- Mapbox Token Modal -->
+  <div id="mapbox-modal" class="hidden fixed inset-0 z-[100] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-indigo-500/40 rounded-2xl max-w-md w-full p-5 shadow-2xl space-y-4">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-extrabold text-white flex items-center gap-2">
+          <i data-lucide="sparkles" class="w-5 h-5 text-indigo-400"></i>
+          تفعيل خرائط Mapbox 3D (GTA)
+        </h3>
+        <button id="btn-close-mb-modal" type="button" class="text-slate-400 hover:text-white text-sm cursor-pointer">إغلاق</button>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed">
+        للحصول على مباني ثلاثية الأبعاد حقيقية وحركة كاميرا فائقة السلاسة في السعودية، سجّل حساباً مجانياً في
+        <a href="https://account.mapbox.com/" target="_blank" rel="noopener noreferrer" class="text-indigo-400 underline font-bold">account.mapbox.com</a>
+        وانسخ مفتاح <b>Default public token</b> (يبدأ بـ <code class="text-emerald-400">pk.</code>) والصقه هنا:
+      </p>
+      <input id="input-mapbox-token" type="text" dir="ltr" placeholder="pk.eyJ1Ijoi..." class="w-full bg-slate-950 border border-slate-700 focus:border-indigo-500 rounded-xl px-3 py-2.5 text-xs font-mono text-white outline-none" />
+      <div class="flex items-center gap-2">
+        <button id="btn-save-mb-token" type="button" class="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-extrabold transition cursor-pointer">حفظ وتفعيل Mapbox 3D</button>
+        <button id="btn-disable-mb" type="button" class="px-3 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs font-bold transition cursor-pointer">استخدام الخريطة العادية</button>
+      </div>
+    </div>
+  </div>
 
   <script>
     if (window.lucide) lucide.createIcons();
@@ -395,6 +466,11 @@
       speedKmh: 20,
       is3D: true,
       nightMode: false,
+      mapStyle: 'topo',
+      baseZoom: 18.5,
+      useOpenFreeMap: (typeof window.AndroidBleBridge !== 'undefined'),
+      useMapbox: false,
+      mapboxToken: '',
       voiceEnabled: true,
       watchConnected: false,
       watchName: '',
@@ -424,14 +500,132 @@
       const saved = localStorage.getItem('cycling_loop_history_v2');
       if (saved) state.history = JSON.parse(saved) || [];
       if (localStorage.getItem('cycling_loop_night') === '1') state.nightMode = true;
+      const savedStyle = localStorage.getItem('cycling_loop_map_style');
+      if (savedStyle && ['topo', 'clean', 'satellite'].includes(savedStyle)) state.mapStyle = savedStyle;
+      const savedZoom = parseFloat(localStorage.getItem('cycling_loop_base_zoom'));
+      if (!isNaN(savedZoom) && savedZoom >= 15 && savedZoom <= 19.5) state.baseZoom = savedZoom;
+      const savedOfm = localStorage.getItem('cycling_loop_use_ofm');
+      if (savedOfm === '0') state.useOpenFreeMap = false;
+      else if (savedOfm === '1') state.useOpenFreeMap = true;
+      const savedMbToken = localStorage.getItem('cycling_loop_mapbox_token') || '';
+      if (savedMbToken.startsWith('pk.')) {
+        state.mapboxToken = savedMbToken;
+        if (localStorage.getItem('cycling_loop_use_mapbox') === '1') {
+          state.useMapbox = true;
+          state.useOpenFreeMap = false;
+        }
+      }
     } catch (e) {}
 
     // Leaflet Map Setup (100% Canvas + Android WebView compatible) with 3D Perspective Stage
     const map = L.map('map', { zoomControl: true, preferCanvas: true }).setView([state.startLat, state.startLng], 14);
-    L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}', {
-      maxZoom: 19,
-      attribution: 'Tiles &copy; Esri'
-    }).addTo(map);
+    const MAP_STYLES = {
+      topo: {
+        name: 'تفصيلية',
+        layers: [
+          { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Topo_Map/MapServer/tile/{z}/{y}/{x}', opts: { maxNativeZoom: 16, maxZoom: 20, keepBuffer: 6, updateWhenIdle: false, attribution: 'Tiles &copy; Esri' } }
+        ]
+      },
+      clean: {
+        name: 'حديثة',
+        layers: [
+          { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}', opts: { maxNativeZoom: 16, maxZoom: 20, keepBuffer: 6, updateWhenIdle: false, attribution: 'Tiles &copy; Esri' } },
+          { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}', opts: { maxNativeZoom: 16, maxZoom: 20, keepBuffer: 6, updateWhenIdle: false } }
+        ]
+      },
+      satellite: {
+        name: 'قمر صناعي',
+        layers: [
+          { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', opts: { maxNativeZoom: 16, maxZoom: 20, keepBuffer: 6, updateWhenIdle: false, attribution: 'Tiles &copy; Esri' } },
+          { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', opts: { maxNativeZoom: 16, maxZoom: 20, keepBuffer: 6, updateWhenIdle: false } }
+        ]
+      },
+      dark: {
+        name: 'ليلي',
+        layers: [
+          { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}', opts: { maxNativeZoom: 16, maxZoom: 20, keepBuffer: 6, updateWhenIdle: false, attribution: 'Tiles &copy; Esri' } },
+          { url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}', opts: { maxNativeZoom: 16, maxZoom: 20, keepBuffer: 6, updateWhenIdle: false } }
+        ]
+      }
+    };
+    let activeTileLayers = [];
+    let mbMap = null;
+    let mbStartMarker = null;
+    let mbRiderMarker = null;
+    let mbTurnMarkers = [];
+    let lastRouteArgs = null;
+    function updateMapTiles() {
+      const key = (state.nightMode && state.mapStyle !== 'satellite') ? 'dark' : state.mapStyle;
+      const cfg = MAP_STYLES[key] || MAP_STYLES.topo;
+      activeTileLayers.forEach(l => map.removeLayer(l));
+      activeTileLayers = cfg.layers.map(item => L.tileLayer(item.url, item.opts).addTo(map));
+      const lbl = document.getElementById('label-map-style');
+      if (lbl) lbl.textContent = (MAP_STYLES[state.mapStyle] || MAP_STYLES.topo).name;
+      if (mbMap && isVector3DActive()) {
+        try { mbMap.setStyle(getMapboxStyleUrl()); } catch (e) {}
+      }
+    }
+    updateMapTiles();
+
+    function latLngToTile(lat, lng, z) {
+      const n = Math.pow(2, z);
+      const x = Math.floor((lng + 180) / 360 * n);
+      const latRad = lat * Math.PI / 180;
+      const y = Math.floor((1 - Math.log(Math.tan(latRad) + 1 / Math.cos(latRad)) / Math.PI) / 2 * n);
+      return { x, y };
+    }
+
+    let tilePreloadToken = 0;
+    function preloadRouteTiles(latLngs) {
+      if (!latLngs || latLngs.length === 0) return;
+      const token = ++tilePreloadToken;
+      const key = (state.nightMode && state.mapStyle !== 'satellite') ? 'dark' : state.mapStyle;
+      const cfg = MAP_STYLES[key] || MAP_STYLES.topo;
+      const urls = new Set();
+      const zooms = [15, 16];
+      const step = Math.max(1, Math.floor(latLngs.length / 40));
+      for (let i = 0; i < latLngs.length; i += step) {
+        const pt = latLngs[i];
+        zooms.forEach(z => {
+          const t = latLngToTile(pt[0], pt[1], z);
+          for (let dx = -1; dx <= 1; dx++) {
+            for (let dy = -1; dy <= 1; dy++) {
+              cfg.layers.forEach(layer => {
+                urls.add(layer.url.replace('{z}', z).replace('{x}', t.x + dx).replace('{y}', t.y + dy));
+              });
+            }
+          }
+        });
+      }
+      const list = Array.from(urls).slice(0, 140);
+      const badge = document.getElementById('offline-cache-badge');
+      if (badge) {
+        badge.classList.remove('hidden');
+        badge.textContent = `تحميل الخريطة (0/${list.length})`;
+      }
+      let done = 0, idx = 0;
+      function nextBatch() {
+        if (token !== tilePreloadToken) return;
+        const end = Math.min(idx + 6, list.length);
+        for (; idx < end; idx++) {
+          const img = new Image();
+          img.onload = img.onerror = () => {
+            if (token !== tilePreloadToken) return;
+            done++;
+            if (badge) {
+              if (done >= list.length) {
+                badge.textContent = 'خريطة المسار محفوظة ✓';
+              } else {
+                badge.textContent = `تحميل الخريطة (${done}/${list.length})`;
+              }
+            }
+          };
+          img.src = list[idx];
+        }
+        if (idx < list.length) setTimeout(nextBatch, 80);
+      }
+      nextBatch();
+    }
 
     const startIcon = L.divIcon({
       className: 'custom-start-marker',
@@ -442,10 +636,403 @@
 
     const riderIcon = L.divIcon({
       className: 'custom-rider-marker',
-      html: '<div style="position:relative;width:28px;height:28px;display:flex;align-items:center;justify-content:center;"><div class="gps-pulse" style="position:absolute;width:28px;height:28px;border-radius:50%;background:rgba(56,189,248,0.5);"></div><div style="width:16px;height:16px;border-radius:50%;background:#38bdf8;border:3px solid #ffffff;box-shadow:0 2px 10px rgba(0,0,0,0.7);"></div></div>',
-      iconSize: [28, 28],
-      iconAnchor: [14, 14]
+      html: `<div id="rider-avatar-wrap" style="position:relative;width:54px;height:74px;display:flex;align-items:center;justify-content:center;pointer-events:none;transition:transform 0.25s linear;">
+        <div style="position:absolute;top:-16px;left:50%;transform:translateX(-50%);width:44px;height:46px;background:linear-gradient(to top, rgba(56,189,248,0.45), rgba(56,189,248,0));clip-path:polygon(50% 100%, 0% 0%, 100% 0%);"></div>
+        <div class="gps-pulse" style="position:absolute;bottom:14px;width:36px;height:36px;border-radius:50%;background:rgba(16,185,129,0.45);"></div>
+        <svg viewBox="0 0 40 52" width="38" height="48" style="filter:drop-shadow(0 6px 8px rgba(0,0,0,0.75));position:relative;z-index:2;">
+          <ellipse cx="20" cy="45" rx="9" ry="4" fill="rgba(0,0,0,0.45)"/>
+          <rect x="17.5" y="4" width="5" height="15" rx="2.5" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2"/>
+          <rect x="17.5" y="31" width="5" height="15" rx="2.5" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2"/>
+          <line x1="9" y1="15" x2="31" y2="15" stroke="#e2e8f0" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="9" cy="15" r="2.2" fill="#38bdf8"/>
+          <circle cx="31" cy="15" r="2.2" fill="#38bdf8"/>
+          <rect x="15" y="16" width="10" height="19" rx="5" fill="#10b981" stroke="#ffffff" stroke-width="1.8"/>
+          <circle cx="20" cy="21" r="6.2" fill="#020617" stroke="#38bdf8" stroke-width="2"/>
+          <path d="M16 19 Q20 15 24 19" stroke="#38bdf8" stroke-width="1.8" fill="none"/>
+        </svg>
+      </div>`,
+      iconSize: [54, 74],
+      iconAnchor: [27, 48]
     });
+
+    // --- 3D Extruded Buildings Engine (Overpass OSM Footprints + Grid Cache + GTA Perspective) ---
+    const Buildings3DLayer = L.Layer.extend({
+      onAdd: function(m) {
+        this._map = m;
+        this._canvas = document.createElement('canvas');
+        this._canvas.style.position = 'absolute';
+        this._canvas.style.pointerEvents = 'none';
+        this._canvas.style.zIndex = '350';
+        m.getPanes().overlayPane.appendChild(this._canvas);
+        this._buildings = [];
+        this._seenIds = new Set();
+        this._fetchedCells = new Set();
+        this._fetching = false;
+        m.on('move zoom viewreset moveend', this._onMapChange, this);
+        this._onMapChange();
+      },
+      onRemove: function(m) {
+        if (this._canvas && this._canvas.parentNode) this._canvas.parentNode.removeChild(this._canvas);
+        m.off('move zoom viewreset moveend', this._onMapChange, this);
+      },
+      _onMapChange: function() {
+        this.render();
+        const c = this._map.getCenter();
+        if (this._map.getZoom() < 15.5) return;
+        this.prefetch(c.lat, c.lng);
+      },
+      prefetch: async function(lat, lng) {
+        const cellKey = `${(Math.round(lat * 150) / 150).toFixed(3)},${(Math.round(lng * 150) / 150).toFixed(3)}`;
+        if (this._fetchedCells.has(cellKey) || this._fetching) return;
+        this._fetchedCells.add(cellKey);
+        this._fetching = true;
+        try {
+          const q = `[out:json][timeout:10];(way["building"](around:900,${lat.toFixed(5)},${lng.toFixed(5)}););out body;>;out skel qt;`;
+          const res = await fetch('https://overpass-api.de/api/interpreter', {
+            method: 'POST',
+            body: 'data=' + encodeURIComponent(q)
+          });
+          if (!res.ok) throw new Error('Overpass error');
+          const data = await res.json();
+          const nodes = {};
+          let added = 0;
+          (data.elements || []).forEach(el => {
+            if (el.type === 'node') nodes[el.id] = [el.lat, el.lon];
+          });
+          (data.elements || []).forEach(el => {
+            if (el.type === 'way' && !this._seenIds.has(el.id) && el.nodes && el.nodes.length >= 4) {
+              const pts = el.nodes.map(id => nodes[id]).filter(Boolean);
+              if (pts.length >= 3) {
+                this._seenIds.add(el.id);
+                const tags = el.tags || {};
+                let h = parseFloat(tags.height);
+                if (isNaN(h)) {
+                  const lvls = parseFloat(tags['building:levels']);
+                  h = !isNaN(lvls) ? lvls * 4.2 : (11 + (el.id % 16));
+                }
+                const cLat = pts.reduce((s, p) => s + p[0], 0) / pts.length;
+                const cLng = pts.reduce((s, p) => s + p[1], 0) / pts.length;
+                this._buildings.push({ pts, height: Math.min(70, Math.max(8, h)), center: [cLat, cLng] });
+                added++;
+              }
+            }
+          });
+          if (added > 0) this.render();
+        } catch (e) {
+          this._fetchedCells.delete(cellKey);
+        } finally {
+          this._fetching = false;
+        }
+      },
+      render: function() {
+        if (!this._map || !this._canvas) return;
+        const size = this._map.getSize();
+        const topLeft = this._map.containerPointToLayerPoint([0, 0]);
+        L.DomUtil.setPosition(this._canvas, topLeft);
+        if (this._canvas.width !== size.x || this._canvas.height !== size.y) {
+          this._canvas.width = size.x;
+          this._canvas.height = size.y;
+        }
+        const ctx = this._canvas.getContext('2d');
+        ctx.clearRect(0, 0, size.x, size.y);
+        const z = this._map.getZoom();
+        if (z < 15.5 || this._buildings.length === 0) return;
+
+        const is3D = state.is3D || (state.ride && state.ride.active);
+        const bearingRad = (state.currentBearing || 0) * Math.PI / 180;
+        const ux = Math.sin(bearingRad);
+        const uy = -Math.cos(bearingRad);
+        const scalePxPerMeter = Math.pow(2, z) / 156543.03392 * 1.35;
+        const extrudeFactor = is3D ? scalePxPerMeter * 1.25 : scalePxPerMeter * 0.4;
+
+        const isDark = state.nightMode || state.mapStyle === 'satellite';
+        const wallColorA = isDark ? '#1e293b' : '#94a3b8';
+        const wallColorB = isDark ? '#0f172a' : '#64748b';
+        const roofColor  = isDark ? '#334155' : '#e2e8f0';
+        const roofStroke = isDark ? 'rgba(56,189,248,0.55)' : 'rgba(15,23,42,0.32)';
+
+        const bounds = this._map.getBounds().pad(0.15);
+        const visible = [];
+        for (let i = 0; i < this._buildings.length; i++) {
+          const b = this._buildings[i];
+          if (!bounds.contains(b.center)) continue;
+          const cp = this._map.latLngToContainerPoint(b.center);
+          const depth = cp.x * ux + cp.y * uy;
+          visible.push({ b, depth });
+        }
+        visible.sort((a, b) => b.depth - a.depth);
+
+        for (let i = 0; i < visible.length; i++) {
+          const b = visible[i].b;
+          const basePts = b.pts.map(ll => this._map.latLngToContainerPoint(ll));
+          const offX = ux * b.height * extrudeFactor;
+          const offY = uy * b.height * extrudeFactor;
+          const roofPts = basePts.map(p => ({ x: p.x + offX, y: p.y + offY }));
+
+          ctx.fillStyle = 'rgba(2,6,23,0.28)';
+          ctx.beginPath();
+          basePts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x + 5, p.y + 5) : ctx.lineTo(p.x + 5, p.y + 5));
+          ctx.closePath();
+          ctx.fill();
+
+          for (let j = 0; j < basePts.length - 1; j++) {
+            const p1 = basePts[j], p2 = basePts[j + 1];
+            const r1 = roofPts[j], r2 = roofPts[j + 1];
+            ctx.fillStyle = ((p2.x - p1.x) * ux + (p2.y - p1.y) * uy) >= 0 ? wallColorA : wallColorB;
+            ctx.beginPath();
+            ctx.moveTo(p1.x, p1.y);
+            ctx.lineTo(p2.x, p2.y);
+            ctx.lineTo(r2.x, r2.y);
+            ctx.lineTo(r1.x, r1.y);
+            ctx.closePath();
+            ctx.fill();
+          }
+
+          ctx.fillStyle = roofColor;
+          ctx.strokeStyle = roofStroke;
+          ctx.lineWidth = 1.1;
+          ctx.beginPath();
+          roofPts.forEach((p, idx) => idx === 0 ? ctx.moveTo(p.x, p.y) : ctx.lineTo(p.x, p.y));
+          ctx.closePath();
+          ctx.fill();
+          ctx.stroke();
+        }
+      }
+    });
+    const buildings3DLayer = new Buildings3DLayer().addTo(map);
+
+    // --- Unified Vector 3D GTA Engine: OpenFreeMap (Free in APK) + Mapbox ---
+    let mbEngineType = null; // 'ofm' | 'mapbox'
+
+    function isVector3DActive() {
+      return (state.useOpenFreeMap) || (state.useMapbox && !!state.mapboxToken);
+    }
+
+    function getMapboxStyleUrl() {
+      if (state.useOpenFreeMap) {
+        if (state.nightMode) return 'https://tiles.openfreemap.org/styles/positron';
+        return 'https://tiles.openfreemap.org/styles/liberty';
+      }
+      if (state.mapStyle === 'satellite') return 'mapbox://styles/mapbox/satellite-streets-v12';
+      if (state.nightMode) return 'mapbox://styles/mapbox/navigation-night-v1';
+      return 'mapbox://styles/mapbox/navigation-day-v1';
+    }
+
+    function syncMapboxRoute() {
+      if (!mbMap || !mbMap.isStyleLoaded() || !lastRouteArgs) return;
+      const sdk = (mbEngineType === 'ofm') ? window.maplibregl : window.mapboxgl;
+      if (!sdk) return;
+      const { routeData, isFallback } = lastRouteArgs;
+      const style = mbMap.getStyle();
+      if (style && style.layers) {
+        style.layers.forEach(l => {
+          if (l.id.startsWith('mb-route-')) mbMap.removeLayer(l.id);
+        });
+      }
+      if (style && style.sources) {
+        Object.keys(style.sources).forEach(s => {
+          if (s.startsWith('mb-route-')) mbMap.removeSource(s);
+        });
+      }
+      mbTurnMarkers.forEach(m => m.remove());
+      mbTurnMarkers = [];
+
+      const turnPalette = ['#10b981', '#f97316', '#06b6d4', '#ec4899', '#eab308', '#8b5cf6'];
+      if (!isFallback && routeData.legs && routeData.legs.length > 0) {
+        let colorIdx = 0;
+        let segNum = 1;
+        let layerIdx = 0;
+        routeData.legs.forEach(leg => {
+          (leg.steps || []).forEach(st => {
+            if (st.geometry && st.geometry.coordinates && st.geometry.coordinates.length >= 2) {
+              const segColor = turnPalette[colorIdx % turnPalette.length];
+              const sid = `mb-route-seg-${layerIdx++}`;
+              mbMap.addSource(sid, {
+                type: 'geojson',
+                data: { type: 'Feature', geometry: st.geometry }
+              });
+              mbMap.addLayer({
+                id: sid,
+                type: 'line',
+                source: sid,
+                layout: { 'line-join': 'round', 'line-cap': 'round' },
+                paint: { 'line-color': segColor, 'line-width': 9, 'line-opacity': 0.96 }
+              });
+              if (st.distance > 25) {
+                const coords = st.geometry.coordinates;
+                const offsetKm = Math.min(0.020, (st.distance / 1000) * 0.25);
+                let badgePt = coords[0];
+                let walkedKm = 0;
+                for (let k = 0; k < coords.length - 1; k++) {
+                  const a = coords[k], b = coords[k + 1];
+                  const segLen = haversineKm(a[1], a[0], b[1], b[0]);
+                  if (walkedKm + segLen >= offsetKm && segLen > 0) {
+                    const frac = (offsetKm - walkedKm) / segLen;
+                    badgePt = [a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac];
+                    break;
+                  }
+                  walkedKm += segLen;
+                  badgePt = b;
+                }
+                const el = document.createElement('div');
+                el.style.cssText = `min-width:22px;height:22px;padding:0 5px;border-radius:999px;background:${segColor};color:#fff;border:2px solid #020617;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.8);`;
+                el.textContent = segNum;
+                const mk = new sdk.Marker({ element: el }).setLngLat(badgePt).addTo(mbMap);
+                mbTurnMarkers.push(mk);
+                segNum++;
+                colorIdx++;
+              }
+            }
+          });
+        });
+      } else {
+        mbMap.addSource('mb-route-full', {
+          type: 'geojson',
+          data: { type: 'Feature', geometry: routeData.geometry }
+        });
+        mbMap.addLayer({
+          id: 'mb-route-full',
+          type: 'line',
+          source: 'mb-route-full',
+          layout: { 'line-join': 'round', 'line-cap': 'round' },
+          paint: { 'line-color': '#10b981', 'line-width': 9 }
+        });
+      }
+    }
+
+    function initOrUpdateMapbox() {
+      const mbEl = document.getElementById('mapbox-container');
+      const btnMb = document.getElementById('btn-mapbox-toggle');
+      const btnOfm = document.getElementById('btn-ofm-toggle');
+      const activeMode = state.useOpenFreeMap ? 'ofm' : (state.useMapbox && state.mapboxToken ? 'mapbox' : null);
+
+      if (!activeMode) {
+        if (mbEl) mbEl.classList.add('hidden');
+        if (btnMb) btnMb.classList.remove('ring-2', 'ring-indigo-400');
+        if (btnOfm) btnOfm.classList.remove('ring-2', 'ring-emerald-400');
+        return;
+      }
+
+      if (btnMb) btnMb.classList.toggle('ring-2', activeMode === 'mapbox');
+      if (btnMb) btnMb.classList.toggle('ring-indigo-400', activeMode === 'mapbox');
+      if (btnOfm) btnOfm.classList.toggle('ring-2', activeMode === 'ofm');
+      if (btnOfm) btnOfm.classList.toggle('ring-emerald-400', activeMode === 'ofm');
+
+      if (activeMode === 'ofm' && typeof window.maplibregl === 'undefined') {
+        if (!window._ofmLoading) {
+          window._ofmLoading = true;
+          const link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.css';
+          document.head.appendChild(link);
+          const sc = document.createElement('script');
+          sc.src = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
+          sc.onload = () => { window._ofmLoading = false; initOrUpdateMapbox(); };
+          sc.onerror = () => {
+            window._ofmLoading = false;
+            state.useOpenFreeMap = false;
+            initOrUpdateMapbox();
+            showToast('تعذر تحميل OpenFreeMap — تم الإبقاء على الخريطة القياسية', 'info');
+          };
+          document.head.appendChild(sc);
+        }
+        return;
+      }
+
+      if (activeMode === 'mapbox' && typeof window.mapboxgl === 'undefined') {
+        if (!window._mbLoading) {
+          window._mbLoading = true;
+          showToast('جاري تحميل محرك Mapbox 3D...', 'info');
+          const link = document.createElement('link');
+          link.rel = 'stylesheet';
+          link.href = 'https://unpkg.com/mapbox-gl@3.3.0/dist/mapbox-gl.css';
+          document.head.appendChild(link);
+          const sc = document.createElement('script');
+          sc.src = 'https://unpkg.com/mapbox-gl@3.3.0/dist/mapbox-gl.js';
+          sc.onload = () => { window._mbLoading = false; initOrUpdateMapbox(); };
+          sc.onerror = () => {
+            window._mbLoading = false;
+            state.useMapbox = false;
+            initOrUpdateMapbox();
+            showToast('تعذر تحميل Mapbox — تم الإبقاء على الخريطة القياسية', 'error');
+          };
+          document.head.appendChild(sc);
+        }
+        return;
+      }
+
+      if (mbEl) mbEl.classList.remove('hidden');
+
+      if (mbMap && mbEngineType !== activeMode) {
+        try { mbMap.remove(); } catch (e) {}
+        mbMap = null;
+        mbStartMarker = null;
+        mbRiderMarker = null;
+        mbTurnMarkers = [];
+      }
+
+      const sdk = (activeMode === 'ofm') ? window.maplibregl : window.mapboxgl;
+      if (activeMode === 'mapbox') sdk.accessToken = state.mapboxToken;
+
+      if (!mbMap) {
+        try {
+          mbEngineType = activeMode;
+          mbMap = new sdk.Map({
+            container: 'mapbox-container',
+            style: getMapboxStyleUrl(),
+            center: [state.startLng, state.startLat],
+            zoom: state.baseZoom || 18,
+            pitch: 64,
+            bearing: 0,
+            antialias: true
+          });
+          mbMap.on('click', (e) => {
+            if (!state.ride.active) setStartPoint(e.lngLat.lat, e.lngLat.lng);
+          });
+          mbMap.on('style.load', () => {
+            try {
+              if (activeMode === 'mapbox' && mbMap.setFog) {
+                mbMap.setFog({ color: state.nightMode ? 'rgb(15, 23, 42)' : 'rgb(200, 218, 240)', 'horizon-blend': 0.15 });
+              }
+              const srcName = activeMode === 'ofm' ? (mbMap.getSource('openmaptiles') ? 'openmaptiles' : null) : (mbMap.getSource('composite') ? 'composite' : null);
+              if (srcName && !mbMap.getLayer('3d-buildings-custom') && !mbMap.getLayer('building-3d')) {
+                mbMap.addLayer({
+                  id: '3d-buildings-custom',
+                  source: srcName,
+                  'source-layer': 'building',
+                  type: 'fill-extrusion',
+                  minzoom: 14,
+                  paint: {
+                    'fill-extrusion-color': state.nightMode ? '#1e293b' : '#cbd5e1',
+                    'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
+                    'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], ['get', 'min_height'], 0],
+                    'fill-extrusion-opacity': 0.88
+                  }
+                });
+              }
+            } catch (e) {}
+            if (!mbStartMarker) {
+              const sEl = document.createElement('div');
+              sEl.style.cssText = 'width:18px;height:18px;border-radius:50%;background:#10b981;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.6);';
+              mbStartMarker = new sdk.Marker({ element: sEl }).setLngLat([state.startLng, state.startLat]).addTo(mbMap);
+            }
+            syncMapboxRoute();
+          });
+          mbMap.on('error', () => {
+            if (activeMode === 'ofm' && typeof window.AndroidBleBridge === 'undefined') {
+              state.useOpenFreeMap = false;
+              initOrUpdateMapbox();
+            }
+          });
+        } catch (e) {
+          state.useOpenFreeMap = false;
+          state.useMapbox = false;
+          initOrUpdateMapbox();
+        }
+      } else {
+        mbMap.resize();
+      }
+    }
 
     let startMarker = L.marker([state.startLat, state.startLat ? state.startLng : 39.82330], { icon: startIcon, draggable: true }).addTo(map);
     startMarker.bindPopup('<b>نقطة البداية والنهاية</b><br>اسحب العلامة أو انقر على الخريطة');
@@ -533,6 +1120,7 @@
 
     function applyNightMode() {
       document.body.classList.toggle('map-dark', state.nightMode);
+      if (typeof updateMapTiles === 'function') updateMapTiles();
       const iconName = state.nightMode ? 'sun' : 'moon';
       elIconNightHdr.setAttribute('data-lucide', iconName);
       elIconNightFs.setAttribute('data-lucide', iconName);
@@ -550,13 +1138,81 @@
       showToast(state.nightMode ? 'تم تفعيل الوضع الليلي لتوفير البطارية' : 'تم التحويل إلى الوضع النهاري', 'success');
     }
 
+    function cycleMapStyle() {
+      const order = ['topo', 'clean', 'satellite'];
+      const next = order[(order.indexOf(state.mapStyle) + 1) % order.length];
+      state.mapStyle = next;
+      try { localStorage.setItem('cycling_loop_map_style', next); } catch (e) {}
+      updateMapTiles();
+      showToast(`نمط الخريطة: ${MAP_STYLES[next].name}`, 'info');
+    }
+    document.getElementById('btn-map-style').addEventListener('click', cycleMapStyle);
+    document.getElementById('btn-map-style-fs').addEventListener('click', cycleMapStyle);
     elBtnNightHdr.addEventListener('click', toggleNightMode);
     elBtnNightFs.addEventListener('click', toggleNightMode);
     applyNightMode();
 
+    const elMbModal = document.getElementById('mapbox-modal');
+    const elMbInput = document.getElementById('input-mapbox-token');
+    document.getElementById('btn-mapbox-toggle').addEventListener('click', () => {
+      if (state.useMapbox) {
+        state.useMapbox = false;
+        try { localStorage.setItem('cycling_loop_use_mapbox', '0'); } catch (e) {}
+        initOrUpdateMapbox();
+        showToast('تم التحويل إلى الخريطة القياسية', 'info');
+      } else if (state.mapboxToken) {
+        state.useMapbox = true;
+        try { localStorage.setItem('cycling_loop_use_mapbox', '1'); } catch (e) {}
+        initOrUpdateMapbox();
+        showToast('تم تفعيل خريطة Mapbox 3D', 'success');
+      } else {
+        elMbInput.value = state.mapboxToken || '';
+        elMbModal.classList.remove('hidden');
+      }
+    });
+    document.getElementById('btn-close-mb-modal').addEventListener('click', () => elMbModal.classList.add('hidden'));
+    document.getElementById('btn-save-mb-token').addEventListener('click', () => {
+      const tok = elMbInput.value.trim();
+      if (!tok.startsWith('pk.')) {
+        showToast('الرجاء لصق مفتاح Mapbox صحيح يبدأ بـ pk.', 'error');
+        return;
+      }
+      state.mapboxToken = tok;
+      state.useMapbox = true;
+      try {
+        localStorage.setItem('cycling_loop_mapbox_token', tok);
+        localStorage.setItem('cycling_loop_use_mapbox', '1');
+      } catch (e) {}
+      elMbModal.classList.add('hidden');
+      initOrUpdateMapbox();
+      showToast('تم تفعيل خريطة Mapbox 3D بنجاح!', 'success');
+    });
+    document.getElementById('btn-disable-mb').addEventListener('click', () => {
+      state.useMapbox = false;
+      try { localStorage.setItem('cycling_loop_use_mapbox', '0'); } catch (e) {}
+      elMbModal.classList.add('hidden');
+      initOrUpdateMapbox();
+    });
+    document.getElementById('btn-ofm-toggle').addEventListener('click', () => {
+      state.useOpenFreeMap = !state.useOpenFreeMap;
+      if (state.useOpenFreeMap) state.useMapbox = false;
+      try {
+        localStorage.setItem('cycling_loop_use_ofm', state.useOpenFreeMap ? '1' : '0');
+        if (state.useOpenFreeMap) localStorage.setItem('cycling_loop_use_mapbox', '0');
+      } catch (e) {}
+      initOrUpdateMapbox();
+      showToast(state.useOpenFreeMap ? 'تم تفعيل خريطة OpenFreeMap 3D المجانية' : 'تم التحويل إلى الخريطة القياسية', 'info');
+    });
+    if (isVector3DActive()) initOrUpdateMapbox();
+
     elBtn3D.addEventListener('click', () => {
       state.is3D = !state.is3D;
       document.body.classList.toggle('mode-3d', state.is3D);
+      if (state.is3D && !state.ride.active) {
+        const target = riderMarker ? riderMarker.getLatLng() : [state.startLat, state.startLng];
+        map.setView(target, 18.8, { animate: true });
+      }
+      if (typeof buildings3DLayer !== 'undefined') buildings3DLayer.render();
       elLabel3D.textContent = state.is3D ? '3D' : '2D';
       setTimeout(() => map.invalidateSize(), 300);
       showToast(state.is3D ? 'تم تفعيل العرض ثلاثي الأبعاد 3D' : 'تم التحويل إلى العرض المسطح 2D');
@@ -603,6 +1259,8 @@
       state.startLat = Number(lat.toFixed(5));
       state.startLng = Number(lng.toFixed(5));
       startMarker.setLatLng([state.startLat, state.startLng]);
+      if (mbStartMarker) mbStartMarker.setLngLat([state.startLng, state.startLat]);
+      if (mbMap && isVector3DActive() && !state.ride.active) mbMap.easeTo({ center: [state.startLng, state.startLat], duration: 400 });
       elStartCoords.textContent = `${state.startLat.toFixed(5)}, ${state.startLng.toFixed(5)}`;
       elStartLabel.textContent = label || 'موقع مخصص على الخريطة';
     }
@@ -641,6 +1299,32 @@
         elDistVal.textContent = state.targetKm;
         updatePresetHighlight();
       });
+    });
+
+    const elZoomSlider = document.getElementById('zoom-slider');
+    const elZoomLabel = document.getElementById('zoom-value-label');
+    function setBaseZoom(val, applyNow = true) {
+      const clamped = Math.min(19.5, Math.max(15, Math.round(val * 2) / 2));
+      state.baseZoom = clamped;
+      if (elZoomSlider) elZoomSlider.value = clamped;
+      if (elZoomLabel) elZoomLabel.textContent = clamped.toFixed(1);
+      try { localStorage.setItem('cycling_loop_base_zoom', String(clamped)); } catch (e) {}
+      if (applyNow) {
+        map.setZoom(clamped);
+        if (mbMap && isVector3DActive()) mbMap.easeTo({ zoom: clamped, duration: 250 });
+      }
+    }
+    setBaseZoom(state.baseZoom, false);
+    if (elZoomSlider) elZoomSlider.addEventListener('input', () => setBaseZoom(parseFloat(elZoomSlider.value), true));
+    document.getElementById('btn-zoom-in-set').addEventListener('click', () => setBaseZoom(state.baseZoom + 0.5, true));
+    document.getElementById('btn-zoom-out-set').addEventListener('click', () => setBaseZoom(state.baseZoom - 0.5, true));
+    document.getElementById('btn-zoom-in-fs').addEventListener('click', () => {
+      setBaseZoom(state.baseZoom + 0.5, true);
+      showToast(`مستوى الزوم: ${state.baseZoom.toFixed(1)}`, 'info');
+    });
+    document.getElementById('btn-zoom-out-fs').addEventListener('click', () => {
+      setBaseZoom(state.baseZoom - 0.5, true);
+      showToast(`مستوى الزوم: ${state.baseZoom.toFixed(1)}`, 'info');
     });
 
     elWaypoints.addEventListener('change', () => { state.numWaypoints = Number(elWaypoints.value); });
@@ -698,11 +1382,17 @@
       const allPts = [[state.startLat, state.startLng], ...waypoints, [state.startLat, state.startLng]];
       const coordStr = allPts.map(p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';');
       const url = `https://router.project-osrm.org/route/v1/bike/${coordStr}?overview=full&geometries=geojson&steps=true`;
-      const res = await fetch(url);
-      if (!res.ok) throw new Error('OSRM HTTP error');
-      const data = await res.json();
-      if (!data.routes || !data.routes.length) throw new Error('No route found');
-      return data.routes[0];
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+      try {
+        const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+        if (!res.ok) throw new Error('OSRM HTTP error');
+        const data = await res.json();
+        if (!data.routes || !data.routes.length) throw new Error('No route found');
+        return data.routes[0];
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
     }
 
     function formatDuration(hoursFloat) {
@@ -749,12 +1439,21 @@
       riddenLayer.setLatLngs([]);
 
       const latLngs = routeData.geometry.coordinates.map(c => [c[1], c[0]]);
+      lastRouteArgs = { routeData, isFallback };
+      if (mbMap && isVector3DActive()) syncMapboxRoute();
+      if (latLngs.length > 0) {
+        try {
+          if (typeof buildings3DLayer !== 'undefined') buildings3DLayer.prefetch(latLngs[0][0], latLngs[0][1]);
+          preloadRouteTiles(latLngs);
+        } catch (e) {}
+      }
       // Dark outer casing for high contrast
       const poly = L.polyline(latLngs, { color: '#020617', weight: 11, opacity: 0.82, lineJoin: 'round' }).addTo(routeLayer);
 
       // High-contrast distinct color at EVERY turn (step) so intersections are never confusing!
       const turnPalette = ['#10b981', '#f97316', '#06b6d4', '#ec4899', '#eab308', '#8b5cf6'];
       let drewStepColors = false;
+      const routeSegments = [];
       if (!isFallback && routeData.legs && routeData.legs.length > 0) {
         let colorIdx = 0;
         let segNum = 1;
@@ -793,6 +1492,7 @@
                     iconAnchor: [11, 11]
                   });
                   L.marker(badgePt, { icon: numIcon, interactive: false, zIndexOffset: 250 }).addTo(routeArrowsLayer);
+                  routeSegments.push({ segNum, segColor, coords: stLatLngs, name: translateManeuver(st) });
                   segNum++;
                   colorIdx++;
                 }
@@ -872,7 +1572,7 @@
         });
       }
 
-      state.currentRoute = { coords: latLngs, waypoints, distanceKm, steps };
+      state.currentRoute = { coords: latLngs, waypoints, distanceKm, steps, segments: routeSegments };
       elBtnGpx.disabled = false;
       elStartRideActions.classList.remove('hidden');
 
@@ -950,7 +1650,9 @@
           state.ride.coveredKm += deltaKm;
           const bearing = calculateBearing(state.ride.lastPos[0], state.ride.lastPos[1], lat, lng);
           if (state.ride.followMap) {
+            state.currentBearing = bearing;
             document.documentElement.style.setProperty('--map-bearing', `${-bearing.toFixed(1)}deg`);
+            if (typeof buildings3DLayer !== 'undefined') buildings3DLayer.render();
           }
           if (state.ride.lastTimeMs) {
             const dtHours = (nowMs - state.ride.lastTimeMs) / 3600000;
@@ -970,7 +1672,7 @@
       }
 
       // Compute distance to next turn for Auto-Zoom & Next-Turn Highlight
-      let targetZoom = 16;
+      let targetZoom = state.baseZoom || 18.5;
       let activeNextStep = null;
       let activeNextDistM = Infinity;
       let activeNextIdx = -1;
@@ -989,18 +1691,62 @@
         });
         activeNextIdx = Math.min(state.currentRoute.steps.length - 1, bestIdx + 1);
         activeNextStep = state.currentRoute.steps[activeNextIdx];
-        if (activeNextStep && activeNextStep.loc) {
+        const elSegBadge = document.getElementById('live-seg-badge');
+      if (elSegBadge && state.currentRoute && state.currentRoute.segments && state.currentRoute.segments.length > 0) {
+        let bestSeg = null;
+        let bestSegDist = Infinity;
+        for (let si = 0; si < state.currentRoute.segments.length; si++) {
+          const seg = state.currentRoute.segments[si];
+          const stepPts = Math.max(1, Math.floor(seg.coords.length / 8));
+          for (let pi = 0; pi < seg.coords.length; pi += stepPts) {
+            const d = haversineKm(lat, lng, seg.coords[pi][0], seg.coords[pi][1]);
+            if (d < bestSegDist) {
+              bestSegDist = d;
+              bestSeg = seg;
+            }
+          }
+          const lastPt = seg.coords[seg.coords.length - 1];
+          const dEnd = haversineKm(lat, lng, lastPt[0], lastPt[1]);
+          if (dEnd < bestSegDist) {
+            bestSegDist = dEnd;
+            bestSeg = seg;
+          }
+        }
+        if (bestSeg) {
+          elSegBadge.classList.remove('hidden');
+          elSegBadge.textContent = `الخط ${bestSeg.segNum} / ${state.currentRoute.segments.length}`;
+          elSegBadge.style.backgroundColor = bestSeg.segColor;
+        }
+      } else if (elSegBadge) {
+        elSegBadge.classList.add('hidden');
+      }
+
+      if (activeNextStep && activeNextStep.loc) {
           activeNextDistM = Math.round(haversineKm(lat, lng, activeNextStep.loc[0], activeNextStep.loc[1]) * 1000);
           if (activeNextDistM <= 120) {
-            targetZoom = 18; // Auto-zoom in closely at every turn!
+            targetZoom = Math.min(19.5, (state.baseZoom || 18.5) + 0.8);
           } else if (activeNextDistM <= 220) {
-            targetZoom = 17;
+            targetZoom = Math.min(19.5, (state.baseZoom || 18.5) + 0.5);
           }
         }
       }
 
       if (state.ride.followMap) {
-        map.setView([lat, lng], targetZoom, { animate: false });
+        const lookAheadDeg = (state.currentBearing || 0) * Math.PI / 180;
+        const aheadLat = lat + (0.042 / 111.32) * Math.cos(lookAheadDeg);
+        const aheadLng = lng + (0.042 / (111.32 * Math.cos(lat * Math.PI / 180))) * Math.sin(lookAheadDeg);
+        map.setView([aheadLat, aheadLng], targetZoom, { animate: false });
+        if (mbMap && isVector3DActive()) {
+          if (!mbRiderMarker) {
+            const rEl = document.createElement('div');
+            rEl.innerHTML = riderIcon.options.html;
+            const sdk = (mbEngineType === 'ofm') ? window.maplibregl : window.mapboxgl;
+            mbRiderMarker = new sdk.Marker({ element: rEl }).setLngLat([lng, lat]).addTo(mbMap);
+          } else {
+            mbRiderMarker.setLngLat([lng, lat]);
+          }
+          mbMap.easeTo({ center: [lng, lat], zoom: Math.min(18.8, targetZoom), pitch: 66, bearing: state.currentBearing || 0, duration: 380 });
+        }
       }
 
       const totalKm = state.currentRoute ? state.currentRoute.distanceKm : state.targetKm;
@@ -1059,7 +1805,7 @@
 
       setTimeout(() => {
         map.invalidateSize();
-        map.setView([state.startLat, state.startLng], 16);
+        map.setView([state.startLat, state.startLng], state.baseZoom || 18.5);
       }, 100);
 
       elHudTimer.textContent = '00:00';
@@ -1096,17 +1842,44 @@
         let simIdx = 0;
         const pts = state.currentRoute.coords;
         updateRiderPosition(pts[0][0], pts[0][1], state.speedKmh / 3.6);
+        // Smooth, slow distance-based simulation (~18m per tick every 650ms) so every turn & 3D building is clear
+        let segIdx = 0;
+        let segFrac = 0;
+        const stepMeters = 18;
         state.ride.simId = setInterval(() => {
-          if (state.ride.paused) return;
-          simIdx += Math.max(1, Math.floor(pts.length / 80));
-          if (simIdx >= pts.length) {
-            simIdx = pts.length - 1;
-            updateRiderPosition(pts[simIdx][0], pts[simIdx][1], state.speedKmh / 3.6);
+          if (state.ride.paused || pts.length < 2) return;
+          let remainM = stepMeters;
+          while (remainM > 0 && segIdx < pts.length - 1) {
+            const pA = pts[segIdx];
+            const pB = pts[segIdx + 1];
+            const dM = haversineKm(pA[0], pA[1], pB[0], pB[1]) * 1000;
+            if (dM <= 0.1) {
+              segIdx++;
+              segFrac = 0;
+              continue;
+            }
+            const leftM = dM * (1 - segFrac);
+            if (remainM < leftM) {
+              segFrac += remainM / dM;
+              remainM = 0;
+            } else {
+              remainM -= leftM;
+              segIdx++;
+              segFrac = 0;
+            }
+          }
+          if (segIdx >= pts.length - 1) {
+            const last = pts[pts.length - 1];
+            updateRiderPosition(last[0], last[1], state.speedKmh / 3.6);
             finishRide();
             return;
           }
-          updateRiderPosition(pts[simIdx][0], pts[simIdx][1], state.speedKmh / 3.6);
-        }, 450);
+          const curA = pts[segIdx];
+          const curB = pts[segIdx + 1];
+          const curLat = curA[0] + (curB[0] - curA[0]) * segFrac;
+          const curLng = curA[1] + (curB[1] - curA[1]) * segFrac;
+          updateRiderPosition(curLat, curLng, state.speedKmh / 3.6);
+        }, 650);
       } else {
         if (!navigator.geolocation) {
           showToast('الجهاز لا يدعم تتبع GPS المباشر', 'error');
@@ -1135,7 +1908,9 @@
       if (nextTurnMarker) { map.removeLayer(nextTurnMarker); nextTurnMarker = null; }
       state.ride.watchId = null;
 
+      state.currentBearing = 0;
       document.documentElement.style.setProperty('--map-bearing', '0deg');
+      if (typeof buildings3DLayer !== 'undefined') buildings3DLayer.render();
       document.body.classList.remove('ride-fullscreen');
       elFsTopHud.classList.add('hidden');
       elFsBottomHud.classList.add('hidden');

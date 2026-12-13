@@ -11,8 +11,8 @@ android {
         applicationId = "com.cyclingloop.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 9
-        versionName = "2.7"
+        versionCode = 20
+        versionName = "3.8"
     }
 
     buildTypes {
