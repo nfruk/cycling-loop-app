@@ -121,6 +121,10 @@
         </div>
       </div>
       <div class="flex items-center gap-2">
+        <button id="btn-watch-connect" type="button" title="ربط ساعة هواوي عبر البلوتوث" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-xs font-extrabold text-rose-300 transition cursor-pointer">
+          <i data-lucide="heart-pulse" class="w-4 h-4"></i>
+          <span id="label-watch-btn">ربط الساعة</span>
+        </button>
         <button id="btn-night-toggle" type="button" title="الوضع الليلي للخريطة (توفير البطارية)" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-amber-300 transition cursor-pointer">
           <i id="icon-night-hdr" data-lucide="moon" class="w-4 h-4"></i>
           <span id="label-night-hdr" class="hidden sm:inline">ليلي</span>
@@ -315,26 +319,36 @@
             </div>
 
             <div class="p-3.5 sm:p-4 space-y-3">
-              <div class="grid grid-cols-4 gap-2 text-center items-center">
-                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-2 px-1">
+              <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center items-center">
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-1.5 px-1">
                   <div class="text-[10px] text-slate-400">السرعة</div>
-                  <div id="hud-speed" class="text-lg sm:text-xl font-mono font-black text-sky-400 leading-tight">0</div>
-                  <div class="text-[10px] text-slate-500">كم/س</div>
+                  <div id="hud-speed" class="text-base sm:text-lg font-mono font-black text-sky-400 leading-tight">0</div>
+                  <div class="text-[9px] text-slate-500">كم/س</div>
                 </div>
-                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-2 px-1">
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-1.5 px-1">
                   <div class="text-[10px] text-slate-400">المتبقي</div>
-                  <div id="hud-remaining" class="text-lg sm:text-xl font-mono font-black text-amber-400 leading-tight">—</div>
-                  <div class="text-[10px] text-slate-500">كم</div>
+                  <div id="hud-remaining" class="text-base sm:text-lg font-mono font-black text-amber-400 leading-tight">—</div>
+                  <div class="text-[9px] text-slate-500">كم</div>
                 </div>
-                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-2 px-1">
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-1.5 px-1">
                   <div class="text-[10px] text-slate-400">المقطوع</div>
-                  <div id="hud-covered" class="text-lg sm:text-xl font-mono font-black text-emerald-400 leading-tight">0.0</div>
-                  <div class="text-[10px] text-slate-500">كم</div>
+                  <div id="hud-covered" class="text-base sm:text-lg font-mono font-black text-emerald-400 leading-tight">0.0</div>
+                  <div class="text-[9px] text-slate-500">كم</div>
                 </div>
-                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-2 px-1">
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-1.5 px-1">
+                  <div class="text-[10px] text-slate-400">النبض</div>
+                  <div id="hud-bpm" class="text-base sm:text-lg font-mono font-black text-rose-400 leading-tight">—</div>
+                  <div class="text-[9px] text-slate-500">BPM</div>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-1.5 px-1">
+                  <div class="text-[10px] text-slate-400">السعرات</div>
+                  <div id="hud-calories" class="text-base sm:text-lg font-mono font-black text-orange-400 leading-tight">0</div>
+                  <div class="text-[9px] text-slate-500">سعرة</div>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-1.5 px-1">
                   <div class="text-[10px] text-slate-400">الوقت</div>
-                  <div id="hud-timer" class="text-base sm:text-lg font-mono font-black text-white leading-tight mt-0.5">00:00</div>
-                  <div id="hud-progress-pct" class="text-[10px] text-emerald-400 font-bold">0%</div>
+                  <div id="hud-timer" class="text-sm sm:text-base font-mono font-black text-white leading-tight mt-0.5">00:00</div>
+                  <div id="hud-progress-pct" class="text-[9px] text-emerald-400 font-bold">0%</div>
                 </div>
               </div>
 
@@ -382,6 +396,9 @@
       is3D: true,
       nightMode: false,
       voiceEnabled: true,
+      watchConnected: false,
+      watchName: '',
+      currentBpm: null,
       currentRoute: null,
       history: [],
       ride: {
@@ -394,6 +411,7 @@
         simId: null,
         elapsedSec: 0,
         coveredKm: 0,
+        caloriesBurned: 0,
         currentSpeedKmh: 0,
         lastPos: null,
         lastTimeMs: null,
@@ -968,10 +986,24 @@
 
       speakArabic('بدأت الرحلة، انطلق على المسار الأخضر');
 
+      state.ride.caloriesBurned = 0;
+      const elHudCals = document.getElementById('hud-calories');
+      const elHudBpm = document.getElementById('hud-bpm');
+      if (elHudCals) elHudCals.textContent = '0';
+      if (elHudBpm) elHudBpm.textContent = state.currentBpm ? String(state.currentBpm) : '—';
+
       state.ride.timerId = setInterval(() => {
         if (!state.ride.paused) {
           state.ride.elapsedSec += 1;
           elHudTimer.textContent = formatTimer(state.ride.elapsedSec);
+          // Calculate live calories per second (Keytel HR formula if watch connected, else MET cycling)
+          let kcalPerSec = 480 / 3600;
+          if (state.currentBpm && state.currentBpm > 45) {
+            const kcalPerMin = Math.max(2, (-55.0969 + (0.6309 * state.currentBpm) + (0.1988 * 75) + (0.2017 * 28)) / 4.184);
+            kcalPerSec = kcalPerMin / 60;
+          }
+          state.ride.caloriesBurned += kcalPerSec;
+          if (elHudCals) elHudCals.textContent = `${Math.round(state.ride.caloriesBurned)}`;
         }
       }, 1000);
 
@@ -1012,7 +1044,7 @@
 
       const covered = state.ride.coveredKm;
       const secs = state.ride.elapsedSec;
-      const calories = Math.round((secs / 3600) * 480);
+      const calories = state.ride.caloriesBurned > 0 ? Math.round(state.ride.caloriesBurned) : Math.round((secs / 3600) * 480);
 
       state.ride.active = false;
       state.ride.watchId = null;
@@ -1123,6 +1155,61 @@ ${trkpts}
     requestWakeLock();
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') requestWakeLock();
+    });
+
+    // --- HUAWEI WATCH / BLE HEART RATE CONNECTION ---
+    const elBtnWatch = document.getElementById('btn-watch-connect');
+    const elLabelWatch = document.getElementById('label-watch-btn');
+
+    window.onHeartRateData = function(bpm, deviceName) {
+      state.watchConnected = true;
+      state.currentBpm = Number(bpm);
+      if (deviceName) state.watchName = deviceName;
+      elLabelWatch.textContent = `${state.currentBpm} BPM`;
+      elBtnWatch.className = 'inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-rose-500/25 border border-rose-400/60 text-xs font-extrabold text-rose-200 transition cursor-pointer';
+      const elHudBpm = document.getElementById('hud-bpm');
+      if (elHudBpm) elHudBpm.textContent = `${state.currentBpm}`;
+    };
+
+    window.onWatchStatus = function(statusMsg, isError) {
+      showToast(statusMsg, isError ? 'error' : 'success');
+      if (isError) {
+        state.watchConnected = false;
+        elLabelWatch.textContent = 'ربط الساعة';
+      }
+    };
+
+    elBtnWatch.addEventListener('click', async () => {
+      // 1. Inside Android APK -> use native Android BLE Bridge
+      if (window.AndroidBleBridge && typeof window.AndroidBleBridge.connectHeartRate === 'function') {
+        showToast('جاري البحث عن ساعة هواوي (فعّل بث نبض القلب في الساعة)...');
+        window.AndroidBleBridge.connectHeartRate();
+        return;
+      }
+      // 2. Inside Chrome Browser -> use Web Bluetooth API
+      if (navigator.bluetooth) {
+        try {
+          showToast('اختر ساعتك من قائمة البلوتوث...');
+          const device = await navigator.bluetooth.requestDevice({
+            filters: [{ services: ['heart_rate'] }]
+          });
+          const server = await device.gatt.connect();
+          const service = await server.getPrimaryService('heart_rate');
+          const char = await service.getCharacteristic('heart_rate_measurement');
+          await char.startNotifications();
+          char.addEventListener('characteristicvaluechanged', (ev) => {
+            const val = ev.target.value;
+            const flags = val.getUint8(0);
+            const bpm = (flags & 1) ? val.getUint16(1, true) : val.getUint8(1);
+            window.onHeartRateData(bpm, device.name || 'Huawei Watch');
+          });
+          showToast(`تم الربط مع ${device.name || 'الساعة'} بنجاح!`, 'success');
+        } catch (err) {
+          showToast('تأكد من تفعيل "بث معدل ضربات القلب" في ساعة هواوي', 'error');
+        }
+      } else {
+        showToast('ربط الساعة يعمل مباشرة داخل تطبيق الأندرويد APK أو متصفح Chrome', 'error');
+      }
     });
 
     // Auto-detect GPS location immediately on app launch
