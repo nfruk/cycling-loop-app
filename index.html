@@ -237,6 +237,27 @@
           </div>
         </div>
 
+        <!-- Smart Cycling Route Preferences -->
+        <div class="bg-slate-950/60 border border-slate-800 rounded-xl p-3 space-y-2">
+          <p class="text-[11px] font-extrabold text-slate-400 mb-1">خيارات المسار الذكية</p>
+          <label class="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
+            <span>السير عكس السير (المسار الأيسر مواجهة السيارات)</span>
+            <input id="opt-reverse-traffic" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
+            <span>تفضيل خط الخدمة والطرق الفرعية</span>
+            <input id="opt-service-roads" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
+            <span>تجنب الطرق الغير مزفلته (الترابية)</span>
+            <input id="opt-avoid-unpaved" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
+            <span>مسار دائري صافي (بدون رجوع على نفس الخط)</span>
+            <input id="opt-no-overlap" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
+          </label>
+        </div>
+
         <!-- Generate Button -->
         <button id="btn-generate" type="button" class="w-full py-3 px-4 rounded-xl bg-emerald-500 hover:bg-emerald-400 active:scale-[0.99] text-slate-950 font-extrabold text-sm sm:text-base shadow-lg shadow-emerald-500/20 flex items-center justify-center gap-2 transition cursor-pointer">
           <i data-lucide="shuffle" class="w-5 h-5"></i>
@@ -331,6 +352,7 @@
               <div class="min-w-0">
                 <div class="flex items-center gap-2 flex-wrap">
                   <span id="live-seg-badge" class="hidden text-[11px] font-black px-2 py-0.5 rounded-full text-white border border-slate-950 shadow">الخط 1</span>
+                  <span id="live-reverse-badge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">مواجهة السير</span>
                   <span id="live-next-dist" class="text-sm font-mono font-extrabold text-emerald-400">—</span>
                   <span class="text-[11px] text-slate-400">التوجيه القادم</span>
                 </div>
@@ -468,6 +490,10 @@
       nightMode: false,
       mapStyle: 'topo',
       baseZoom: 18.5,
+      allowReverseTraffic: true,
+      preferServiceRoads: true,
+      avoidUnpaved: true,
+      noOverlapLoop: true,
       useOpenFreeMap: (typeof window.AndroidBleBridge !== 'undefined'),
       useMapbox: false,
       mapboxToken: '',
@@ -1328,6 +1354,26 @@
     });
 
     elWaypoints.addEventListener('change', () => { state.numWaypoints = Number(elWaypoints.value); });
+    const prefBindings = [
+      ['opt-reverse-traffic', 'allowReverseTraffic', 'cycling_loop_rev'],
+      ['opt-service-roads', 'preferServiceRoads', 'cycling_loop_srv'],
+      ['opt-avoid-unpaved', 'avoidUnpaved', 'cycling_loop_paved'],
+      ['opt-no-overlap', 'noOverlapLoop', 'cycling_loop_nooverlap']
+    ];
+    prefBindings.forEach(([elId, key, lsKey]) => {
+      const el = document.getElementById(elId);
+      if (!el) return;
+      try {
+        const sv = localStorage.getItem(lsKey);
+        if (sv === '0') state[key] = false;
+        else if (sv === '1') state[key] = true;
+      } catch (e) {}
+      el.checked = !!state[key];
+      el.addEventListener('change', () => {
+        state[key] = !!el.checked;
+        try { localStorage.setItem(lsKey, state[key] ? '1' : '0'); } catch (e) {}
+      });
+    });
     elSpeed.addEventListener('change', () => {
       state.speedKmh = Number(elSpeed.value);
       if (state.currentRoute) updateStatsDisplay(state.currentRoute.distanceKm);
@@ -1360,28 +1406,160 @@
       return [lat2 * 180 / Math.PI, lng2 * 180 / Math.PI];
     }
 
-    function generateLoopWaypoints(centerLat, centerLng, targetKm, count, scaleFactor = 1.0) {
-      const effectiveRadiusKm = ((targetKm / 1.38) / (2 * Math.PI)) * scaleFactor;
-      const startAngle = Math.random() * 2 * Math.PI;
+    function generateLoopWaypoints(centerLat, centerLng, targetKm, count, scaleFactor = 1.0, angleOffsetRad = null) {
+      const effectiveRadiusKm = ((targetKm / 1.85) / (2 * Math.PI)) * scaleFactor;
+      const startAngle = (angleOffsetRad !== null) ? angleOffsetRad : (Math.random() * 2 * Math.PI);
       const loopCenter = destinationPoint(centerLat, centerLng, effectiveRadiusKm, startAngle);
-      const direction = Math.random() > 0.5 ? 1 : -1;
+      const direction = state.allowReverseTraffic ? 1 : (Math.random() > 0.5 ? 1 : -1);
       const baseBearing = (startAngle + Math.PI) % (2 * Math.PI);
+      const ptsCount = state.noOverlapLoop ? Math.max(count, 6) : count;
       const waypoints = [];
 
-      for (let i = 1; i <= count; i++) {
-        const fraction = i / (count + 1);
-        const angleJitter = (Math.random() - 0.5) * 0.35;
-        const radiusJitter = 0.8 + Math.random() * 0.4;
+      for (let i = 1; i <= ptsCount; i++) {
+        const fraction = i / (ptsCount + 1);
+        const angleJitter = state.noOverlapLoop ? (Math.random() - 0.5) * 0.14 : (Math.random() - 0.5) * 0.35;
+        const radiusJitter = state.noOverlapLoop ? (0.90 + Math.random() * 0.20) : (0.8 + Math.random() * 0.4);
         const angle = baseBearing + direction * (fraction * 2 * Math.PI) + angleJitter;
         waypoints.push(destinationPoint(loopCenter[0], loopCenter[1], effectiveRadiusKm * radiusJitter, angle));
       }
       return waypoints;
     }
 
+    async function snapWaypointsToServiceRoads(waypoints) {
+      if (!state.preferServiceRoads && !state.avoidUnpaved) return waypoints;
+      try {
+        const lats = waypoints.map(p => p[0]);
+        const lngs = waypoints.map(p => p[1]);
+        const minLat = Math.min(...lats) - 0.008;
+        const maxLat = Math.max(...lats) + 0.008;
+        const minLng = Math.min(...lngs) - 0.008;
+        const maxLng = Math.max(...lngs) + 0.008;
+        const hwFilter = state.preferServiceRoads
+          ? '["highway"~"service|residential|tertiary|secondary"]'
+          : '["highway"~"service|residential|tertiary|secondary|primary"]';
+        const surfFilter = state.avoidUnpaved
+          ? '["surface"!~"unpaved|dirt|sand|gravel|ground|earth|mud|grass|compacted"]'
+          : '';
+        const q = `[out:json][timeout:4];way${hwFilter}${surfFilter}(${minLat.toFixed(4)},${minLng.toFixed(4)},${maxLat.toFixed(4)},${maxLng.toFixed(4)});out center 120;`;
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 3800) : null;
+        try {
+          const res = await fetch('https://overpass-api.de/api/interpreter', {
+            method: 'POST',
+            body: 'data=' + encodeURIComponent(q),
+            signal: ctrl ? ctrl.signal : undefined
+          });
+          if (!res.ok) return waypoints;
+          const data = await res.json();
+          const centers = (data.elements || [])
+            .filter(el => el.center && el.center.lat && el.center.lon)
+            .map(el => ({
+              lat: el.center.lat,
+              lng: el.center.lon,
+              isService: el.tags && (el.tags.highway === 'service' || el.tags.highway === 'residential')
+            }));
+          if (centers.length === 0) return waypoints;
+          return waypoints.map(wp => {
+            let best = null;
+            let bestScore = Infinity;
+            for (let i = 0; i < centers.length; i++) {
+              const c = centers[i];
+              const d = haversineKm(wp[0], wp[1], c.lat, c.lng);
+              const score = d * (c.isService && state.preferServiceRoads ? 0.65 : 1.0);
+              if (d < 0.35 && score < bestScore) {
+                bestScore = score;
+                best = [c.lat, c.lng];
+              }
+            }
+            return best || wp;
+          });
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      } catch (e) {
+        return waypoints;
+      }
+    }
+
+    function computeRouteOverlapScore(route) {
+      const coords = (route && route.geometry && route.geometry.coordinates) || [];
+      if (coords.length < 20) return 0;
+      const sampleCount = 75;
+      const step = Math.max(1, Math.floor(coords.length / sampleCount));
+      const pts = [];
+      for (let i = 0; i < coords.length; i += step) pts.push(coords[i]);
+      let overlaps = 0;
+      for (let i = 4; i < pts.length - 4; i++) {
+        for (let j = i + 7; j < pts.length - 3; j++) {
+          if (haversineKm(pts[i][1], pts[i][0], pts[j][1], pts[j][0]) < 0.024) {
+            overlaps++;
+            break;
+          }
+        }
+      }
+      let uturns = 0;
+      (route.legs || []).forEach(leg => {
+        (leg.steps || []).forEach(st => {
+          if (st.maneuver && st.maneuver.modifier === 'uturn') uturns++;
+        });
+      });
+      return overlaps + uturns * 5;
+    }
+
+    function reverseOsrmRoute(route) {
+      if (!route || !route.geometry || !Array.isArray(route.geometry.coordinates)) return route;
+      const revCoords = route.geometry.coordinates.slice().reverse();
+      const flatSteps = [];
+      (route.legs || []).forEach(leg => {
+        (leg.steps || []).forEach(st => {
+          if (st.geometry && Array.isArray(st.geometry.coordinates) && st.geometry.coordinates.length >= 2) {
+            flatSteps.push({
+              ...st,
+              geometry: { ...st.geometry, coordinates: st.geometry.coordinates.slice().reverse() }
+            });
+          }
+        });
+      });
+      flatSteps.reverse();
+      for (let i = 0; i < flatSteps.length; i++) {
+        const st = flatSteps[i];
+        const coords = st.geometry.coordinates;
+        let mod = 'straight';
+        let type = (i === 0) ? 'depart' : (i === flatSteps.length - 1 ? 'arrive' : 'turn');
+        if (i > 0 && coords.length >= 2) {
+          const prevCoords = flatSteps[i - 1].geometry.coordinates;
+          if (prevCoords.length >= 2) {
+            const pA = prevCoords[prevCoords.length - 2];
+            const pB = prevCoords[prevCoords.length - 1];
+            const cA = coords[0];
+            const cB = coords[1];
+            const inB = calculateBearing(pA[1], pA[0], pB[1], pB[0]);
+            const outB = calculateBearing(cA[1], cA[0], cB[1], cB[0]);
+            const diff = ((outB - inB + 540) % 360) - 180;
+            if (diff > 25) mod = 'right';
+            else if (diff < -25) mod = 'left';
+          }
+        }
+        st.maneuver = {
+          type,
+          modifier: mod,
+          location: [coords[0][0], coords[0][1]]
+        };
+      }
+      return {
+        ...route,
+        geometry: { ...route.geometry, coordinates: revCoords },
+        legs: [{ steps: flatSteps, distance: route.distance, duration: route.duration }]
+      };
+    }
+
     async function fetchOsrmLoop(waypoints) {
-      const allPts = [[state.startLat, state.startLng], ...waypoints, [state.startLat, state.startLng]];
-      const coordStr = allPts.map(p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';');
-      const url = `https://router.project-osrm.org/route/v1/bike/${coordStr}?overview=full&geometries=geojson&steps=true`;
+      const fwdPts = [[state.startLat, state.startLng], ...waypoints, [state.startLat, state.startLng]];
+      // When allowReverseTraffic is ON, route in the OPPOSITE direction with 'bike' so every divided/one-way street picks the LEFT lane facing oncoming cars, then reverse the route!
+      const queryPts = state.allowReverseTraffic ? fwdPts.slice().reverse() : fwdPts;
+      const coordStr = queryPts.map(p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';');
+      const cont = state.noOverlapLoop ? '&continue_straight=true' : '';
+      const url = `https://router.project-osrm.org/route/v1/bike/${coordStr}?overview=full&geometries=geojson&steps=true${cont}`;
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
       try {
@@ -1389,7 +1567,8 @@
         if (!res.ok) throw new Error('OSRM HTTP error');
         const data = await res.json();
         if (!data.routes || !data.routes.length) throw new Error('No route found');
-        return data.routes[0];
+        const route = data.routes[0];
+        return state.allowReverseTraffic ? reverseOsrmRoute(route) : route;
       } finally {
         if (timer) clearTimeout(timer);
       }
@@ -1602,22 +1781,52 @@
       elSummaryCard.classList.add('hidden');
 
       try {
-        let waypoints = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, 1.0);
-        let route = await fetchOsrmLoop(waypoints);
-        let distKm = route.distance / 1000;
+        const baseAngle = Math.random() * 2 * Math.PI;
+        const attempts = state.noOverlapLoop ? 3 : 1;
+        let bestRoute = null;
+        let bestWps = null;
+        let bestScore = Infinity;
 
-        if (distKm > 0 && Math.abs(distKm - state.targetKm) / state.targetKm > 0.20) {
-          const ratio = Math.min(2.2, Math.max(0.45, state.targetKm / distKm));
-          const tunedWps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, ratio);
+        for (let a = 0; a < attempts; a++) {
+          let wps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, 1.0, baseAngle + a * ((2 * Math.PI) / 3));
+          wps = await snapWaypointsToServiceRoads(wps);
+          const candidate = await fetchOsrmLoop(wps);
+          const score = state.noOverlapLoop ? computeRouteOverlapScore(candidate) : 0;
+          if (score < bestScore) {
+            bestScore = score;
+            bestRoute = candidate;
+            bestWps = wps;
+          }
+          if (bestScore <= 1) break;
+        }
+
+        let waypoints = bestWps;
+        let route = bestRoute;
+        let distKm = route.distance / 1000;
+        let currentScale = 1.0;
+
+        // Iterative distance calibration (up to 3 quick passes to hit within ±12% of targetKm)
+        for (let pass = 0; pass < 3; pass++) {
+          const errRatio = Math.abs(distKm - state.targetKm) / state.targetKm;
+          if (errRatio <= 0.12 || distKm <= 0) break;
+          currentScale = Math.min(2.5, Math.max(0.25, currentScale * (state.targetKm / distKm)));
+          let tunedWps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, currentScale, baseAngle);
+          tunedWps = await snapWaypointsToServiceRoads(tunedWps);
           try {
             const tunedRoute = await fetchOsrmLoop(tunedWps);
-            waypoints = tunedWps;
-            route = tunedRoute;
-          } catch (e) {}
+            const tunedKm = tunedRoute.distance / 1000;
+            if (Math.abs(tunedKm - state.targetKm) < Math.abs(distKm - state.targetKm)) {
+              waypoints = tunedWps;
+              route = tunedRoute;
+              distKm = tunedKm;
+            }
+          } catch (e) {
+            break;
+          }
         }
 
         renderRoute(route, waypoints, false);
-        showToast(`تم تجهيز المسار (${(route.distance / 1000).toFixed(1)} كم)`, 'success');
+        showToast(`تم تجهيز المسار الدائري (${(route.distance / 1000).toFixed(1)} كم)`, 'success');
       } catch (err) {
         const fallbackWps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, 1.0);
         const loopPts = [[state.startLat, state.startLng], ...fallbackWps, [state.startLat, state.startLng]];
@@ -1800,6 +2009,8 @@
 
       document.body.classList.add('ride-fullscreen');
       elFsTopHud.classList.remove('hidden');
+      const revBadge = document.getElementById('live-reverse-badge');
+      if (revBadge) revBadge.classList.toggle('hidden', !state.allowReverseTraffic);
       elFsBottomHud.classList.remove('hidden');
       elSummaryCard.classList.add('hidden');
 
