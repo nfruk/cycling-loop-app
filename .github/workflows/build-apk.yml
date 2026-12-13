@@ -18,6 +18,21 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Organize Android Project Structure
+        run: |
+          mkdir -p app/src/main/java/com/cyclingloop/app app/src/main/res/values app/src/main/assets
+          [ -f AndroidManifest.xml ] && mv AndroidManifest.xml app/src/main/AndroidManifest.xml
+          [ -f MainActivity.kt ] && mv MainActivity.kt app/src/main/java/com/cyclingloop/app/MainActivity.kt
+          [ -f strings.xml ] && mv strings.xml app/src/main/res/values/strings.xml
+          [ -f index.html ] && mv index.html app/src/main/assets/index.html
+          [ -f build.gradle.kts ] && mv build.gradle.kts app/build.gradle.kts
+          cat << 'EOF' > build.gradle.kts
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          EOF
+
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
         with:
