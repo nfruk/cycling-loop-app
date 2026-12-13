@@ -20,18 +20,22 @@ jobs:
 
       - name: Organize Android Project Structure
         run: |
-          mkdir -p app/src/main/java/com/cyclingloop/app app/src/main/res/values app/src/main/assets
+          mkdir -p app/src/main/java/com/cyclingloop/app app/src/main/res/values app/src/main/res/mipmap-xxxhdpi app/src/main/assets
           [ -f AndroidManifest.xml ] && mv AndroidManifest.xml app/src/main/AndroidManifest.xml
           [ -f MainActivity.kt ] && mv MainActivity.kt app/src/main/java/com/cyclingloop/app/MainActivity.kt
           [ -f strings.xml ] && mv strings.xml app/src/main/res/values/strings.xml
           [ -f index.html ] && mv index.html app/src/main/assets/index.html
-          [ -f build.gradle.kts ] && mv build.gradle.kts app/build.gradle.kts
-          cat << 'EOF' > build.gradle.kts
+          [ -f ic_launcher.png ] && mv ic_launcher.png app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          [ -f ic_launcher_round.png ] && mv ic_launcher_round.png app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png
+          [ -f build.gradle.kts ] && [ ! -f app/build.gradle.kts ] && mv build.gradle.kts app/build.gradle.kts
+          if [ ! -f build.gradle.kts ]; then
+          cat << 'GRADLE' > build.gradle.kts
           plugins {
               id("com.android.application") version "8.5.2" apply false
               id("org.jetbrains.kotlin.android") version "1.9.24" apply false
           }
-          EOF
+          GRADLE
+          fi
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v4
