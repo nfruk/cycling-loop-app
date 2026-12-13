@@ -47,6 +47,31 @@
       will-change: transform;
       backface-visibility: hidden;
     }
+    .liquid-glass-card {
+      background: linear-gradient(155deg, rgba(255, 255, 255, 0.22) 0%, rgba(15, 23, 42, 0.46) 45%, rgba(15, 23, 42, 0.62) 100%);
+      -webkit-backdrop-filter: blur(22px) saturate(1.65);
+      backdrop-filter: blur(22px) saturate(1.65);
+      border: 1.25px solid rgba(255, 255, 255, 0.36);
+      box-shadow:
+        0 12px 36px rgba(2, 6, 23, 0.42),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.58),
+        inset 0 -1px 1px rgba(56, 189, 248, 0.24),
+        0 0 24px rgba(56, 189, 248, 0.16);
+    }
+    .liquid-glass-orb {
+      background: linear-gradient(145deg, rgba(255, 255, 255, 0.28) 0%, rgba(30, 41, 59, 0.48) 58%, rgba(15, 23, 42, 0.66) 100%);
+      -webkit-backdrop-filter: blur(18px) saturate(1.6);
+      backdrop-filter: blur(18px) saturate(1.6);
+      border: 1.25px solid rgba(255, 255, 255, 0.38);
+      box-shadow:
+        0 6px 20px rgba(2, 6, 23, 0.38),
+        inset 0 1.5px 1px rgba(255, 255, 255, 0.62),
+        0 0 16px rgba(125, 211, 252, 0.22);
+      transition: transform 0.15s ease, box-shadow 0.2s ease;
+    }
+    .liquid-glass-orb:active {
+      transform: scale(0.92);
+    }
     body.ride-fullscreen .maplibregl-ctrl-bottom-right,
     body.ride-fullscreen .maplibregl-ctrl-bottom-left,
     body.ride-fullscreen .mapboxgl-ctrl-bottom-right,
@@ -72,7 +97,7 @@
     body.ride-fullscreen .leaflet-control-container {
       display: none !important;
     }
-    /* Full-Screen Pro Navigation Mode */
+    /* Full-Screen Pro Navigation Mode (100% Full-Screen Map + Transparent Floating HUDs) */
     body.ride-fullscreen {
       overflow: hidden;
     }
@@ -86,9 +111,6 @@
       margin: 0 !important;
       max-width: 100% !important;
       display: block !important;
-      position: relative;
-      z-index: 1;
-      isolation: isolate;
     }
     body.ride-fullscreen #map-column {
       width: 100vw !important;
@@ -100,6 +122,13 @@
       border-radius: 0 !important;
       border: none !important;
       height: 100% !important;
+      width: 100% !important;
+    }
+    body.ride-fullscreen .maplibregl-ctrl-bottom-right,
+    body.ride-fullscreen .maplibregl-ctrl-bottom-left,
+    body.ride-fullscreen .mapboxgl-ctrl-bottom-right,
+    body.ride-fullscreen .mapboxgl-ctrl-bottom-left {
+      display: none !important;
     }
     body.map-dark .leaflet-tile-pane {
       filter: brightness(0.95) contrast(1.05);
@@ -179,6 +208,80 @@
   <div id="toast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl shadow-xl border text-sm font-semibold transition-all max-w-md text-center"></div>
 
   <!-- Main Content -->
+        <!-- PRO FULL-SCREEN OVERLAY TOP: Liquid Glass Turn-by-Turn HUD -->
+        <div id="fs-top-hud" class="hidden fixed top-3 left-3 right-3 z-[9999] max-w-xl mx-auto pointer-events-none">
+          <div class="liquid-glass-card rounded-[28px] px-3 py-2.5 flex items-center justify-between gap-2.5 pointer-events-auto">
+            <!-- Glowing Blue Navigation Orb (Right in RTL) -->
+            <div class="w-14 h-14 rounded-full bg-gradient-to-br from-sky-400 via-blue-500 to-indigo-600 border border-white/55 shadow-[0_0_22px_rgba(56,189,248,0.75),inset_0_1.5px_2px_rgba(255,255,255,0.65)] flex items-center justify-center shrink-0">
+              <i data-lucide="navigation-2" class="w-7 h-7 text-white fill-white/95"></i>
+            </div>
+
+            <!-- Center: Distance & Instruction Pill -->
+            <div class="flex-1 min-w-0 flex flex-col items-center justify-center text-center px-1">
+              <div id="live-next-dist" class="text-2xl sm:text-3xl font-black text-white tracking-tight leading-none drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]">—</div>
+              <div class="mt-1.5 px-2.5 py-1 rounded-full bg-slate-950/35 border border-white/20 flex items-center gap-1.5 max-w-full">
+                <i data-lucide="flag" class="w-3.5 h-3.5 text-sky-300 shrink-0"></i>
+                <p id="live-next-instruction" class="text-[11px] sm:text-xs font-extrabold text-white truncate">انطلق على المسار المحدد بالأخضر</p>
+              </div>
+            </div>
+
+            <!-- Left: Mini Turn Curve Preview Box -->
+            <div class="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-slate-950/35 border border-white/25 shadow-inner flex items-center justify-center shrink-0 relative overflow-hidden">
+              <svg id="live-turn-preview-svg" viewBox="0 0 64 64" class="w-full h-full">
+                <defs>
+                  <linearGradient id="turnPathGrad" x1="0" y1="1" x2="0" y2="0">
+                    <stop offset="0%" stop-color="#38bdf8" />
+                    <stop offset="100%" stop-color="#93c5fd" />
+                  </linearGradient>
+                  <filter id="turnGlow" x="-30%" y="-30%" width="160%" height="160%">
+                    <feGaussianBlur stdDeviation="2" result="blur" />
+                    <feMerge>
+                      <feMergeNode in="blur" />
+                      <feMergeNode in="SourceGraphic" />
+                    </feMerge>
+                  </filter>
+                </defs>
+                <path id="live-turn-path" d="M32 52 L32 14" fill="none" stroke="url(#turnPathGrad)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" filter="url(#turnGlow)" />
+                <circle cx="32" cy="50" r="8" fill="#0ea5e9" fill-opacity="0.35" stroke="#7dd3fc" stroke-width="1.5" />
+                <polygon points="32,44 37,54 32,51 27,54" fill="#ffffff" />
+              </svg>
+            </div>
+          </div>
+
+          <!-- Floating Side Status Pills & Action Orbs -->
+          <div class="mt-3 flex items-start justify-between gap-2 pointer-events-none">
+            <!-- Right Side (RTL): Reverse Traffic & Segment Status -->
+            <div class="liquid-glass-card rounded-2xl px-2.5 py-2 flex flex-col items-start gap-1.5 pointer-events-auto empty:hidden">
+              <div id="live-reverse-badge" class="hidden flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-300">
+                <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+                <span>مواجهة السير</span>
+              </div>
+              <span id="live-seg-badge" class="hidden text-[11px] font-black px-2.5 py-0.5 rounded-full text-white border border-white/35 shadow-md">الخط 1</span>
+            </div>
+
+            <!-- Left Side: Translucent Action Orbs -->
+            <div class="flex flex-col items-center gap-2 pointer-events-auto">
+              <button id="btn-map-style-fs" type="button" title="تغيير نمط الخريطة" class="liquid-glass-orb w-11 h-11 rounded-full flex items-center justify-center text-white cursor-pointer">
+                <i data-lucide="layers" class="w-5 h-5"></i>
+              </button>
+              <button id="btn-voice-toggle" type="button" title="الصوت" class="liquid-glass-orb w-11 h-11 rounded-full flex items-center justify-center text-emerald-300 cursor-pointer">
+                <i id="icon-voice" data-lucide="volume-2" class="w-5 h-5"></i>
+              </button>
+              <button id="btn-night-fs" type="button" title="الوضع الليلي" class="liquid-glass-orb w-11 h-11 rounded-full flex items-center justify-center text-amber-300 cursor-pointer">
+                <i id="icon-night-fs" data-lucide="moon" class="w-5 h-5"></i>
+              </button>
+              <button id="btn-recenter" type="button" title="توسيط موقعي" class="liquid-glass-orb w-11 h-11 rounded-full flex items-center justify-center text-sky-300 cursor-pointer">
+                <i data-lucide="crosshair" class="w-5 h-5"></i>
+              </button>
+              <div class="liquid-glass-orb rounded-full p-1 flex flex-col items-center gap-0.5">
+                <button id="btn-zoom-in-fs" type="button" title="تكبير" class="w-9 h-8 rounded-full hover:bg-white/15 flex items-center justify-center text-white font-black text-base cursor-pointer">+</button>
+                <div class="w-5 h-px bg-white/20"></div>
+                <button id="btn-zoom-out-fs" type="button" title="تصغير" class="w-9 h-8 rounded-full hover:bg-white/15 flex items-center justify-center text-white font-black text-base cursor-pointer">-</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
   <main id="main-layout" class="max-w-6xl w-full mx-auto px-4 py-4 grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1">
 
     <!-- Planner Column -->
@@ -376,97 +479,84 @@
 
   </main>
 
-        <!-- PRO FULL-SCREEN OVERLAY TOP: Turn-by-Turn Banner -->
-        <div id="fs-top-hud" class="hidden absolute top-3 left-3 right-3 z-40 max-w-xl mx-auto">
-          <div class="bg-slate-950/95 border border-emerald-500/40 rounded-2xl p-3.5 shadow-2xl flex items-center justify-between gap-3">
-            <div class="flex items-center gap-3 min-w-0">
-              <div class="w-12 h-12 rounded-xl bg-emerald-500 text-slate-950 flex items-center justify-center shrink-0 shadow-lg">
-                <i data-lucide="navigation-2" class="w-6 h-6"></i>
-              </div>
-              <div class="min-w-0">
-                <div class="flex items-center gap-2 flex-wrap">
-                  <span id="live-seg-badge" class="hidden text-[11px] font-black px-2 py-0.5 rounded-full text-white border border-slate-950 shadow">الخط 1</span>
-                  <span id="live-reverse-badge" class="hidden text-[10px] font-extrabold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 border border-amber-500/40">مواجهة السير</span>
-                  <span id="live-next-dist" class="text-sm font-mono font-extrabold text-emerald-400">—</span>
-                  <span class="text-[11px] text-slate-400">التوجيه القادم</span>
-                </div>
-                <p id="live-next-instruction" class="text-sm sm:text-base font-extrabold text-white truncate">انطلق على المسار المحدد بالأخضر</p>
-              </div>
-            </div>
-            <div class="flex items-center gap-1 shrink-0 flex-wrap justify-end max-w-[140px] sm:max-w-none">
-              <button id="btn-zoom-in-fs" type="button" title="تكبير" class="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-white font-black text-base cursor-pointer">+</button>
-              <button id="btn-zoom-out-fs" type="button" title="تصغير" class="w-9 h-9 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-white font-black text-base cursor-pointer">-</button>
-              <button id="btn-map-style-fs" type="button" title="تغيير نمط الخريطة" class="w-10 h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-sky-300 cursor-pointer">
-                <i data-lucide="layers" class="w-5 h-5"></i>
-              </button>
-              <button id="btn-night-fs" type="button" title="الوضع الليلي" class="w-10 h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-amber-300 cursor-pointer">
-                <i id="icon-night-fs" data-lucide="moon" class="w-5 h-5"></i>
-              </button>
-              <button id="btn-voice-toggle" type="button" title="الصوت" class="w-10 h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-emerald-400 cursor-pointer">
-                <i id="icon-voice" data-lucide="volume-2" class="w-5 h-5"></i>
-              </button>
-              <button id="btn-recenter" type="button" title="توسيط موقعي" class="w-10 h-10 rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 flex items-center justify-center text-sky-400 cursor-pointer">
-                <i data-lucide="crosshair" class="w-5 h-5"></i>
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- PRO FULL-SCREEN OVERLAY BOTTOM: Speed, Remaining, Timer & Close -->
-        <div id="fs-bottom-hud" class="hidden absolute bottom-3 left-3 right-3 z-40 max-w-xl mx-auto">
-          <div class="bg-slate-950/95 border border-slate-700 rounded-2xl overflow-hidden shadow-2xl">
-            <div class="w-full h-1.5 bg-slate-800">
-              <div id="hud-progress-bar" class="h-full bg-gradient-to-l from-emerald-400 to-sky-400 transition-all duration-500" style="width: 0%"></div>
+        <!-- PRO FULL-SCREEN OVERLAY BOTTOM: Liquid Glass 6-Metric Card + Floating Controls -->
+        <div id="fs-bottom-hud" class="hidden fixed bottom-3 left-3 right-3 z-[9999] max-w-xl mx-auto pointer-events-none">
+          <div class="liquid-glass-card rounded-[28px] overflow-hidden pointer-events-auto">
+            <div class="w-full h-1 bg-white/15">
+              <div id="hud-progress-bar" class="h-full bg-gradient-to-l from-emerald-400 via-sky-400 to-cyan-300 transition-all duration-500 shadow-[0_0_10px_rgba(56,189,248,0.85)]" style="width: 0%"></div>
             </div>
 
-            <div class="p-3.5 sm:p-4 space-y-3">
-              <div class="grid grid-cols-3 sm:grid-cols-6 gap-1.5 text-center items-center">
-                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-1.5 px-1">
-                  <div class="text-[10px] text-slate-400">السرعة</div>
-                  <div id="hud-speed" class="text-base sm:text-lg font-mono font-black text-sky-400 leading-tight">0</div>
-                  <div class="text-[9px] text-slate-500">كم/س</div>
+            <div class="grid grid-cols-3 text-center">
+              <!-- Row 1: Calories, Remaining, Timer -->
+              <div class="py-2.5 px-2 border-b border-l border-white/15 flex flex-col items-center justify-center">
+                <div class="flex items-center gap-1 text-[11px] font-bold text-white/80">
+                  <i data-lucide="flame" class="w-3.5 h-3.5 text-orange-400"></i>
+                  <span>السعرات</span>
                 </div>
-                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-1.5 px-1">
-                  <div class="text-[10px] text-slate-400">المتبقي</div>
-                  <div id="hud-remaining" class="text-base sm:text-lg font-mono font-black text-amber-400 leading-tight">—</div>
-                  <div class="text-[9px] text-slate-500">كم</div>
-                </div>
-                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-1.5 px-1">
-                  <div class="text-[10px] text-slate-400">المقطوع</div>
-                  <div id="hud-covered" class="text-base sm:text-lg font-mono font-black text-emerald-400 leading-tight">0.0</div>
-                  <div class="text-[9px] text-slate-500">كم</div>
-                </div>
-                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-1.5 px-1">
-                  <div class="text-[10px] text-slate-400">النبض</div>
-                  <div id="hud-bpm" class="text-base sm:text-lg font-mono font-black text-rose-400 leading-tight">—</div>
-                  <div class="text-[9px] text-slate-500">BPM</div>
-                </div>
-                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-1.5 px-1">
-                  <div class="text-[10px] text-slate-400">السعرات</div>
-                  <div id="hud-calories" class="text-base sm:text-lg font-mono font-black text-orange-400 leading-tight">0</div>
-                  <div class="text-[9px] text-slate-500">سعرة</div>
-                </div>
-                <div class="bg-slate-900/90 border border-slate-800 rounded-xl py-1.5 px-1">
-                  <div class="text-[10px] text-slate-400">الوقت</div>
-                  <div id="hud-timer" class="text-sm sm:text-base font-mono font-black text-white leading-tight mt-0.5">00:00</div>
-                  <div id="hud-progress-pct" class="text-[9px] text-emerald-400 font-bold">0%</div>
-                </div>
+                <div id="hud-calories" class="text-lg sm:text-xl font-mono font-black text-amber-300 leading-tight mt-0.5">0</div>
+                <div class="text-[10px] text-white/60">سعرة</div>
               </div>
 
-              <div class="grid grid-cols-2 gap-2.5">
-                <button id="btn-pause-ride" type="button" class="py-2.5 rounded-xl bg-amber-500/25 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 font-bold text-sm flex items-center justify-center gap-1.5 transition cursor-pointer">
-                  <i data-lucide="pause" class="w-4 h-4"></i>
-                  <span id="btn-pause-text">إيقاف مؤقت</span>
-                </button>
-                <button id="btn-finish-ride" type="button" class="py-2.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white font-extrabold text-sm flex items-center justify-center gap-1.5 shadow-lg shadow-rose-600/20 transition cursor-pointer">
-                  <i data-lucide="x-circle" class="w-4 h-4"></i>
-                  <span>إغلاق وإنهاء الرحلة</span>
-                </button>
+              <div class="py-2.5 px-2 border-b border-l border-white/15 flex flex-col items-center justify-center">
+                <div class="flex items-center gap-1 text-[11px] font-bold text-white/80">
+                  <i data-lucide="flag" class="w-3.5 h-3.5 text-emerald-400"></i>
+                  <span>المتبقي</span>
+                </div>
+                <div id="hud-remaining" class="text-lg sm:text-xl font-mono font-black text-white leading-tight mt-0.5">—</div>
+                <div class="text-[10px] text-white/60">كم</div>
+              </div>
+
+              <div class="py-2.5 px-2 border-b border-white/15 flex flex-col items-center justify-center">
+                <div class="flex items-center gap-1 text-[11px] font-bold text-white/80">
+                  <i data-lucide="timer" class="w-3.5 h-3.5 text-sky-400"></i>
+                  <span>الوقت</span>
+                </div>
+                <div id="hud-timer" class="text-lg sm:text-xl font-mono font-black text-white leading-tight mt-0.5">00:00</div>
+                <div id="hud-progress-pct" class="text-[10px] text-emerald-300 font-extrabold">0%</div>
+              </div>
+
+              <!-- Row 2: Speed, Heart Rate, Covered -->
+              <div class="py-2.5 px-2 border-l border-white/15 flex flex-col items-center justify-center">
+                <div class="flex items-center gap-1 text-[11px] font-bold text-white/80">
+                  <i data-lucide="gauge" class="w-3.5 h-3.5 text-purple-400"></i>
+                  <span>السرعة</span>
+                </div>
+                <div id="hud-speed" class="text-lg sm:text-xl font-mono font-black text-white leading-tight mt-0.5">0</div>
+                <div class="text-[10px] text-white/60">كم/س</div>
+              </div>
+
+              <div class="py-2.5 px-2 border-l border-white/15 flex flex-col items-center justify-center">
+                <div class="flex items-center gap-1 text-[11px] font-bold text-white/80">
+                  <i data-lucide="heart" class="w-3.5 h-3.5 text-rose-400"></i>
+                  <span>النبض</span>
+                </div>
+                <div id="hud-bpm" class="text-lg sm:text-xl font-mono font-black text-rose-300 leading-tight mt-0.5">—</div>
+                <div class="text-[10px] text-white/60">BPM</div>
+              </div>
+
+              <div class="py-2.5 px-2 flex flex-col items-center justify-center">
+                <div class="flex items-center gap-1 text-[11px] font-bold text-white/80">
+                  <i data-lucide="bike" class="w-3.5 h-3.5 text-cyan-400"></i>
+                  <span>المقطوع</span>
+                </div>
+                <div id="hud-covered" class="text-lg sm:text-xl font-mono font-black text-cyan-300 leading-tight mt-0.5">0.0</div>
+                <div class="text-[10px] text-white/60">كم</div>
               </div>
             </div>
           </div>
-        </div>
 
+          <!-- Floating Liquid Glass Action Row -->
+          <div class="mt-3 flex items-center gap-3 pointer-events-auto">
+            <button id="btn-pause-ride" type="button" class="liquid-glass-orb h-14 px-5 rounded-full text-white font-extrabold text-sm flex items-center justify-center gap-2 shrink-0 cursor-pointer">
+              <i id="icon-pause-ride" data-lucide="pause" class="w-5 h-5"></i>
+              <span id="btn-pause-text">إيقاف مؤقت</span>
+            </button>
+            <button id="btn-finish-ride" type="button" class="flex-1 h-14 rounded-full bg-gradient-to-r from-rose-500 via-pink-600 to-rose-600 hover:brightness-110 border border-white/35 text-white font-black text-base flex items-center justify-center gap-2.5 shadow-[0_8px_28px_rgba(244,63,94,0.55),inset_0_1.5px_1px_rgba(255,255,255,0.45)] transition active:scale-95 cursor-pointer">
+              <span class="w-3.5 h-3.5 rounded-[4px] bg-white shadow"></span>
+              <span>إغلاق وإنهاء الرحلة</span>
+            </button>
+          </div>
+        </div>
 
   <!-- Mapbox Token Modal -->
   <div id="mapbox-modal" class="hidden fixed inset-0 z-[100] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -951,6 +1041,8 @@
       const btnOfm = document.getElementById('btn-ofm-toggle');
       const activeMode = state.useOpenFreeMap ? 'ofm' : (state.useMapbox && state.mapboxToken ? 'mapbox' : null);
 
+      const lfEl = document.getElementById('map');
+      if (lfEl) lfEl.style.display = activeMode ? 'none' : 'block';
       if (!activeMode) {
         if (mbEl) mbEl.classList.add('hidden');
         if (btnMb) btnMb.classList.remove('ring-2', 'ring-indigo-400');
@@ -1029,7 +1121,8 @@
             zoom: state.baseZoom || 18,
             pitch: 64,
             bearing: 0,
-            antialias: true
+            antialias: true,
+            preserveDrawingBuffer: true
           });
           mbMap.on('click', (e) => {
             if (!state.ride.active) setStartPoint(e.lngLat.lat, e.lngLat.lng);
@@ -1777,7 +1870,7 @@
                 const name = translateManeuver(s);
                 const distStr = s.distance >= 1000 ? `${(s.distance / 1000).toFixed(2)} كم` : `${Math.round(s.distance)} م`;
                 const loc = s.maneuver && s.maneuver.location ? [s.maneuver.location[1], s.maneuver.location[0]] : null;
-                steps.push({ name, distStr, loc });
+                steps.push({ name, distStr, loc, modifier: s.maneuver ? (s.maneuver.modifier || '') : '', type: s.maneuver ? (s.maneuver.type || '') : '' });
               }
             });
           }
@@ -2064,7 +2157,7 @@
         const lookAheadDeg = (state.currentBearing || 0) * Math.PI / 180;
         const aheadLat = lat + (0.042 / 111.32) * Math.cos(lookAheadDeg);
         const aheadLng = lng + (0.042 / (111.32 * Math.cos(lat * Math.PI / 180))) * Math.sin(lookAheadDeg);
-        map.setView([aheadLat, aheadLng], targetZoom, { animate: false });
+        if (!isVector3DActive()) map.setView([aheadLat, aheadLng], targetZoom, { animate: false });
         if (mbMap && isVector3DActive()) {
           if (!mbRiderMarker) {
             const rEl = document.createElement('div');
@@ -2091,6 +2184,17 @@
       if (activeNextStep && activeNextStep.loc) {
         elLiveNextDist.textContent = activeNextDistM >= 1000 ? `${(activeNextDistM / 1000).toFixed(1)} كم` : `${activeNextDistM} م`;
         elLiveNextInst.textContent = activeNextStep.name;
+        const turnPathEl = document.getElementById('live-turn-path');
+        if (turnPathEl) {
+          const mod = activeNextStep.modifier || '';
+          const tType = activeNextStep.type || '';
+          let dPath = 'M32 52 L32 14';
+          if (mod === 'uturn') dPath = 'M42 52 L42 26 Q42 14 32 14 Q22 14 22 26 L22 40';
+          else if (mod.includes('right')) dPath = 'M22 52 L22 34 Q22 22 34 22 L50 22';
+          else if (mod.includes('left')) dPath = 'M42 52 L42 34 Q42 22 30 22 L14 22';
+          else if (tType === 'arrive') dPath = 'M32 52 L32 16 M24 24 L32 14 L40 24';
+          turnPathEl.setAttribute('d', dPath);
+        }
 
         // Highlight the upcoming turn on the map with a glowing amber ring
         if (!nextTurnMarker) {
@@ -2139,8 +2243,9 @@
 
       setTimeout(() => {
         map.invalidateSize();
+        if (mbMap) mbMap.resize();
         map.setView([state.startLat, state.startLng], state.baseZoom || 18.5);
-      }, 100);
+      }, 150);
 
       elHudTimer.textContent = '00:00';
       elHudSpeed.textContent = simulate ? `${state.speedKmh}` : '0';
@@ -2253,7 +2358,8 @@
 
       setTimeout(() => {
         map.invalidateSize();
-      }, 100);
+        if (mbMap) mbMap.resize();
+      }, 150);
 
       elSummaryStats.innerHTML = `
         <div class="bg-slate-950 border border-slate-800 rounded-xl p-2.5">
@@ -2289,6 +2395,11 @@
     elBtnPause.addEventListener('click', () => {
       state.ride.paused = !state.ride.paused;
       elBtnPauseText.textContent = state.ride.paused ? 'استئناف' : 'إيقاف مؤقت';
+      const iconPause = document.getElementById('icon-pause-ride');
+      if (iconPause) {
+        iconPause.setAttribute('data-lucide', state.ride.paused ? 'play' : 'pause');
+        if (window.lucide) lucide.createIcons();
+      }
     });
 
     elBtnFinish.addEventListener('click', finishRide);
