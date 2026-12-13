@@ -949,6 +949,95 @@
       return 'mapbox://styles/mapbox/navigation-day-v1';
     }
 
+    function offsetLatLngByMeters(lat, lng, bearingDeg, meters) {
+      if (!meters) return [lat, lng];
+      const rad = (bearingDeg + 90) * Math.PI / 180;
+      const dLat = (meters * Math.cos(rad)) / 111320;
+      const dLng = (meters * Math.sin(rad)) / (111320 * Math.cos(lat * Math.PI / 180));
+      return [lat + dLat, lng + dLng];
+    }
+
+    function offsetPolylineMeters(coords, meters, isLngLat) {
+      if (!meters || !coords || coords.length < 2) return coords;
+      return coords.map((pt, idx) => {
+        const prev = coords[Math.max(0, idx - 1)];
+        const next = coords[Math.min(coords.length - 1, idx + 1)];
+        const lat1 = isLngLat ? prev[1] : prev[0];
+        const lng1 = isLngLat ? prev[0] : prev[1];
+        const lat2 = isLngLat ? next[1] : next[0];
+        const lng2 = isLngLat ? next[0] : next[1];
+        const brg = calculateBearing(lat1, lng1, lat2, lng2);
+        const curLat = isLngLat ? pt[1] : pt[0];
+        const curLng = isLngLat ? pt[0] : pt[1];
+        const shifted = offsetLatLngByMeters(curLat, curLng, brg, meters);
+        return isLngLat ? [shifted[1], shifted[0]] : [shifted[0], shifted[1]];
+      });
+    }
+
+    function assignParallelLanes(routeData) {
+      const validSteps = [];
+      (routeData.legs || []).forEach(leg => {
+        (leg.steps || []).forEach(st => {
+          if (st.geometry && st.geometry.coordinates && st.geometry.coordinates.length >= 2) {
+            st._lane = 0;
+            validSteps.push(st);
+          }
+        });
+      });
+      const cellMap = new Map();
+      const stepCells = validSteps.map((st, idx) => {
+        const coords = st.geometry.coordinates;
+        const cells = [];
+        for (let k = 0; k < coords.length - 1; k++) {
+          const a = coords[k], b = coords[k + 1];
+          const segM = haversineKm(a[1], a[0], b[1], b[0]) * 1000;
+          const nSub = Math.max(1, Math.min(20, Math.ceil(segM / 18)));
+          const brg = calculateBearing(a[1], a[0], b[1], b[0]);
+          for (let s = 0; s <= nSub; s++) {
+            const t = s / nSub;
+            const lng = a[0] + (b[0] - a[0]) * t;
+            const lat = a[1] + (b[1] - a[1]) * t;
+            const key = `${Math.round(lat * 5500)},${Math.round(lng * 5500)}`;
+            cells.push({ key, brg });
+          }
+        }
+        return cells;
+      });
+
+      const laneOrder = [0, 1, -1, 2, -2, 3, -3];
+      for (let i = 0; i < validSteps.length; i++) {
+        const usedWorldLanes = new Set();
+        const myCells = stepCells[i];
+        const overlapCounts = new Map();
+        for (const c of myCells) {
+          const prevList = cellMap.get(c.key);
+          if (!prevList) continue;
+          for (const prev of prevList) {
+            if (i - prev.idx <= 1) continue; // ignore immediate adjacent corner
+            overlapCounts.set(prev.idx, (overlapCounts.get(prev.idx) || 0) + 1);
+            if (overlapCounts.get(prev.idx) >= 2) {
+              const angleDiff = Math.abs(((c.brg - prev.brg + 540) % 360) - 180);
+              const sameDir = angleDiff < 90;
+              const worldLane = sameDir ? prev.lane : -prev.lane;
+              usedWorldLanes.add(worldLane);
+            }
+          }
+        }
+        let chosen = 0;
+        for (const cand of laneOrder) {
+          if (!usedWorldLanes.has(cand)) {
+            chosen = cand;
+            break;
+          }
+        }
+        validSteps[i]._lane = chosen;
+        for (const c of myCells) {
+          if (!cellMap.has(c.key)) cellMap.set(c.key, []);
+          cellMap.get(c.key).push({ idx: i, brg: c.brg, lane: chosen });
+        }
+      }
+    }
+
     function syncMapboxRoute() {
       if (!mbMap || !mbMap.isStyleLoaded() || !lastRouteArgs) return;
       const sdk = (mbEngineType === 'ofm') ? window.maplibregl : window.mapboxgl;
@@ -971,12 +1060,14 @@
 
       const turnPalette = ['#10b981', '#f97316', '#06b6d4', '#ec4899', '#eab308', '#8b5cf6'];
       if (!isFallback && routeData.legs && routeData.legs.length > 0) {
+        assignParallelLanes(routeData);
         let colorIdx = 0;
         let segNum = 1;
         let layerIdx = 0;
         routeData.legs.forEach(leg => {
           (leg.steps || []).forEach(st => {
             if (st.geometry && st.geometry.coordinates && st.geometry.coordinates.length >= 2) {
+              const lane = st._lane || 0;
               const segColor = turnPalette[colorIdx % turnPalette.length];
               const sid = `mb-route-seg-${layerIdx++}`;
               mbMap.addSource(sid, {
@@ -988,14 +1079,20 @@
                 type: 'line',
                 source: sid,
                 layout: { 'line-join': 'round', 'line-cap': 'round' },
-                paint: { 'line-color': segColor, 'line-width': 9, 'line-opacity': 0.96 }
+                paint: {
+                  'line-color': segColor,
+                  'line-width': 6.5,
+                  'line-offset': lane * 8.5,
+                  'line-opacity': 0.96
+                }
               });
-              const curSegRef = { segNum, layerId: sid, sourceId: sid, coords: st.geometry.coordinates, marker: null };
-              mbSegItems.push(curSegRef);
               if (st.distance > 25) {
+                const curSegRef = { segNum, layerId: sid, sourceId: sid, coords: st.geometry.coordinates, marker: null };
+                mbSegItems.push(curSegRef);
                 const coords = st.geometry.coordinates;
                 const offsetKm = Math.min(0.020, (st.distance / 1000) * 0.25);
                 let badgePt = coords[0];
+                let badgeBrg = calculateBearing(coords[0][1], coords[0][0], coords[1][1], coords[1][0]);
                 let walkedKm = 0;
                 for (let k = 0; k < coords.length - 1; k++) {
                   const a = coords[k], b = coords[k + 1];
@@ -1003,10 +1100,16 @@
                   if (walkedKm + segLen >= offsetKm && segLen > 0) {
                     const frac = (offsetKm - walkedKm) / segLen;
                     badgePt = [a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac];
+                    badgeBrg = calculateBearing(a[1], a[0], b[1], b[0]);
                     break;
                   }
                   walkedKm += segLen;
                   badgePt = b;
+                  badgeBrg = calculateBearing(a[1], a[0], b[1], b[0]);
+                }
+                if (lane !== 0) {
+                  const shifted = offsetLatLngByMeters(badgePt[1], badgePt[0], badgeBrg, lane * 6.5);
+                  badgePt = [shifted[1], shifted[0]];
                 }
                 const el = document.createElement('div');
                 el.style.cssText = `min-width:22px;height:22px;padding:0 5px;border-radius:999px;background:${segColor};color:#fff;border:2px solid #020617;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.8);`;
@@ -1016,6 +1119,8 @@
                 curSegRef.marker = mk;
                 segNum++;
                 colorIdx++;
+              } else {
+                mbSegItems.push({ segNum: Math.max(1, segNum - 1), layerId: sid, sourceId: sid, coords: st.geometry.coordinates, marker: null });
               }
             }
           });
@@ -1754,23 +1859,30 @@
       let drewStepColors = false;
       const routeSegments = [];
       if (!isFallback && routeData.legs && routeData.legs.length > 0) {
+        assignParallelLanes(routeData);
         let colorIdx = 0;
         let segNum = 1;
+        let cumDistM = 0;
         routeData.legs.forEach((leg) => {
           if (leg.steps) {
             leg.steps.forEach((st) => {
+              const stDistM = Number(st.distance) || 0;
+              const segStartM = cumDistM;
+              cumDistM += stDistM;
               if (st.geometry && st.geometry.coordinates && st.geometry.coordinates.length >= 2) {
-                const stLatLngs = st.geometry.coordinates.map(c => [c[1], c[0]]);
+                const lane = st._lane || 0;
+                const rawLatLngs = st.geometry.coordinates.map(c => [c[1], c[0]]);
+                const stLatLngs = lane !== 0 ? offsetPolylineMeters(rawLatLngs, lane * 5.0, false) : rawLatLngs;
                 const segColor = turnPalette[colorIdx % turnPalette.length];
                 const lfCasing = L.polyline(stLatLngs, {
                   color: '#020617',
-                  weight: 11,
+                  weight: 9.5,
                   opacity: 0.85,
                   lineJoin: 'round'
                 }).addTo(routeLayer);
                 const lfPoly = L.polyline(stLatLngs, {
                   color: segColor,
-                  weight: 7,
+                  weight: 6,
                   opacity: 0.98,
                   lineJoin: 'round'
                 }).addTo(routeLayer);
@@ -1797,7 +1909,7 @@
                     iconAnchor: [11, 11]
                   });
                   const lfMarker = L.marker(badgePt, { icon: numIcon, interactive: false, zIndexOffset: 250 }).addTo(routeArrowsLayer);
-                  routeSegments.push({ segNum, segColor, coords: stLatLngs, name: translateManeuver(st), lfCasing, lfPoly, lfMarker });
+                  routeSegments.push({ segNum, segColor, coords: stLatLngs, rawCoords: rawLatLngs, cumStartM: segStartM, cumEndM: cumDistM, name: translateManeuver(st), lfCasing, lfPoly, lfMarker });
                   segNum++;
                   colorIdx++;
                 }
@@ -1863,15 +1975,18 @@
 
       const steps = [];
       if (routeData.legs) {
+        let stepCumM = 0;
         routeData.legs.forEach((leg) => {
           if (leg.steps) {
             leg.steps.forEach((s) => {
-              if (s.distance > 15 || (s.maneuver && s.maneuver.type === 'arrive')) {
+              const sDist = Number(s.distance) || 0;
+              if (sDist > 15 || (s.maneuver && s.maneuver.type === 'arrive')) {
                 const name = translateManeuver(s);
-                const distStr = s.distance >= 1000 ? `${(s.distance / 1000).toFixed(2)} كم` : `${Math.round(s.distance)} م`;
+                const distStr = sDist >= 1000 ? `${(sDist / 1000).toFixed(2)} كم` : `${Math.round(sDist)} م`;
                 const loc = s.maneuver && s.maneuver.location ? [s.maneuver.location[1], s.maneuver.location[0]] : null;
-                steps.push({ name, distStr, loc, modifier: s.maneuver ? (s.maneuver.modifier || '') : '', type: s.maneuver ? (s.maneuver.type || '') : '' });
+                steps.push({ name, distStr, loc, cumM: stepCumM, endM: stepCumM + sDist, modifier: s.maneuver ? (s.maneuver.modifier || '') : '', type: s.maneuver ? (s.maneuver.type || '') : '' });
               }
+              stepCumM += sDist;
             });
           }
         });
@@ -2092,47 +2207,56 @@
       let activeNextIdx = -1;
 
       if (state.currentRoute && state.currentRoute.steps.length > 0) {
-        let bestIdx = 0;
-        let bestDist = Infinity;
-        state.currentRoute.steps.forEach((s, idx) => {
-          if (s.loc) {
-            const d = haversineKm(lat, lng, s.loc[0], s.loc[1]);
-            if (d < bestDist) {
-              bestDist = d;
-              bestIdx = idx;
-            }
+        const stepsArr = state.currentRoute.steps;
+        let curStepIdx = state.ride.currentStepIdx || 0;
+        if (state.ride.simulating && typeof state.ride.simMeters === 'number') {
+          while (curStepIdx < stepsArr.length - 1 && state.ride.simMeters >= (stepsArr[curStepIdx].endM || Infinity)) {
+            curStepIdx++;
           }
-        });
-        activeNextIdx = Math.min(state.currentRoute.steps.length - 1, bestIdx + 1);
-        activeNextStep = state.currentRoute.steps[activeNextIdx];
+        } else if (curStepIdx < stepsArr.length - 1) {
+          const nextSt = stepsArr[curStepIdx + 1];
+          if (nextSt && nextSt.loc) {
+            const dNextM = haversineKm(lat, lng, nextSt.loc[0], nextSt.loc[1]) * 1000;
+            if (dNextM <= 28) curStepIdx++;
+          }
+        }
+        state.ride.currentStepIdx = curStepIdx;
+        activeNextIdx = Math.min(stepsArr.length - 1, curStepIdx + 1);
+        activeNextStep = stepsArr[activeNextIdx];
         const elSegBadge = document.getElementById('live-seg-badge');
       if (elSegBadge && state.currentRoute && state.currentRoute.segments && state.currentRoute.segments.length > 0) {
         const segs = state.currentRoute.segments;
-        const startSi = Math.max(0, state.ride.currentSegIdx || 0);
-        const endSi = Math.min(segs.length - 1, startSi + 5);
-        let bestIdx = startSi;
-        let bestSegDist = Infinity;
-        for (let si = startSi; si <= endSi; si++) {
-          const seg = segs[si];
-          const stepPts = Math.max(1, Math.floor(seg.coords.length / 8));
-          for (let pi = 0; pi < seg.coords.length; pi += stepPts) {
-            const d = haversineKm(lat, lng, seg.coords[pi][0], seg.coords[pi][1]);
-            if (d < bestSegDist) {
-              bestSegDist = d;
-              bestIdx = si;
-            }
+        let curSi = state.ride.currentSegIdx || 0;
+        if (state.ride.simulating && typeof state.ride.simMeters === 'number') {
+          while (curSi < segs.length - 1 && state.ride.simMeters >= (segs[curSi].cumEndM || Infinity)) {
+            curSi++;
           }
-          const lastPt = seg.coords[seg.coords.length - 1];
-          const dEnd = haversineKm(lat, lng, lastPt[0], lastPt[1]);
-          if (dEnd < bestSegDist) {
-            bestSegDist = dEnd;
-            bestIdx = si;
+        } else if (curSi < segs.length - 1) {
+          const curSeg = segs[curSi];
+          const nxtSeg = segs[curSi + 1];
+          const curCoords = curSeg.rawCoords || curSeg.coords;
+          const lastPt = curCoords[curCoords.length - 1];
+          const dEndM = haversineKm(lat, lng, lastPt[0], lastPt[1]) * 1000;
+          // Advance strictly 1-by-1 only when actually finishing the current segment
+          let minCurM = Infinity;
+          let closestPtIdx = 0;
+          curCoords.forEach((p, pi) => {
+            const dM = haversineKm(lat, lng, p[0], p[1]) * 1000;
+            if (dM < minCurM) { minCurM = dM; closestPtIdx = pi; }
+          });
+          const progRatio = curCoords.length > 1 ? closestPtIdx / (curCoords.length - 1) : 1;
+          let minNextM = Infinity;
+          const nxtCoords = nxtSeg.rawCoords || nxtSeg.coords;
+          nxtCoords.forEach(p => {
+            const dM = haversineKm(lat, lng, p[0], p[1]) * 1000;
+            if (dM < minNextM) minNextM = dM;
+          });
+          if (dEndM <= 26 || (progRatio >= 0.86 && minNextM < minCurM)) {
+            curSi++;
           }
         }
-        if (bestIdx > (state.ride.currentSegIdx || 0)) {
-          state.ride.currentSegIdx = bestIdx;
-        }
-        const activeSeg = segs[state.ride.currentSegIdx || 0];
+        state.ride.currentSegIdx = curSi;
+        const activeSeg = segs[curSi];
         if (activeSeg) {
           elSegBadge.classList.remove('hidden');
           elSegBadge.textContent = `الخط ${activeSeg.segNum} / ${segs.length}`;
@@ -2230,6 +2354,8 @@
       state.ride.riddenCoords = [];
       state.ride.lastSpokenStepIdx = -1;
       state.ride.currentSegIdx = 0;
+      state.ride.currentStepIdx = 0;
+      state.ride.simMeters = 0;
       if (typeof updateCompletedSegmentsVisibility === 'function') updateCompletedSegmentsVisibility(0);
       riddenLayer.setStyle({ opacity: 0 });
       riddenLayer.setLatLngs([]);
@@ -2287,6 +2413,7 @@
         const stepMeters = 18;
         state.ride.simId = setInterval(() => {
           if (state.ride.paused || pts.length < 2) return;
+          state.ride.simMeters = (state.ride.simMeters || 0) + stepMeters;
           let remainM = stepMeters;
           while (remainM > 0 && segIdx < pts.length - 1) {
             const pA = pts[segIdx];
