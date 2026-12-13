@@ -451,6 +451,7 @@
     startMarker.bindPopup('<b>نقطة البداية والنهاية</b><br>اسحب العلامة أو انقر على الخريطة');
 
     let riderMarker = null;
+    let nextTurnMarker = null;
     let routeLayer = L.layerGroup().addTo(map);
     let routeArrowsLayer = L.layerGroup().addTo(map);
     let waypointLayer = L.layerGroup().addTo(map);
@@ -748,13 +749,69 @@
       riddenLayer.setLatLngs([]);
 
       const latLngs = routeData.geometry.coordinates.map(c => [c[1], c[0]]);
-      L.polyline(latLngs, { color: '#064e3b', weight: 9, opacity: 0.75, lineJoin: 'round' }).addTo(routeLayer);
-      const poly = L.polyline(latLngs, {
-        color: isFallback ? '#f59e0b' : '#10b981',
-        weight: 5,
-        opacity: 0.95,
-        lineJoin: 'round'
-      }).addTo(routeLayer);
+      // Dark outer casing for high contrast
+      const poly = L.polyline(latLngs, { color: '#020617', weight: 11, opacity: 0.82, lineJoin: 'round' }).addTo(routeLayer);
+
+      // High-contrast distinct color at EVERY turn (step) so intersections are never confusing!
+      const turnPalette = ['#10b981', '#f97316', '#06b6d4', '#ec4899', '#eab308', '#8b5cf6'];
+      let drewStepColors = false;
+      if (!isFallback && routeData.legs && routeData.legs.length > 0) {
+        let colorIdx = 0;
+        let segNum = 1;
+        routeData.legs.forEach((leg) => {
+          if (leg.steps) {
+            leg.steps.forEach((st) => {
+              if (st.geometry && st.geometry.coordinates && st.geometry.coordinates.length >= 2) {
+                const stLatLngs = st.geometry.coordinates.map(c => [c[1], c[0]]);
+                const segColor = turnPalette[colorIdx % turnPalette.length];
+                L.polyline(stLatLngs, {
+                  color: segColor,
+                  weight: 7,
+                  opacity: 0.98,
+                  lineJoin: 'round'
+                }).addTo(routeLayer);
+                if (st.distance > 25) {
+                  const offsetKm = Math.min(0.020, (st.distance / 1000) * 0.25);
+                  let badgePt = stLatLngs[0];
+                  let walkedKm = 0;
+                  for (let k = 0; k < stLatLngs.length - 1; k++) {
+                    const a = stLatLngs[k];
+                    const b = stLatLngs[k + 1];
+                    const segLen = haversineKm(a[0], a[1], b[0], b[1]);
+                    if (walkedKm + segLen >= offsetKm && segLen > 0) {
+                      const frac = (offsetKm - walkedKm) / segLen;
+                      badgePt = [a[0] + (b[0] - a[0]) * frac, a[1] + (b[1] - a[1]) * frac];
+                      break;
+                    }
+                    walkedKm += segLen;
+                    badgePt = b;
+                  }
+                  const numIcon = L.divIcon({
+                    className: 'seg-num-badge',
+                    html: `<div style="min-width:22px;height:22px;padding:0 5px;border-radius:999px;background:${segColor};color:#ffffff;border:2px solid #020617;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.8);">${segNum}</div>`,
+                    iconSize: [22, 22],
+                    iconAnchor: [11, 11]
+                  });
+                  L.marker(badgePt, { icon: numIcon, interactive: false, zIndexOffset: 250 }).addTo(routeArrowsLayer);
+                  segNum++;
+                  colorIdx++;
+                }
+                drewStepColors = true;
+              }
+            });
+          }
+        });
+      }
+      if (!drewStepColors) {
+        for (let i = 0; i < latLngs.length - 1; i++) {
+          L.polyline([latLngs[i], latLngs[i + 1]], {
+            color: isFallback ? '#f59e0b' : turnPalette[i % turnPalette.length],
+            weight: 7,
+            opacity: 0.98,
+            lineJoin: 'round'
+          }).addTo(routeLayer);
+        }
+      }
 
       // Lightweight pure-CSS directional chevrons (~48 max) for smooth 60fps mobile performance
       if (latLngs.length >= 2) {
@@ -912,19 +969,11 @@
         state.ride.currentSpeedKmh = computedSpeed;
       }
 
-      if (state.ride.followMap) {
-        map.setView([lat, lng], Math.max(map.getZoom(), 16), { animate: false });
-      }
-
-      const totalKm = state.currentRoute ? state.currentRoute.distanceKm : state.targetKm;
-      const remainingKm = Math.max(0, totalKm - state.ride.coveredKm);
-      const pct = Math.min(100, Math.round((state.ride.coveredKm / totalKm) * 100));
-
-      elHudSpeed.textContent = `${state.ride.currentSpeedKmh}`;
-      elHudRemaining.textContent = `${remainingKm.toFixed(1)}`;
-      elHudCovered.textContent = `${state.ride.coveredKm.toFixed(1)}`;
-      elHudPct.textContent = `${pct}%`;
-      elHudBar.style.width = `${pct}%`;
+      // Compute distance to next turn for Auto-Zoom & Next-Turn Highlight
+      let targetZoom = 16;
+      let activeNextStep = null;
+      let activeNextDistM = Infinity;
+      let activeNextIdx = -1;
 
       if (state.currentRoute && state.currentRoute.steps.length > 0) {
         let bestIdx = 0;
@@ -938,16 +987,52 @@
             }
           }
         });
-        const nextIdx = Math.min(state.currentRoute.steps.length - 1, bestIdx + 1);
-        const nextStep = state.currentRoute.steps[nextIdx];
-        if (nextStep && nextStep.loc) {
-          const distM = Math.round(haversineKm(lat, lng, nextStep.loc[0], nextStep.loc[1]) * 1000);
-          elLiveNextDist.textContent = distM >= 1000 ? `${(distM / 1000).toFixed(1)} كم` : `${distM} م`;
-          elLiveNextInst.textContent = nextStep.name;
-          if (distM <= 60 && state.ride.lastSpokenStepIdx !== nextIdx) {
-            state.ride.lastSpokenStepIdx = nextIdx;
-            speakArabic(`بعد ${distM} متر، ${nextStep.name}`);
+        activeNextIdx = Math.min(state.currentRoute.steps.length - 1, bestIdx + 1);
+        activeNextStep = state.currentRoute.steps[activeNextIdx];
+        if (activeNextStep && activeNextStep.loc) {
+          activeNextDistM = Math.round(haversineKm(lat, lng, activeNextStep.loc[0], activeNextStep.loc[1]) * 1000);
+          if (activeNextDistM <= 120) {
+            targetZoom = 18; // Auto-zoom in closely at every turn!
+          } else if (activeNextDistM <= 220) {
+            targetZoom = 17;
           }
+        }
+      }
+
+      if (state.ride.followMap) {
+        map.setView([lat, lng], targetZoom, { animate: false });
+      }
+
+      const totalKm = state.currentRoute ? state.currentRoute.distanceKm : state.targetKm;
+      const remainingKm = Math.max(0, totalKm - state.ride.coveredKm);
+      const pct = Math.min(100, Math.round((state.ride.coveredKm / totalKm) * 100));
+
+      elHudSpeed.textContent = `${state.ride.currentSpeedKmh}`;
+      elHudRemaining.textContent = `${remainingKm.toFixed(1)}`;
+      elHudCovered.textContent = `${state.ride.coveredKm.toFixed(1)}`;
+      elHudPct.textContent = `${pct}%`;
+      elHudBar.style.width = `${pct}%`;
+
+      if (activeNextStep && activeNextStep.loc) {
+        elLiveNextDist.textContent = activeNextDistM >= 1000 ? `${(activeNextDistM / 1000).toFixed(1)} كم` : `${activeNextDistM} م`;
+        elLiveNextInst.textContent = activeNextStep.name;
+
+        // Highlight the upcoming turn on the map with a glowing amber ring
+        if (!nextTurnMarker) {
+          const turnIcon = L.divIcon({
+            className: 'next-turn-marker',
+            html: '<div style="width:24px;height:24px;border-radius:50%;background:rgba(245,158,11,0.35);border:3px solid #fbbf24;box-shadow:0 0 12px rgba(251,191,36,0.9);"></div>',
+            iconSize: [24, 24],
+            iconAnchor: [12, 12]
+          });
+          nextTurnMarker = L.marker(activeNextStep.loc, { icon: turnIcon, interactive: false }).addTo(map);
+        } else {
+          nextTurnMarker.setLatLng(activeNextStep.loc);
+        }
+
+        if (activeNextDistM <= 60 && state.ride.lastSpokenStepIdx !== activeNextIdx) {
+          state.ride.lastSpokenStepIdx = activeNextIdx;
+          speakArabic(`بعد ${activeNextDistM} متر، ${activeNextStep.name}`);
         }
       }
     }
@@ -1047,6 +1132,7 @@
       const calories = state.ride.caloriesBurned > 0 ? Math.round(state.ride.caloriesBurned) : Math.round((secs / 3600) * 480);
 
       state.ride.active = false;
+      if (nextTurnMarker) { map.removeLayer(nextTurnMarker); nextTurnMarker = null; }
       state.ride.watchId = null;
 
       document.documentElement.style.setProperty('--map-bearing', '0deg');
