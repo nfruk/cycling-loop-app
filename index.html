@@ -43,6 +43,15 @@
     body.ride-fullscreen #fs-bottom-hud {
       position: fixed !important;
       z-index: 9999 !important;
+      transform: translate3d(0, 0, 0);
+      will-change: transform;
+      backface-visibility: hidden;
+    }
+    body.ride-fullscreen .maplibregl-ctrl-bottom-right,
+    body.ride-fullscreen .maplibregl-ctrl-bottom-left,
+    body.ride-fullscreen .mapboxgl-ctrl-bottom-right,
+    body.ride-fullscreen .mapboxgl-ctrl-bottom-left {
+      display: none !important;
     }
     body.mode-3d #map {
       transform: rotateX(44deg) scale(1.42);
@@ -77,6 +86,9 @@
       margin: 0 !important;
       max-width: 100% !important;
       display: block !important;
+      position: relative;
+      z-index: 1;
+      isolation: isolate;
     }
     body.ride-fullscreen #map-column {
       width: 100vw !important;
@@ -331,7 +343,7 @@
       <div id="map-wrapper" class="bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-lg relative">
         <div id="map-stage">
           <div id="map"></div>
-          <div id="mapbox-container" class="hidden absolute inset-0 z-20" style="width:100%;height:100%;direction:ltr;"></div>
+          <div id="mapbox-container" class="hidden absolute inset-0 z-20" style="width:100%;height:100%;direction:ltr;overflow:hidden;transform:translate3d(0,0,0);"></div>
           <!-- Subtle top horizon gradient in 3D mode -->
           <div class="pointer-events-none absolute inset-x-0 top-0 h-10 bg-gradient-to-b from-slate-950/50 to-transparent z-10"></div>
         </div>
@@ -341,6 +353,28 @@
           <div class="w-10 h-10 border-4 border-emerald-500/30 border-t-emerald-400 rounded-full animate-spin"></div>
           <p class="text-sm font-bold text-emerald-300">جاري رسم المسار الدائري على الطرق...</p>
         </div>
+
+      </div>
+
+      <!-- Turn-by-turn / Route Info -->
+      <div id="steps-card" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
+        <div class="flex items-center justify-between mb-3">
+          <h2 class="text-sm font-bold text-slate-200 flex items-center gap-1.5">
+            <i data-lucide="route" class="w-4 h-4 text-emerald-400"></i>
+            خطوات المسار الدائري
+          </h2>
+          <div class="flex items-center gap-1.5">
+            <span id="offline-cache-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">حفظ الخريطة...</span>
+            <span id="route-status-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400">جاهز للتوليد</span>
+          </div>
+        </div>
+        <div id="steps-container" class="max-h-48 overflow-y-auto space-y-1.5 text-xs text-slate-300 pr-1">
+          <p class="text-slate-500">اختر المسافة المطلوبة ثم اضغط «توليد مسار دائري عشوائي» ثم «ابدأ الرحلة على الخريطة 3D».</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
 
         <!-- PRO FULL-SCREEN OVERLAY TOP: Turn-by-Turn Banner -->
         <div id="fs-top-hud" class="hidden absolute top-3 left-3 right-3 z-40 max-w-xl mx-auto">
@@ -432,27 +466,7 @@
             </div>
           </div>
         </div>
-      </div>
 
-      <!-- Turn-by-turn / Route Info -->
-      <div id="steps-card" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg">
-        <div class="flex items-center justify-between mb-3">
-          <h2 class="text-sm font-bold text-slate-200 flex items-center gap-1.5">
-            <i data-lucide="route" class="w-4 h-4 text-emerald-400"></i>
-            خطوات المسار الدائري
-          </h2>
-          <div class="flex items-center gap-1.5">
-            <span id="offline-cache-badge" class="hidden text-[10px] font-bold px-2 py-0.5 rounded-full bg-sky-500/15 text-sky-300 border border-sky-500/30">حفظ الخريطة...</span>
-            <span id="route-status-badge" class="text-[11px] px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400">جاهز للتوليد</span>
-          </div>
-        </div>
-        <div id="steps-container" class="max-h-48 overflow-y-auto space-y-1.5 text-xs text-slate-300 pr-1">
-          <p class="text-slate-500">اختر المسافة المطلوبة ثم اضغط «توليد مسار دائري عشوائي» ثم «ابدأ الرحلة على الخريطة 3D».</p>
-        </div>
-      </div>
-    </section>
-
-  </main>
 
   <!-- Mapbox Token Modal -->
   <div id="mapbox-modal" class="hidden fixed inset-0 z-[100] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -579,6 +593,7 @@
     let mbStartMarker = null;
     let mbRiderMarker = null;
     let mbTurnMarkers = [];
+    let mbSegItems = []; // { segNum, layerId, marker }
     let lastRouteArgs = null;
     function updateMapTiles() {
       const key = (state.nightMode && state.mapStyle !== 'satellite') ? 'dark' : state.mapStyle;
@@ -862,6 +877,7 @@
       }
       mbTurnMarkers.forEach(m => m.remove());
       mbTurnMarkers = [];
+      mbSegItems = [];
 
       const turnPalette = ['#10b981', '#f97316', '#06b6d4', '#ec4899', '#eab308', '#8b5cf6'];
       if (!isFallback && routeData.legs && routeData.legs.length > 0) {
@@ -884,6 +900,8 @@
                 layout: { 'line-join': 'round', 'line-cap': 'round' },
                 paint: { 'line-color': segColor, 'line-width': 9, 'line-opacity': 0.96 }
               });
+              const curSegRef = { segNum, layerId: sid, sourceId: sid, coords: st.geometry.coordinates, marker: null };
+              mbSegItems.push(curSegRef);
               if (st.distance > 25) {
                 const coords = st.geometry.coordinates;
                 const offsetKm = Math.min(0.020, (st.distance / 1000) * 0.25);
@@ -905,6 +923,7 @@
                 el.textContent = segNum;
                 const mk = new sdk.Marker({ element: el }).setLngLat(badgePt).addTo(mbMap);
                 mbTurnMarkers.push(mk);
+                curSegRef.marker = mk;
                 segNum++;
                 colorIdx++;
               }
@@ -1020,21 +1039,29 @@
               if (activeMode === 'mapbox' && mbMap.setFog) {
                 mbMap.setFog({ color: state.nightMode ? 'rgb(15, 23, 42)' : 'rgb(200, 218, 240)', 'horizon-blend': 0.15 });
               }
-              const srcName = activeMode === 'ofm' ? (mbMap.getSource('openmaptiles') ? 'openmaptiles' : null) : (mbMap.getSource('composite') ? 'composite' : null);
-              if (srcName && !mbMap.getLayer('3d-buildings-custom') && !mbMap.getLayer('building-3d')) {
-                mbMap.addLayer({
-                  id: '3d-buildings-custom',
-                  source: srcName,
-                  'source-layer': 'building',
-                  type: 'fill-extrusion',
-                  minzoom: 14,
-                  paint: {
-                    'fill-extrusion-color': state.nightMode ? '#1e293b' : '#cbd5e1',
-                    'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 12],
-                    'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], ['get', 'min_height'], 0],
-                    'fill-extrusion-opacity': 0.88
-                  }
-                });
+              if (mbMap.setLight) {
+                mbMap.setLight({ anchor: 'viewport', color: '#ffffff', intensity: 0.55, position: [1.15, 210, 35] });
+              }
+              if (mbMap.getLayer('building-3d')) {
+                mbMap.setPaintProperty('building-3d', 'fill-extrusion-color', state.nightMode ? '#1e293b' : '#b8c4d4');
+                mbMap.setPaintProperty('building-3d', 'fill-extrusion-opacity', 0.92);
+              } else {
+                const srcName = activeMode === 'ofm' ? (mbMap.getSource('openmaptiles') ? 'openmaptiles' : null) : (mbMap.getSource('composite') ? 'composite' : null);
+                if (srcName && !mbMap.getLayer('3d-buildings-custom')) {
+                  mbMap.addLayer({
+                    id: '3d-buildings-custom',
+                    source: srcName,
+                    'source-layer': 'building',
+                    type: 'fill-extrusion',
+                    minzoom: 14,
+                    paint: {
+                      'fill-extrusion-color': state.nightMode ? '#1e293b' : '#b8c4d4',
+                      'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 14],
+                      'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], ['get', 'min_height'], 0],
+                      'fill-extrusion-opacity': 0.92
+                    }
+                  });
+                }
               }
             } catch (e) {}
             if (!mbStartMarker) {
@@ -1626,8 +1653,8 @@
           preloadRouteTiles(latLngs);
         } catch (e) {}
       }
-      // Dark outer casing for high contrast
-      const poly = L.polyline(latLngs, { color: '#020617', weight: 11, opacity: 0.82, lineJoin: 'round' }).addTo(routeLayer);
+      // Invisible bounds helper; per-segment dark casing is drawn below so it trims cleanly behind the bike
+      const poly = L.polyline(latLngs, { color: '#020617', weight: 11, opacity: 0, interactive: false }).addTo(routeLayer);
 
       // High-contrast distinct color at EVERY turn (step) so intersections are never confusing!
       const turnPalette = ['#10b981', '#f97316', '#06b6d4', '#ec4899', '#eab308', '#8b5cf6'];
@@ -1642,7 +1669,13 @@
               if (st.geometry && st.geometry.coordinates && st.geometry.coordinates.length >= 2) {
                 const stLatLngs = st.geometry.coordinates.map(c => [c[1], c[0]]);
                 const segColor = turnPalette[colorIdx % turnPalette.length];
-                L.polyline(stLatLngs, {
+                const lfCasing = L.polyline(stLatLngs, {
+                  color: '#020617',
+                  weight: 11,
+                  opacity: 0.85,
+                  lineJoin: 'round'
+                }).addTo(routeLayer);
+                const lfPoly = L.polyline(stLatLngs, {
                   color: segColor,
                   weight: 7,
                   opacity: 0.98,
@@ -1670,8 +1703,8 @@
                     iconSize: [22, 22],
                     iconAnchor: [11, 11]
                   });
-                  L.marker(badgePt, { icon: numIcon, interactive: false, zIndexOffset: 250 }).addTo(routeArrowsLayer);
-                  routeSegments.push({ segNum, segColor, coords: stLatLngs, name: translateManeuver(st) });
+                  const lfMarker = L.marker(badgePt, { icon: numIcon, interactive: false, zIndexOffset: 250 }).addTo(routeArrowsLayer);
+                  routeSegments.push({ segNum, segColor, coords: stLatLngs, name: translateManeuver(st), lfCasing, lfPoly, lfMarker });
                   segNum++;
                   colorIdx++;
                 }
@@ -1842,6 +1875,85 @@
     elBtnGenerate.addEventListener('click', handleGenerate);
 
     // --- PRO FULL-SCREEN 3D NAVIGATION MODE ---
+    function trimCoordsAhead(coords, lat, lng, isLngLat) {
+      if (!coords || coords.length < 2 || lat == null || lng == null) return coords;
+      let bestK = 0;
+      let bestProj = coords[0];
+      let bestDistSq = Infinity;
+      for (let k = 0; k < coords.length - 1; k++) {
+        const ax = isLngLat ? coords[k][0] : coords[k][1];
+        const ay = isLngLat ? coords[k][1] : coords[k][0];
+        const bx = isLngLat ? coords[k + 1][0] : coords[k + 1][1];
+        const by = isLngLat ? coords[k + 1][1] : coords[k + 1][0];
+        const dx = bx - ax;
+        const dy = by - ay;
+        const lenSq = dx * dx + dy * dy;
+        let t = lenSq > 0 ? ((lng - ax) * dx + (lat - ay) * dy) / lenSq : 0;
+        t = Math.max(0, Math.min(1, t));
+        const px = ax + t * dx;
+        const py = ay + t * dy;
+        const dSq = (lng - px) * (lng - px) + (lat - py) * (lat - py);
+        if (dSq < bestDistSq) {
+          bestDistSq = dSq;
+          bestK = k;
+          bestProj = isLngLat ? [px, py] : [py, px];
+        }
+      }
+      return [bestProj, ...coords.slice(bestK + 1)];
+    }
+
+    function updateCompletedSegmentsVisibility(activeSegNum, riderLat = null, riderLng = null) {
+      if (state.currentRoute && state.currentRoute.segments) {
+        state.currentRoute.segments.forEach(seg => {
+          const done = activeSegNum > 0 && seg.segNum < activeSegNum;
+          const isCur = activeSegNum > 0 && seg.segNum === activeSegNum;
+          if (seg.lfPoly) {
+            if (done) {
+              seg.lfPoly.setStyle({ opacity: 0 });
+              if (seg.lfCasing) seg.lfCasing.setStyle({ opacity: 0 });
+            } else if (isCur && riderLat !== null) {
+              const trimmed = trimCoordsAhead(seg.coords, riderLat, riderLng, false);
+              seg.lfPoly.setStyle({ opacity: 0.98 });
+              seg.lfPoly.setLatLngs(trimmed);
+              if (seg.lfCasing) {
+                seg.lfCasing.setStyle({ opacity: 0.85 });
+                seg.lfCasing.setLatLngs(trimmed);
+              }
+            } else {
+              seg.lfPoly.setStyle({ opacity: 0.98 });
+              seg.lfPoly.setLatLngs(seg.coords);
+              if (seg.lfCasing) {
+                seg.lfCasing.setStyle({ opacity: 0.85 });
+                seg.lfCasing.setLatLngs(seg.coords);
+              }
+            }
+          }
+          if (seg.lfMarker) seg.lfMarker.setOpacity(done ? 0 : 1);
+        });
+      }
+      if (mbMap && isVector3DActive() && mbSegItems.length > 0) {
+        mbSegItems.forEach(item => {
+          const done = activeSegNum > 0 && item.segNum < activeSegNum;
+          const isCur = activeSegNum > 0 && item.segNum === activeSegNum;
+          try {
+            if (mbMap.getLayer(item.layerId)) {
+              mbMap.setLayoutProperty(item.layerId, 'visibility', done ? 'none' : 'visible');
+            }
+            const src = mbMap.getSource(item.sourceId);
+            if (src && item.coords) {
+              const outCoords = (isCur && riderLat !== null)
+                ? trimCoordsAhead(item.coords, riderLat, riderLng, true)
+                : item.coords;
+              src.setData({ type: 'Feature', geometry: { type: 'LineString', coordinates: outCoords } });
+            }
+          } catch (e) {}
+          if (item.marker && item.marker.getElement) {
+            item.marker.getElement().style.display = done ? 'none' : 'flex';
+          }
+        });
+      }
+    }
+
     function updateRiderPosition(lat, lng, speedMs = null) {
       if (!state.ride.active || state.ride.paused) return;
 
@@ -1902,29 +2014,37 @@
         activeNextStep = state.currentRoute.steps[activeNextIdx];
         const elSegBadge = document.getElementById('live-seg-badge');
       if (elSegBadge && state.currentRoute && state.currentRoute.segments && state.currentRoute.segments.length > 0) {
-        let bestSeg = null;
+        const segs = state.currentRoute.segments;
+        const startSi = Math.max(0, state.ride.currentSegIdx || 0);
+        const endSi = Math.min(segs.length - 1, startSi + 5);
+        let bestIdx = startSi;
         let bestSegDist = Infinity;
-        for (let si = 0; si < state.currentRoute.segments.length; si++) {
-          const seg = state.currentRoute.segments[si];
+        for (let si = startSi; si <= endSi; si++) {
+          const seg = segs[si];
           const stepPts = Math.max(1, Math.floor(seg.coords.length / 8));
           for (let pi = 0; pi < seg.coords.length; pi += stepPts) {
             const d = haversineKm(lat, lng, seg.coords[pi][0], seg.coords[pi][1]);
             if (d < bestSegDist) {
               bestSegDist = d;
-              bestSeg = seg;
+              bestIdx = si;
             }
           }
           const lastPt = seg.coords[seg.coords.length - 1];
           const dEnd = haversineKm(lat, lng, lastPt[0], lastPt[1]);
           if (dEnd < bestSegDist) {
             bestSegDist = dEnd;
-            bestSeg = seg;
+            bestIdx = si;
           }
         }
-        if (bestSeg) {
+        if (bestIdx > (state.ride.currentSegIdx || 0)) {
+          state.ride.currentSegIdx = bestIdx;
+        }
+        const activeSeg = segs[state.ride.currentSegIdx || 0];
+        if (activeSeg) {
           elSegBadge.classList.remove('hidden');
-          elSegBadge.textContent = `الخط ${bestSeg.segNum} / ${state.currentRoute.segments.length}`;
-          elSegBadge.style.backgroundColor = bestSeg.segColor;
+          elSegBadge.textContent = `الخط ${activeSeg.segNum} / ${segs.length}`;
+          elSegBadge.style.backgroundColor = activeSeg.segColor;
+          updateCompletedSegmentsVisibility(activeSeg.segNum, lat, lng);
         }
       } else if (elSegBadge) {
         elSegBadge.classList.add('hidden');
@@ -2005,6 +2125,9 @@
       state.ride.lastTimeMs = null;
       state.ride.riddenCoords = [];
       state.ride.lastSpokenStepIdx = -1;
+      state.ride.currentSegIdx = 0;
+      if (typeof updateCompletedSegmentsVisibility === 'function') updateCompletedSegmentsVisibility(0);
+      riddenLayer.setStyle({ opacity: 0 });
       riddenLayer.setLatLngs([]);
 
       document.body.classList.add('ride-fullscreen');
@@ -2116,6 +2239,8 @@
       const calories = state.ride.caloriesBurned > 0 ? Math.round(state.ride.caloriesBurned) : Math.round((secs / 3600) * 480);
 
       state.ride.active = false;
+      updateCompletedSegmentsVisibility(0);
+      riddenLayer.setStyle({ opacity: 0.95 });
       if (nextTurnMarker) { map.removeLayer(nextTurnMarker); nextTurnMarker = null; }
       state.ride.watchId = null;
 
