@@ -23,14 +23,19 @@ jobs:
 
       - name: Organize Android Project Structure
         run: |
-          mkdir -p app/src/main/java/com/cyclingloop/app app/src/main/res/values app/src/main/res/xml app/src/main/assets
+          mkdir -p app/src/main/java/com/cyclingloop/app app/src/main/res/values app/src/main/res/xml app/src/main/res/mipmap-xxhdpi app/src/main/assets
           [ -f AndroidManifest.xml ] && mv AndroidManifest.xml app/src/main/AndroidManifest.xml
           [ -f MainActivity.kt ] && mv MainActivity.kt app/src/main/java/com/cyclingloop/app/MainActivity.kt
           [ -f strings.xml ] && mv strings.xml app/src/main/res/values/strings.xml
           [ -f index.html ] && mv index.html app/src/main/assets/index.html
           [ -f file_paths.xml ] && mv file_paths.xml app/src/main/res/xml/file_paths.xml
+          [ -f ic_launcher.png ] && mv ic_launcher.png app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+          [ -f ic_launcher_round.png ] && mv ic_launcher_round.png app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png
           if [ ! -f app/src/main/res/xml/file_paths.xml ]; then
             printf '<?xml version="1.0" encoding="utf-8"?>\n<paths><cache-path name="updates" path="." /></paths>\n' > app/src/main/res/xml/file_paths.xml
+          fi
+          if [ ! -f app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png ] && [ -f app/src/main/res/mipmap-xxhdpi/ic_launcher.png ]; then
+            cp app/src/main/res/mipmap-xxhdpi/ic_launcher.png app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png
           fi
           [ -f build.gradle.kts ] && [ ! -f app/build.gradle.kts ] && mv build.gradle.kts app/build.gradle.kts
           if [ ! -f build.gradle.kts ]; then
