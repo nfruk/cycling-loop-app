@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <title>مسار الدراجة الدائري 3D — ملاحة احترافية</title>
+  <title>مدار — ملاحة الدراجات 3D</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -169,7 +169,7 @@
         </div>
         <div>
           <h1 class="text-base sm:text-xl font-extrabold text-white leading-tight flex items-center gap-2">
-            <span>مسار الدراجة الدائري</span>
+            <span>مدار</span>
             <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">3D</span>
           </h1>
           <p class="text-[11px] sm:text-xs text-slate-400">خريطة ثلاثية الأبعاد وملاحة احترافية داخل التطبيق</p>
@@ -579,17 +579,51 @@
           </div>
 
           <!-- Floating Liquid Glass Action Row -->
-          <div class="mt-3 flex items-center gap-3 pointer-events-auto">
-            <button id="btn-pause-ride" type="button" class="liquid-glass-orb h-14 px-5 rounded-full text-white font-extrabold text-sm flex items-center justify-center gap-2 shrink-0 cursor-pointer">
+          <div class="mt-3 flex items-center gap-2.5 pointer-events-auto">
+            <button id="btn-pause-ride" type="button" class="liquid-glass-orb h-14 px-4 rounded-full text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 shrink-0 cursor-pointer">
               <i id="icon-pause-ride" data-lucide="pause" class="w-5 h-5"></i>
               <span id="btn-pause-text">إيقاف مؤقت</span>
             </button>
-            <button id="btn-finish-ride" type="button" class="flex-1 h-14 rounded-full bg-gradient-to-r from-rose-500 via-pink-600 to-rose-600 hover:brightness-110 border border-white/35 text-white font-black text-base flex items-center justify-center gap-2.5 shadow-[0_8px_28px_rgba(244,63,94,0.55),inset_0_1.5px_1px_rgba(255,255,255,0.45)] transition active:scale-95 cursor-pointer">
-              <span class="w-3.5 h-3.5 rounded-[4px] bg-white shadow"></span>
-              <span>إغلاق وإنهاء الرحلة</span>
+            <button id="btn-reroute-ride" type="button" title="إعادة بناء مسار عشوائي للعودة للبداية" class="liquid-glass-orb h-14 w-14 rounded-full text-sky-300 flex items-center justify-center shrink-0 cursor-pointer">
+              <i data-lucide="shuffle" class="w-5 h-5"></i>
+            </button>
+            <button id="btn-finish-ride" type="button" class="flex-1 h-14 rounded-full bg-gradient-to-r from-rose-500 via-pink-600 to-rose-600 hover:brightness-110 border border-white/35 text-white font-black text-sm sm:text-base flex items-center justify-center gap-2 shadow-[0_8px_28px_rgba(244,63,94,0.55),inset_0_1.5px_1px_rgba(255,255,255,0.45)] transition active:scale-95 cursor-pointer">
+              <span class="w-3.5 h-3.5 rounded-[4px] bg-white shadow shrink-0"></span>
+              <span>إنهاء الرحلة</span>
             </button>
           </div>
         </div>
+
+  <!-- In-Ride Reroute Modal (Liquid Glass) -->
+  <div id="fs-reroute-modal" class="hidden fixed inset-0 z-[10000] bg-slate-950/65 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="liquid-glass-card rounded-[28px] max-w-md w-full p-5 space-y-4 text-white">
+      <div class="flex items-center justify-between">
+        <h3 class="text-base font-black flex items-center gap-2">
+          <i data-lucide="shuffle" class="w-5 h-5 text-sky-300"></i>
+          <span>إعادة بناء مسار العودة للبداية</span>
+        </h3>
+        <button id="btn-close-reroute" type="button" class="text-xs text-white/70 hover:text-white px-2 py-1 cursor-pointer">إغلاق</button>
+      </div>
+      <p class="text-xs text-white/80 bg-slate-950/35 border border-white/15 rounded-xl px-3 py-2">
+        سيتم إيقاف الرحلة مؤقتاً ورسم مسار عشوائي جديد يبدأ من <b>موقعك الحالي</b> وينتهي عند <b>نقطة انطلاقك الأولى</b>.
+      </p>
+      <div class="space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-white/85">المسافة المطلوبة للعودة</span>
+          <span id="reroute-dist-val" class="text-xl font-black text-sky-300">10 كم</span>
+        </div>
+        <div class="flex items-center gap-2.5">
+          <button id="btn-reroute-minus" type="button" class="liquid-glass-orb w-11 h-11 rounded-full text-xl font-black flex items-center justify-center cursor-pointer">-</button>
+          <input id="reroute-dist-slider" type="range" min="2" max="80" step="1" value="10" class="flex-1 accent-sky-400 cursor-pointer" />
+          <button id="btn-reroute-plus" type="button" class="liquid-glass-orb w-11 h-11 rounded-full text-xl font-black flex items-center justify-center cursor-pointer">+</button>
+        </div>
+      </div>
+      <button id="btn-confirm-reroute" type="button" class="w-full py-3.5 rounded-2xl bg-gradient-to-r from-sky-400 to-blue-600 hover:brightness-110 border border-white/40 text-white font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-sky-500/30 transition cursor-pointer">
+        <i data-lucide="navigation" class="w-4 h-4"></i>
+        <span>بناء مسار عشوائي والانطلاق</span>
+      </button>
+    </div>
+  </div>
 
   <!-- Mapbox Token Modal -->
   <div id="mapbox-modal" class="hidden fixed inset-0 z-[100] bg-slate-950/80 backdrop-blur-sm flex items-center justify-center p-4">
@@ -2725,6 +2759,201 @@ ${trkpts}
 
     renderHistory();
     autoLocateOnStart();
+
+    // --- IN-RIDE RANDOM RETURN REROUTE ---
+    function generateReturnWaypoints(curLat, curLng, homeLat, homeLng, targetKm, numWps, scale = 1.0, angleOffset = 0) {
+      const directKm = haversineKm(curLat, curLng, homeLat, homeLng);
+      const extraKm = Math.max(0.8, targetKm - directKm);
+      const radiusKm = Math.max(0.25, (extraKm * scale) / (2 * Math.PI));
+      const midLat = (curLat + homeLat) / 2;
+      const midLng = (curLng + homeLng) / 2;
+      const baseAngle = Math.atan2(homeLng - curLng, homeLat - curLat) + angleOffset;
+      const side = (Math.random() > 0.5 ? 1 : -1);
+      const wps = [];
+      const count = Math.max(2, numWps - 1);
+      for (let i = 1; i <= count; i++) {
+        const frac = i / (count + 1);
+        const theta = baseAngle + side * frac * Math.PI * 1.15;
+        const jitter = radiusKm * (0.78 + Math.random() * 0.44);
+        const dLat = (jitter * Math.cos(theta)) / 111.32;
+        const dLng = (jitter * Math.sin(theta)) / (111.32 * Math.cos(midLat * Math.PI / 180));
+        wps.push([midLat + dLat, midLng + dLng]);
+      }
+      return wps;
+    }
+
+    async function fetchOsrmPointToPoint(startLat, startLng, waypoints, endLat, endLng) {
+      const fwdPts = [[startLat, startLng], ...waypoints, [endLat, endLng]];
+      const queryPts = state.allowReverseTraffic ? fwdPts.slice().reverse() : fwdPts;
+      const coordStr = queryPts.map(p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';');
+      const cont = state.noOverlapLoop ? '&continue_straight=true' : '';
+      const profile = state.avoidUnpaved ? 'driving' : 'bike';
+      const excl = (profile === 'driving') ? '&exclude=motorway' : '';
+      const url = `https://router.project-osrm.org/route/v1/${profile}/${coordStr}?overview=full&geometries=geojson&steps=true${cont}${excl}`;
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 9000) : null;
+      try {
+        let res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+        if (!res.ok && profile === 'driving') {
+          const fallbackUrl = `https://router.project-osrm.org/route/v1/bike/${coordStr}?overview=full&geometries=geojson&steps=true${cont}`;
+          res = await fetch(fallbackUrl, ctrl ? { signal: ctrl.signal } : undefined);
+        }
+        if (!res.ok) throw new Error('OSRM HTTP error');
+        const data = await res.json();
+        if (!data.routes || !data.routes.length) throw new Error('No route found');
+        const route = data.routes[0];
+        return state.allowReverseTraffic ? reverseOsrmRoute(route) : route;
+      } finally {
+        if (timer) clearTimeout(timer);
+      }
+    }
+
+    const elBtnReroute = document.getElementById('btn-reroute-ride');
+    const elRerouteModal = document.getElementById('fs-reroute-modal');
+    const elBtnCloseReroute = document.getElementById('btn-close-reroute');
+    const elRerouteSlider = document.getElementById('reroute-dist-slider');
+    const elRerouteVal = document.getElementById('reroute-dist-val');
+    const elBtnRerouteMinus = document.getElementById('btn-reroute-minus');
+    const elBtnReroutePlus = document.getElementById('btn-reroute-plus');
+    const elBtnConfirmReroute = document.getElementById('btn-confirm-reroute');
+
+    function setRerouteKm(km) {
+      const clamped = Math.max(2, Math.min(80, Math.round(km)));
+      if (elRerouteSlider) elRerouteSlider.value = String(clamped);
+      if (elRerouteVal) elRerouteVal.textContent = `${clamped} كم`;
+    }
+
+    if (elBtnReroute) {
+      elBtnReroute.addEventListener('click', () => {
+        if (!state.ride.active) return;
+        state.ride.paused = true;
+        elBtnPauseText.textContent = 'استئناف';
+        const iconPause = document.getElementById('icon-pause-ride');
+        if (iconPause) {
+          iconPause.setAttribute('data-lucide', 'play');
+          if (window.lucide) lucide.createIcons();
+        }
+        const totalKm = state.currentRoute ? state.currentRoute.distanceKm : state.targetKm;
+        const remKm = Math.max(2, Math.round(totalKm - state.ride.coveredKm));
+        setRerouteKm(remKm);
+        if (elRerouteModal) elRerouteModal.classList.remove('hidden');
+      });
+    }
+
+    if (elBtnCloseReroute) {
+      elBtnCloseReroute.addEventListener('click', () => {
+        if (elRerouteModal) elRerouteModal.classList.add('hidden');
+      });
+    }
+    if (elRerouteSlider) elRerouteSlider.addEventListener('input', () => setRerouteKm(parseInt(elRerouteSlider.value, 10)));
+    if (elBtnRerouteMinus) elBtnRerouteMinus.addEventListener('click', () => setRerouteKm(parseInt(elRerouteSlider.value, 10) - 1));
+    if (elBtnReroutePlus) elBtnReroutePlus.addEventListener('click', () => setRerouteKm(parseInt(elRerouteSlider.value, 10) + 1));
+
+    if (elBtnConfirmReroute) {
+      elBtnConfirmReroute.addEventListener('click', async () => {
+        const targetReturnKm = parseInt(elRerouteSlider.value, 10) || 10;
+        const curLat = state.ride.lastPos ? state.ride.lastPos[0] : state.startLat;
+        const curLng = state.ride.lastPos ? state.ride.lastPos[1] : state.startLng;
+        const homeLat = state.startLat;
+        const homeLng = state.startLng;
+
+        elBtnConfirmReroute.disabled = true;
+        elBtnConfirmReroute.textContent = 'جاري بناء المسار العشوائي...';
+        try {
+          const baseAngle = Math.random() * Math.PI * 0.6 - Math.PI * 0.3;
+          let bestRoute = null;
+          let bestWps = null;
+          let bestScore = Infinity;
+          for (let a = 0; a < 3; a++) {
+            let wps = generateReturnWaypoints(curLat, curLng, homeLat, homeLng, targetReturnKm, state.numWaypoints, 1.0, baseAngle + a * 0.5);
+            wps = await snapWaypointsToServiceRoads(wps);
+            const cand = await fetchOsrmPointToPoint(curLat, curLng, wps, homeLat, homeLng);
+            const score = state.noOverlapLoop ? computeRouteOverlapScore(cand) : 0;
+            if (score < bestScore) {
+              bestScore = score;
+              bestRoute = cand;
+              bestWps = wps;
+            }
+            if (bestScore <= 1) break;
+          }
+
+          let waypoints = bestWps;
+          let route = bestRoute;
+          let distKm = route.distance / 1000;
+          let currentScale = 1.0;
+          for (let pass = 0; pass < 3; pass++) {
+            const errRatio = Math.abs(distKm - targetReturnKm) / targetReturnKm;
+            if (errRatio <= 0.14 || distKm <= 0) break;
+            currentScale = Math.min(2.5, Math.max(0.25, currentScale * (targetReturnKm / distKm)));
+            let tunedWps = generateReturnWaypoints(curLat, curLng, homeLat, homeLng, targetReturnKm, state.numWaypoints, currentScale, baseAngle);
+            tunedWps = await snapWaypointsToServiceRoads(tunedWps);
+            try {
+              const tunedRoute = await fetchOsrmPointToPoint(curLat, curLng, tunedWps, homeLat, homeLng);
+              const tunedKm = tunedRoute.distance / 1000;
+              if (Math.abs(tunedKm - targetReturnKm) < Math.abs(distKm - targetReturnKm)) {
+                waypoints = tunedWps;
+                route = tunedRoute;
+                distKm = tunedKm;
+              }
+            } catch (e) { break; }
+          }
+
+          renderRoute(route, waypoints, false);
+          state.ride.currentSegIdx = 0;
+          state.ride.currentStepIdx = 0;
+          state.ride.simMeters = 0;
+          state.ride.lastSpokenStepIdx = -1;
+          state.ride.coveredKm = 0;
+          updateCompletedSegmentsVisibility(1, curLat, curLng);
+
+          if (state.ride.simulating) {
+            clearInterval(state.ride.simId);
+            const pts = state.currentRoute.coords;
+            let segIdx = 0;
+            let segFrac = 0;
+            const stepMeters = 18;
+            state.ride.simId = setInterval(() => {
+              if (state.ride.paused || pts.length < 2) return;
+              state.ride.simMeters = (state.ride.simMeters || 0) + stepMeters;
+              let remainM = stepMeters;
+              while (remainM > 0 && segIdx < pts.length - 1) {
+                const pA = pts[segIdx], pB = pts[segIdx + 1];
+                const dM = haversineKm(pA[0], pA[1], pB[0], pB[1]) * 1000;
+                if (dM <= 0.1) { segIdx++; segFrac = 0; continue; }
+                const leftM = dM * (1 - segFrac);
+                if (remainM < leftM) { segFrac += remainM / dM; remainM = 0; }
+                else { remainM -= leftM; segIdx++; segFrac = 0; }
+              }
+              if (segIdx >= pts.length - 1) {
+                const last = pts[pts.length - 1];
+                updateRiderPosition(last[0], last[1], state.speedKmh / 3.6);
+                finishRide();
+                return;
+              }
+              const curA = pts[segIdx], curB = pts[segIdx + 1];
+              updateRiderPosition(curA[0] + (curB[0] - curA[0]) * segFrac, curA[1] + (curB[1] - curA[1]) * segFrac, state.speedKmh / 3.6);
+            }, 650);
+          }
+
+          state.ride.paused = false;
+          elBtnPauseText.textContent = 'إيقاف مؤقت';
+          const iconPause = document.getElementById('icon-pause-ride');
+          if (iconPause) {
+            iconPause.setAttribute('data-lucide', 'pause');
+            if (window.lucide) lucide.createIcons();
+          }
+          if (elRerouteModal) elRerouteModal.classList.add('hidden');
+          showToast(`تم بناء مسار العودة (${distKm.toFixed(1)} كم) إلى نقطة البداية`, 'success');
+          speakArabic('تم بناء مسار عشوائي جديد للعودة إلى نقطة البداية');
+        } catch (err) {
+          showToast('تعذر بناء مسار العودة، حاول مجدداً', 'error');
+        } finally {
+          elBtnConfirmReroute.disabled = false;
+          elBtnConfirmReroute.innerHTML = '<i data-lucide="navigation" class="w-4 h-4"></i><span>بناء مسار عشوائي والانطلاق</span>';
+          if (window.lucide) lucide.createIcons();
+        }
+      });
+    }
 
     // --- IN-APP AUTO-UPDATER ---
     let pendingUpdateApkUrl = '';
