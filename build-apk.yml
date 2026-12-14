@@ -28,6 +28,7 @@ jobs:
           [ -f MainActivity.kt ] && mv MainActivity.kt app/src/main/java/com/cyclingloop/app/MainActivity.kt
           [ -f strings.xml ] && mv strings.xml app/src/main/res/values/strings.xml
           [ -f index.html ] && mv index.html app/src/main/assets/index.html
+          [ -f madar-debug.keystore ] && mv madar-debug.keystore app/madar-debug.keystore
           [ -f file_paths.xml ] && mv file_paths.xml app/src/main/res/xml/file_paths.xml
           [ -f ic_launcher.png ] && mv ic_launcher.png app/src/main/res/mipmap-xxhdpi/ic_launcher.png
           [ -f ic_launcher_round.png ] && mv ic_launcher_round.png app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png

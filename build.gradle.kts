@@ -11,8 +11,20 @@ android {
         applicationId = "com.cyclingloop.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 35
-        versionName = "5.0.1"
+        versionCode = 36
+        versionName = "5.0.2"
+    }
+
+    signingConfigs {
+        getByName("debug") {
+            val ks = file("madar-debug.keystore")
+            if (ks.exists()) {
+                storeFile = ks
+                storePassword = "madar1234"
+                keyAlias = "madarkey"
+                keyPassword = "madar1234"
+            }
+        }
     }
 
     buildTypes {
