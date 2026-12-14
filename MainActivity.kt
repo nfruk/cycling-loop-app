@@ -2,6 +2,9 @@ package com.cyclingloop.app
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.bluetooth.*
 import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
@@ -16,11 +19,19 @@ import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
+import android.provider.Settings
 import android.view.WindowManager
 import android.webkit.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
+import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
@@ -35,6 +46,7 @@ class MainActivity : AppCompatActivity() {
     private val hrServiceUuid = UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb")
     private val hrCharUuid = UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb")
     private val cccDescUuid = UUID.fromString("00002902-0000-1000-8000-00805f9b34fb")
+    private val githubReleaseApi = "https://api.github.com/repos/nfruk/cycling-loop-app/releases/latest"
 
     private val locationPermissionLauncher =
         registerForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { permissions ->
@@ -59,6 +71,30 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun connectHeartRate() {
             mainHandler.post { checkBlePermissionsAndScan() }
+        }
+
+        @JavascriptInterface
+        fun checkAppUpdate() {
+            checkForGitHubUpdate(manual = true)
+        }
+
+        @JavascriptInterface
+        fun checkAppUpdateSilent() {
+            checkForGitHubUpdate(manual = false)
+        }
+
+        @JavascriptInterface
+        fun downloadAndInstallUpdate(apkUrl: String) {
+            downloadApkAndInstall(apkUrl)
+        }
+
+        @JavascriptInterface
+        fun getAppVersion(): String {
+            return try {
+                packageManager.getPackageInfo(packageName, 0).versionName ?: "5.0"
+            } catch (_: Exception) {
+                "5.0"
+            }
         }
     }
 
@@ -118,6 +154,191 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.loadUrl("file:///android_asset/index.html")
+        requestNotificationPermissionIfNeeded()
+    }
+
+    private fun requestNotificationPermissionIfNeeded() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1002)
+            }
+        }
+    }
+
+    private fun getInstalledVersionCode(): Long {
+        return try {
+            val info = packageManager.getPackageInfo(packageName, 0)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) info.longVersionCode else @Suppress("DEPRECATION") info.versionCode.toLong()
+        } catch (_: Exception) {
+            0L
+        }
+    }
+
+    private fun getInstalledVersionName(): String {
+        return try {
+            packageManager.getPackageInfo(packageName, 0).versionName ?: "5.0"
+        } catch (_: Exception) {
+            "5.0"
+        }
+    }
+
+    private fun isNewerRelease(tagName: String): Boolean {
+        val buildMatch = Regex("-b(\\d+)").find(tagName)
+        if (buildMatch != null) {
+            val remoteCode = buildMatch.groupValues[1].toLongOrNull() ?: 0L
+            return remoteCode > getInstalledVersionCode()
+        }
+        val cleanRemote = tagName.removePrefix("v").substringBefore("-").split(".").map { it.toIntOrNull() ?: 0 }
+        val cleanLocal = getInstalledVersionName().split(".").map { it.toIntOrNull() ?: 0 }
+        val maxLen = maxOf(cleanRemote.size, cleanLocal.size)
+        for (i in 0 until maxLen) {
+            val r = cleanRemote.getOrElse(i) { 0 }
+            val l = cleanLocal.getOrElse(i) { 0 }
+            if (r > l) return true
+            if (r < l) return false
+        }
+        return false
+    }
+
+    private fun checkForGitHubUpdate(manual: Boolean) {
+        Thread {
+            try {
+                val conn = (URL(githubReleaseApi).openConnection() as HttpURLConnection).apply {
+                    requestMethod = "GET"
+                    setRequestProperty("Accept", "application/vnd.github+json")
+                    setRequestProperty("User-Agent", "MadarCyclingApp")
+                    connectTimeout = 7000
+                    readTimeout = 7000
+                }
+                if (conn.responseCode != 200) {
+                    if (manual) postJs("window.onAppUpdateChecked(false, '', '', 'تعذر الاتصال بخادم التحديثات')")
+                    return@Thread
+                }
+                val body = conn.inputStream.bufferedReader().use { it.readText() }
+                val json = JSONObject(body)
+                val tag = json.optString("tag_name", "")
+                val assets = json.optJSONArray("assets")
+                var apkUrl = ""
+                if (assets != null) {
+                    for (i in 0 until assets.length()) {
+                        val asset = assets.getJSONObject(i)
+                        val name = asset.optString("name", "")
+                        if (name.endsWith(".apk")) {
+                            apkUrl = asset.optString("browser_download_url", "")
+                            break
+                        }
+                    }
+                }
+                val cleanVer = tag.removePrefix("v").substringBefore("-")
+                if (tag.isNotEmpty() && apkUrl.isNotEmpty() && isNewerRelease(tag)) {
+                    showUpdateNotification(cleanVer)
+                    val safeVer = cleanVer.replace("'", "")
+                    val safeUrl = apkUrl.replace("'", "")
+                    postJs("window.onAppUpdateChecked(true, '$safeVer', '$safeUrl', '')")
+                } else {
+                    if (manual) postJs("window.onAppUpdateChecked(false, '', '', 'التطبيق محدّث على آخر إصدار')")
+                }
+            } catch (_: Exception) {
+                if (manual) postJs("window.onAppUpdateChecked(false, '', '', 'تحقق من اتصال الإنترنت')")
+            }
+        }.start()
+    }
+
+    private fun showUpdateNotification(newVersion: String) {
+        try {
+            val channelId = "madar_updates"
+            val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val ch = NotificationChannel(channelId, "تحديثات تطبيق مدار", NotificationManager.IMPORTANCE_HIGH)
+                nm.createNotificationChannel(ch)
+            }
+            val intent = Intent(this, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            }
+            val pi = PendingIntent.getActivity(
+                this, 0, intent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notif = NotificationCompat.Builder(this, channelId)
+                .setSmallIcon(android.R.drawable.stat_sys_download_done)
+                .setContentTitle("تحديث جديد متاح لتطبيق مدار")
+                .setContentText("الإصدار $newVersion جاهز للتثبيت من داخل التطبيق")
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setAutoCancel(true)
+                .setContentIntent(pi)
+                .build()
+            nm.notify(4001, notif)
+        } catch (_: Exception) {}
+    }
+
+    private fun downloadApkAndInstall(apkUrl: String) {
+        Thread {
+            try {
+                postJs("window.onUpdateProgress(5, 'جاري تحميل التحديث...')")
+                val conn = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
+                    instanceFollowRedirects = true
+                    connectTimeout = 15000
+                    readTimeout = 30000
+                }
+                conn.connect()
+                if (conn.responseCode != 200) {
+                    postJs("window.onUpdateProgress(-1, 'فشل تحميل ملف التحديث')")
+                    return@Thread
+                }
+                val total = conn.contentLength.toLong()
+                val outFile = File(cacheDir, "madar_update.apk")
+                if (outFile.exists()) outFile.delete()
+                conn.inputStream.use { input ->
+                    FileOutputStream(outFile).use { output ->
+                        val buf = ByteArray(8192)
+                        var downloaded = 0L
+                        var lastPct = 0
+                        while (true) {
+                            val n = input.read(buf)
+                            if (n <= 0) break
+                            output.write(buf, 0, n)
+                            downloaded += n
+                            if (total > 0) {
+                                val pct = ((downloaded * 100) / total).toInt().coerceIn(5, 99)
+                                if (pct >= lastPct + 5) {
+                                    lastPct = pct
+                                    postJs("window.onUpdateProgress($pct, 'جاري التحميل $pct%...')")
+                                }
+                            }
+                        }
+                    }
+                }
+                postJs("window.onUpdateProgress(100, 'جاري فتح المثبت...')")
+                mainHandler.post { installApk(outFile) }
+            } catch (_: Exception) {
+                postJs("window.onUpdateProgress(-1, 'تعذر إكمال التحميل')")
+            }
+        }.start()
+    }
+
+    private fun installApk(apkFile: File) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
+                postJs("window.onUpdateProgress(-1, 'فعّل خيار السماح بتثبيت التطبيقات ثم اضغط تحديث مجدداً')")
+                val permIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                startActivity(permIntent)
+                return
+            }
+            val apkUri = FileProvider.getUriForFile(this, "$packageName.fileprovider", apkFile)
+            val installIntent = Intent(Intent.ACTION_VIEW).apply {
+                setDataAndType(apkUri, "application/vnd.android.package-archive")
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(installIntent)
+        } catch (_: Exception) {
+            postJs("window.onUpdateProgress(-1, 'تعذر فتح مثبت التحديث')")
+        }
+    }
+
+    private fun postJs(js: String) {
+        mainHandler.post {
+            webView.evaluateJavascript(js, null)
+        }
     }
 
     private fun checkBlePermissionsAndScan() {

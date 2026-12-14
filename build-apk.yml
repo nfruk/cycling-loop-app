@@ -1,0 +1,69 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Organize Android Project Structure
+        run: |
+          mkdir -p app/src/main/java/com/cyclingloop/app app/src/main/res/values app/src/main/res/xml app/src/main/assets
+          [ -f AndroidManifest.xml ] && mv AndroidManifest.xml app/src/main/AndroidManifest.xml
+          [ -f MainActivity.kt ] && mv MainActivity.kt app/src/main/java/com/cyclingloop/app/MainActivity.kt
+          [ -f strings.xml ] && mv strings.xml app/src/main/res/values/strings.xml
+          [ -f index.html ] && mv index.html app/src/main/assets/index.html
+          [ -f file_paths.xml ] && mv file_paths.xml app/src/main/res/xml/file_paths.xml
+          if [ ! -f app/src/main/res/xml/file_paths.xml ]; then
+            printf '<?xml version="1.0" encoding="utf-8"?>\n<paths><cache-path name="updates" path="." /></paths>\n' > app/src/main/res/xml/file_paths.xml
+          fi
+          [ -f build.gradle.kts ] && [ ! -f app/build.gradle.kts ] && mv build.gradle.kts app/build.gradle.kts
+          if [ ! -f build.gradle.kts ]; then
+          cat << 'GRADLE' > build.gradle.kts
+          plugins {
+              id("com.android.application") version "8.5.2" apply false
+              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+          }
+          GRADLE
+          fi
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Build Debug APK
+        run: gradle assembleDebug
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: CyclingLoopApp-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+
+      - name: Publish GitHub Release for In-App Auto-Update
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts || echo "5.0")
+          VER_CODE=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' app/build.gradle.kts || echo "34")
+          TAG="v${VER_NAME}-b${VER_CODE}"
+          APK_OUT="Madar-v${VER_NAME}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "$APK_OUT"
+          gh release delete "$TAG" --yes || true
+          gh release create "$TAG" "$APK_OUT" --title "مدار v${VER_NAME}" --notes "تحديث تطبيق مدار الإصدار ${VER_NAME} (بناء ${VER_CODE})"

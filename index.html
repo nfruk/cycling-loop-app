@@ -286,6 +286,31 @@
 
     <!-- Planner Column -->
     <section id="planner-column" class="lg:col-span-4 flex flex-col gap-4 order-2 lg:order-1">
+      <!-- In-App Auto-Update Banner -->
+      <div id="app-update-banner" class="hidden bg-gradient-to-br from-sky-950/90 to-indigo-950/90 border border-sky-400/50 rounded-2xl p-3.5 shadow-xl space-y-2.5">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-2 min-w-0">
+            <span class="w-8 h-8 rounded-xl bg-sky-500/20 border border-sky-400/40 flex items-center justify-center text-sky-300 shrink-0">
+              <i data-lucide="sparkles" class="w-4 h-4"></i>
+            </span>
+            <div class="min-w-0">
+              <p class="text-xs font-black text-white">يتوفر تحديث جديد لتطبيق مدار</p>
+              <p id="update-version-badge" class="text-[11px] font-bold text-sky-300">الإصدار 5.0</p>
+            </div>
+          </div>
+          <button id="btn-dismiss-update" type="button" class="text-xs text-slate-400 hover:text-white px-2 py-1 cursor-pointer">إغلاق</button>
+        </div>
+        <div id="update-progress-wrap" class="hidden space-y-1">
+          <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
+            <div id="update-progress-bar" class="h-full bg-gradient-to-l from-emerald-400 to-sky-400 transition-all duration-300" style="width: 0%"></div>
+          </div>
+          <p id="update-status-text" class="text-[11px] font-bold text-sky-200 text-center">جاري التحميل...</p>
+        </div>
+        <button id="btn-install-update" type="button" class="w-full py-2.5 px-3 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 shadow-lg shadow-sky-500/25 transition cursor-pointer">
+          <i data-lucide="download-cloud" class="w-4 h-4"></i>
+          <span>تحديث الآن من داخل التطبيق</span>
+        </button>
+      </div>
       <div id="planner-card" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-lg space-y-4">
 
         <!-- Start Point Info -->
@@ -411,6 +436,10 @@
         <button id="btn-gpx" type="button" disabled class="w-full py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 disabled:opacity-40 disabled:cursor-not-allowed border border-slate-700 text-xs font-bold text-slate-200 flex items-center justify-center gap-1.5 transition cursor-pointer">
           <i data-lucide="download" class="w-4 h-4 text-emerald-400"></i>
           <span>حفظ ملف GPX</span>
+        </button>
+        <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
+          <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v5.0</span>
         </button>
       </div>
 
@@ -1662,10 +1691,11 @@
         const hwFilter = state.preferServiceRoads
           ? '["highway"~"service|residential|tertiary|secondary"]'
           : '["highway"~"service|residential|tertiary|secondary|primary"]';
+        const accessFilter = '["access"!~"private|no"]["motor_vehicle"!~"private|no"]["service"!~"parking_aisle|driveway|alley"]';
         const surfFilter = state.avoidUnpaved
           ? '["surface"!~"unpaved|dirt|sand|gravel|ground|earth|mud|grass|compacted"]'
           : '';
-        const q = `[out:json][timeout:4];way${hwFilter}${surfFilter}(${minLat.toFixed(4)},${minLng.toFixed(4)},${maxLat.toFixed(4)},${maxLng.toFixed(4)});out center 120;`;
+        const q = `[out:json][timeout:4];way${hwFilter}${accessFilter}${surfFilter}(${minLat.toFixed(4)},${minLng.toFixed(4)},${maxLat.toFixed(4)},${maxLng.toFixed(4)});out center 120;`;
         const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const timer = ctrl ? setTimeout(() => ctrl.abort(), 3800) : null;
         try {
@@ -1723,12 +1753,19 @@
         }
       }
       let uturns = 0;
+      let restrictedPenalty = 0;
       (route.legs || []).forEach(leg => {
         (leg.steps || []).forEach(st => {
           if (st.maneuver && st.maneuver.modifier === 'uturn') uturns++;
+          (st.intersections || []).forEach(ix => {
+            const cls = ix.classes || [];
+            if (cls.includes('motorway') || cls.includes('ferry') || cls.includes('restricted') || cls.includes('toll')) {
+              restrictedPenalty += 40;
+            }
+          });
         });
       });
-      return overlaps + uturns * 5;
+      return overlaps + uturns * 6 + restrictedPenalty;
     }
 
     function reverseOsrmRoute(route) {
@@ -1784,11 +1821,18 @@
       const queryPts = state.allowReverseTraffic ? fwdPts.slice().reverse() : fwdPts;
       const coordStr = queryPts.map(p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';');
       const cont = state.noOverlapLoop ? '&continue_straight=true' : '';
-      const url = `https://router.project-osrm.org/route/v1/bike/${coordStr}?overview=full&geometries=geojson&steps=true${cont}`;
+      // Use 'driving' profile when avoiding unpaved/non-existent tracks so OSRM only uses real open paved streets (never dirt tracks or pedestrian cuts)
+      const profile = state.avoidUnpaved ? 'driving' : 'bike';
+      const excl = (profile === 'driving') ? '&exclude=motorway' : '';
+      const url = `https://router.project-osrm.org/route/v1/${profile}/${coordStr}?overview=full&geometries=geojson&steps=true${cont}${excl}`;
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
-      const timer = ctrl ? setTimeout(() => ctrl.abort(), 8000) : null;
+      const timer = ctrl ? setTimeout(() => ctrl.abort(), 9000) : null;
       try {
-        const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+        let res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+        if (!res.ok && profile === 'driving') {
+          const fallbackUrl = `https://router.project-osrm.org/route/v1/bike/${coordStr}?overview=full&geometries=geojson&steps=true${cont}`;
+          res = await fetch(fallbackUrl, ctrl ? { signal: ctrl.signal } : undefined);
+        }
         if (!res.ok) throw new Error('OSRM HTTP error');
         const data = await res.json();
         if (!data.routes || !data.routes.length) throw new Error('No route found');
@@ -2253,6 +2297,19 @@
           });
           if (dEndM <= 26 || (progRatio >= 0.86 && minNextM < minCurM)) {
             curSi++;
+          } else if (minCurM > 45) {
+            for (let look = curSi + 1; look <= Math.min(segs.length - 1, curSi + 2); look++) {
+              const lc = segs[look].rawCoords || segs[look].coords;
+              let minLM = Infinity;
+              lc.forEach(p => {
+                const dm = haversineKm(lat, lng, p[0], p[1]) * 1000;
+                if (dm < minLM) minLM = dm;
+              });
+              if (minLM <= 22) {
+                curSi = look;
+                break;
+              }
+            }
           }
         }
         state.ride.currentSegIdx = curSi;
@@ -2664,6 +2721,84 @@ ${trkpts}
 
     renderHistory();
     autoLocateOnStart();
+
+    // --- IN-APP AUTO-UPDATER ---
+    let pendingUpdateApkUrl = '';
+    const elUpdateBanner = document.getElementById('app-update-banner');
+    const elUpdateBadge = document.getElementById('update-version-badge');
+    const elUpdateProgWrap = document.getElementById('update-progress-wrap');
+    const elUpdateProgBar = document.getElementById('update-progress-bar');
+    const elUpdateStatusText = document.getElementById('update-status-text');
+    const elBtnInstallUpdate = document.getElementById('btn-install-update');
+    const elBtnDismissUpdate = document.getElementById('btn-dismiss-update');
+    const elBtnCheckUpdate = document.getElementById('btn-check-update');
+    const elAppVersionLabel = document.getElementById('app-version-label');
+
+    if (elAppVersionLabel && typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.getAppVersion === 'function') {
+      try {
+        elAppVersionLabel.textContent = 'v' + window.AndroidBleBridge.getAppVersion();
+      } catch (e) {}
+    }
+
+    window.onAppUpdateChecked = function(hasUpdate, version, apkUrl, msg) {
+      if (hasUpdate && apkUrl) {
+        pendingUpdateApkUrl = apkUrl;
+        if (elUpdateBadge) elUpdateBadge.textContent = `الإصدار ${version} جاهز للتثبيت`;
+        if (elUpdateBanner) elUpdateBanner.classList.remove('hidden');
+        showToast(`يتوفر تحديث جديد (${version}) — اضغط تحديث الآن`, 'info');
+      } else if (msg) {
+        showToast(msg, 'info');
+      }
+    };
+
+    window.onUpdateProgress = function(pct, msg) {
+      if (!elUpdateProgWrap || !elUpdateProgBar || !elUpdateStatusText) return;
+      elUpdateProgWrap.classList.remove('hidden');
+      if (pct >= 0) {
+        elUpdateProgBar.style.width = `${Math.min(100, pct)}%`;
+        elUpdateStatusText.textContent = msg || `جاري التحميل ${pct}%`;
+        if (elBtnInstallUpdate) elBtnInstallUpdate.disabled = pct < 100;
+      } else {
+        elUpdateStatusText.textContent = msg || 'تعذر التحميل';
+        if (elBtnInstallUpdate) elBtnInstallUpdate.disabled = false;
+        showToast(msg || 'تعذر تحميل التحديث', 'error');
+      }
+    };
+
+    if (elBtnInstallUpdate) {
+      elBtnInstallUpdate.addEventListener('click', () => {
+        if (!pendingUpdateApkUrl) return;
+        if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.downloadAndInstallUpdate === 'function') {
+          elBtnInstallUpdate.disabled = true;
+          window.AndroidBleBridge.downloadAndInstallUpdate(pendingUpdateApkUrl);
+        } else {
+          window.open(pendingUpdateApkUrl, '_blank');
+        }
+      });
+    }
+
+    if (elBtnDismissUpdate) {
+      elBtnDismissUpdate.addEventListener('click', () => {
+        if (elUpdateBanner) elUpdateBanner.classList.add('hidden');
+      });
+    }
+
+    if (elBtnCheckUpdate) {
+      elBtnCheckUpdate.addEventListener('click', () => {
+        if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.checkAppUpdate === 'function') {
+          showToast('جاري التحقق من التحديثات...', 'info');
+          window.AndroidBleBridge.checkAppUpdate();
+        } else {
+          showToast('التحديث التلقائي متاح داخل تطبيق الأندرويد APK', 'info');
+        }
+      });
+    }
+
+    setTimeout(() => {
+      if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.checkAppUpdateSilent === 'function') {
+        window.AndroidBleBridge.checkAppUpdateSilent();
+      }
+    }, 2500);
   </script>
 </body>
 </html>
