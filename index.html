@@ -1368,7 +1368,12 @@
             pitch: 64,
             bearing: 0,
             antialias: true,
-            preserveDrawingBuffer: true
+            preserveDrawingBuffer: true,
+            maxTileCacheSize: 256,
+            fadeDuration: 0,
+            refreshExpiredTiles: false,
+            pitchWithRotate: true,
+            touchPitch: true
           });
           mbMap.on('dragstart', () => {
             if (state.ride.active) state.ride.followMap = false;
@@ -2341,7 +2346,8 @@
           state.ride.coveredKm += deltaKm;
           const bearing = calculateBearing(state.ride.lastPos[0], state.ride.lastPos[1], lat, lng);
           if (state.ride.followMap) {
-            state.currentBearing = bearing;
+            const brgDiff = ((bearing - (state.currentBearing || 0) + 540) % 360) - 180;
+            state.currentBearing = ((state.currentBearing || 0) + brgDiff * 0.35 + 360) % 360;
             document.documentElement.style.setProperty('--map-bearing', `${-bearing.toFixed(1)}deg`);
             if (typeof buildings3DLayer !== 'undefined') buildings3DLayer.render();
           }
@@ -2466,7 +2472,7 @@
           } else {
             mbRiderMarker.setLngLat([lng, lat]);
           }
-          mbMap.easeTo({ center: [lng, lat], zoom: Math.min(19.5, targetZoom), pitch: targetZoom < 14.5 ? 0 : 66, bearing: state.currentBearing || 0, duration: 380 });
+          mbMap.easeTo({ center: [lng, lat], zoom: Math.min(19.5, targetZoom), pitch: targetZoom < 14.5 ? 0 : 66, bearing: state.currentBearing || 0, duration: 260, easing: (t) => t });
         }
       }
 
@@ -2585,7 +2591,7 @@
         // Smooth, slow distance-based simulation (~18m per tick every 650ms) so every turn & 3D building is clear
         let segIdx = 0;
         let segFrac = 0;
-        const stepMeters = 18;
+        const stepMeters = 7;
         state.ride.simId = setInterval(() => {
           if (state.ride.paused || pts.length < 2) return;
           state.ride.simMeters = (state.ride.simMeters || 0) + stepMeters;
@@ -2620,7 +2626,7 @@
           const curLat = curA[0] + (curB[0] - curA[0]) * segFrac;
           const curLng = curA[1] + (curB[1] - curA[1]) * segFrac;
           updateRiderPosition(curLat, curLng, state.speedKmh / 3.6);
-        }, 650);
+        }, 250);
       } else {
         if (!navigator.geolocation) {
           showToast('الجهاز لا يدعم تتبع GPS المباشر', 'error');
@@ -2991,7 +2997,7 @@ ${trkpts}
             const pts = state.currentRoute.coords;
             let segIdx = 0;
             let segFrac = 0;
-            const stepMeters = 18;
+            const stepMeters = 7;
             state.ride.simId = setInterval(() => {
               if (state.ride.paused || pts.length < 2) return;
               state.ride.simMeters = (state.ride.simMeters || 0) + stepMeters;
@@ -3012,7 +3018,7 @@ ${trkpts}
               }
               const curA = pts[segIdx], curB = pts[segIdx + 1];
               updateRiderPosition(curA[0] + (curB[0] - curA[0]) * segFrac, curA[1] + (curB[1] - curA[1]) * segFrac, state.speedKmh / 3.6);
-            }, 650);
+            }, 250);
           }
 
           state.ride.paused = false;
