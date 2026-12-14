@@ -140,6 +140,9 @@
     body.map-dark #map-stage {
       background: #020617;
     }
+    body.map-dark #mapbox-container .maplibregl-canvas {
+      filter: invert(0.92) hue-rotate(180deg) brightness(0.92) contrast(1.08);
+    }
     .leaflet-popup-content-wrapper {
       direction: rtl;
       text-align: right;
@@ -183,10 +186,6 @@
         <button id="btn-ofm-toggle" type="button" title="خريطة OpenFreeMap 3D المجانية (مباني ثلاثية الأبعاد)" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-extrabold text-emerald-300 transition cursor-pointer">
           <i data-lucide="building-2" class="w-4 h-4"></i>
           <span class="hidden sm:inline">3D مجاني</span>
-        </button>
-        <button id="btn-mapbox-toggle" type="button" title="تفعيل خريطة Mapbox 3D الحقيقية" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-indigo-500/20 hover:bg-indigo-500/30 border border-indigo-500/40 text-xs font-extrabold text-indigo-300 transition cursor-pointer">
-          <i data-lucide="sparkles" class="w-4 h-4"></i>
-          <span id="label-mapbox-btn" class="hidden sm:inline">Mapbox</span>
         </button>
         <button id="btn-map-style" type="button" title="تغيير نمط الخريطة" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-sky-300 transition cursor-pointer">
           <i data-lucide="layers" class="w-4 h-4"></i>
@@ -463,6 +462,24 @@
           <button id="btn-close-summary" type="button" class="text-xs text-slate-400 hover:text-white cursor-pointer">إغلاق</button>
         </div>
         <div id="summary-stats" class="grid grid-cols-3 gap-2 text-center text-xs"></div>
+      </div>
+
+      <!-- Social Media Accounts Card -->
+      <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 shadow-lg space-y-2.5">
+        <h2 class="text-xs font-extrabold text-slate-300 flex items-center gap-1.5">
+          <i data-lucide="at-sign" class="w-4 h-4 text-sky-400"></i>
+          <span>حسابات المطور</span>
+        </h2>
+        <div class="grid grid-cols-2 gap-2.5">
+          <a href="https://www.instagram.com/admanxa/" target="_blank" rel="noopener noreferrer" class="py-2.5 px-3 rounded-xl bg-gradient-to-l from-pink-600/25 via-rose-500/20 to-amber-500/20 hover:brightness-110 border border-pink-500/40 text-xs font-extrabold text-pink-200 flex items-center justify-center gap-2 transition">
+            <i data-lucide="instagram" class="w-4 h-4 text-pink-400"></i>
+            <span dir="ltr">@admanxa</span>
+          </a>
+          <a href="https://www.tiktok.com/@nfruk" target="_blank" rel="noopener noreferrer" class="py-2.5 px-3 rounded-xl bg-slate-950/90 hover:bg-slate-800 border border-cyan-500/40 text-xs font-extrabold text-cyan-200 flex items-center justify-center gap-2 transition">
+            <i data-lucide="music-2" class="w-4 h-4 text-cyan-400"></i>
+            <span dir="ltr">@nfruk</span>
+          </a>
+        </div>
       </div>
 
       <!-- Saved / Recent History -->
@@ -825,9 +842,7 @@
       activeTileLayers = cfg.layers.map(item => L.tileLayer(item.url, item.opts).addTo(map));
       const lbl = document.getElementById('label-map-style');
       if (lbl) lbl.textContent = (MAP_STYLES[state.mapStyle] || MAP_STYLES.topo).name;
-      if (mbMap && isVector3DActive()) {
-        try { mbMap.setStyle(getMapboxStyleUrl()); } catch (e) {}
-      }
+
     }
     updateMapTiles();
 
@@ -1073,13 +1088,7 @@
     }
 
     function getMapboxStyleUrl() {
-      if (state.useOpenFreeMap) {
-        if (state.nightMode) return 'https://tiles.openfreemap.org/styles/positron';
-        return 'https://tiles.openfreemap.org/styles/liberty';
-      }
-      if (state.mapStyle === 'satellite') return 'mapbox://styles/mapbox/satellite-streets-v12';
-      if (state.nightMode) return 'mapbox://styles/mapbox/navigation-night-v1';
-      return 'mapbox://styles/mapbox/navigation-day-v1';
+      return 'https://tiles.openfreemap.org/styles/liberty';
     }
 
     function offsetLatLngByMeters(lat, lng, bearingDeg, meters) {
@@ -1275,7 +1284,6 @@
 
     function initOrUpdateMapbox() {
       const mbEl = document.getElementById('mapbox-container');
-      const btnMb = document.getElementById('btn-mapbox-toggle');
       const btnOfm = document.getElementById('btn-ofm-toggle');
       const activeMode = state.useOpenFreeMap ? 'ofm' : (state.useMapbox && state.mapboxToken ? 'mapbox' : null);
 
@@ -1283,13 +1291,10 @@
       if (lfEl) lfEl.style.display = activeMode ? 'none' : 'block';
       if (!activeMode) {
         if (mbEl) mbEl.classList.add('hidden');
-        if (btnMb) btnMb.classList.remove('ring-2', 'ring-indigo-400');
         if (btnOfm) btnOfm.classList.remove('ring-2', 'ring-emerald-400');
         return;
       }
 
-      if (btnMb) btnMb.classList.toggle('ring-2', activeMode === 'mapbox');
-      if (btnMb) btnMb.classList.toggle('ring-indigo-400', activeMode === 'mapbox');
       if (btnOfm) btnOfm.classList.toggle('ring-2', activeMode === 'ofm');
       if (btnOfm) btnOfm.classList.toggle('ring-emerald-400', activeMode === 'ofm');
 
@@ -1536,47 +1541,6 @@
     elBtnNightFs.addEventListener('click', toggleNightMode);
     applyNightMode();
 
-    const elMbModal = document.getElementById('mapbox-modal');
-    const elMbInput = document.getElementById('input-mapbox-token');
-    document.getElementById('btn-mapbox-toggle').addEventListener('click', () => {
-      if (state.useMapbox) {
-        state.useMapbox = false;
-        try { localStorage.setItem('cycling_loop_use_mapbox', '0'); } catch (e) {}
-        initOrUpdateMapbox();
-        showToast('تم التحويل إلى الخريطة القياسية', 'info');
-      } else if (state.mapboxToken) {
-        state.useMapbox = true;
-        try { localStorage.setItem('cycling_loop_use_mapbox', '1'); } catch (e) {}
-        initOrUpdateMapbox();
-        showToast('تم تفعيل خريطة Mapbox 3D', 'success');
-      } else {
-        elMbInput.value = state.mapboxToken || '';
-        elMbModal.classList.remove('hidden');
-      }
-    });
-    document.getElementById('btn-close-mb-modal').addEventListener('click', () => elMbModal.classList.add('hidden'));
-    document.getElementById('btn-save-mb-token').addEventListener('click', () => {
-      const tok = elMbInput.value.trim();
-      if (!tok.startsWith('pk.')) {
-        showToast('الرجاء لصق مفتاح Mapbox صحيح يبدأ بـ pk.', 'error');
-        return;
-      }
-      state.mapboxToken = tok;
-      state.useMapbox = true;
-      try {
-        localStorage.setItem('cycling_loop_mapbox_token', tok);
-        localStorage.setItem('cycling_loop_use_mapbox', '1');
-      } catch (e) {}
-      elMbModal.classList.add('hidden');
-      initOrUpdateMapbox();
-      showToast('تم تفعيل خريطة Mapbox 3D بنجاح!', 'success');
-    });
-    document.getElementById('btn-disable-mb').addEventListener('click', () => {
-      state.useMapbox = false;
-      try { localStorage.setItem('cycling_loop_use_mapbox', '0'); } catch (e) {}
-      elMbModal.classList.add('hidden');
-      initOrUpdateMapbox();
-    });
     document.getElementById('btn-ofm-toggle').addEventListener('click', () => {
       state.useOpenFreeMap = !state.useOpenFreeMap;
       if (state.useOpenFreeMap) state.useMapbox = false;
