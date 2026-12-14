@@ -3,6 +3,17 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+// Auto-sync root-uploaded icons into res/mipmap-xxhdpi before resource linking
+val mipmapDir = file("src/main/res/mipmap-xxhdpi")
+mipmapDir.mkdirs()
+listOf("ic_launcher.png", "ic_launcher_round.png").forEach { iconName ->
+    val rootIcon = file("../$iconName")
+    val targetIcon = file("src/main/res/mipmap-xxhdpi/$iconName")
+    if (rootIcon.exists()) {
+        rootIcon.copyTo(targetIcon, overwrite = true)
+    }
+}
+
 android {
     namespace = "com.cyclingloop.app"
     compileSdk = 34
@@ -17,8 +28,8 @@ android {
 
     signingConfigs {
         getByName("debug") {
-            val ks = file("madar-debug.keystore")
-            if (ks.exists()) {
+            val ks = listOf(file("madar-debug.keystore"), file("../madar-debug.keystore")).firstOrNull { it.exists() }
+            if (ks != null) {
                 storeFile = ks
                 storePassword = "madar1234"
                 keyAlias = "madarkey"
