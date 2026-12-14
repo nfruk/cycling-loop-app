@@ -42,6 +42,7 @@ class MainActivity : AppCompatActivity() {
     private var bluetoothGatt: BluetoothGatt? = null
     private var isScanning = false
     private val mainHandler = Handler(Looper.getMainLooper())
+    private var lastUpdateCheckMs = 0L
 
     private val hrServiceUuid = UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb")
     private val hrCharUuid = UUID.fromString("00002a37-0000-1000-8000-00805f9b34fb")
@@ -453,6 +454,15 @@ class MainActivity : AppCompatActivity() {
         val safeMsg = msg.replace("'", "")
         mainHandler.post {
             webView.evaluateJavascript("window.onWatchStatus('$safeMsg', $isError)", null)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val now = System.currentTimeMillis()
+        if (now - lastUpdateCheckMs > 10000L) {
+            lastUpdateCheckMs = now
+            mainHandler.postDelayed({ checkForGitHubUpdate(manual = false) }, 800L)
         }
     }
 

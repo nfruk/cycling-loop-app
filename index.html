@@ -221,7 +221,7 @@
 
             <!-- Center: Distance & Instruction Pill -->
             <div class="flex-1 min-w-0 flex flex-col items-center justify-center text-center px-1">
-              <div id="live-next-dist" class="text-2xl sm:text-3xl font-black text-white tracking-tight leading-none drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]">—</div>
+              <div id="live-next-dist" class="text-3xl sm:text-4xl font-black text-white tracking-tight leading-none drop-shadow-[0_2px_8px_rgba(0,0,0,0.45)]">—</div>
               <div class="mt-1.5 px-2.5 py-1 rounded-full bg-slate-950/35 border border-white/20 flex items-center gap-1.5 max-w-full">
                 <i data-lucide="flag" class="w-3.5 h-3.5 text-sky-300 shrink-0"></i>
                 <p id="live-next-instruction" class="text-[11px] sm:text-xs font-extrabold text-white truncate">انطلق على المسار المحدد بالأخضر</p>
@@ -254,12 +254,12 @@
           <!-- Floating Side Status Pills & Action Orbs -->
           <div class="mt-3 flex items-start justify-between gap-2 pointer-events-none">
             <!-- Right Side (RTL): Reverse Traffic & Segment Status -->
-            <div class="liquid-glass-card rounded-2xl px-2.5 py-2 flex flex-col items-start gap-1.5 pointer-events-auto empty:hidden">
-              <div id="live-reverse-badge" class="hidden flex items-center gap-1.5 text-[11px] font-extrabold text-emerald-300">
-                <span class="w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+            <div class="liquid-glass-card rounded-2xl px-3.5 py-2.5 flex flex-col items-start gap-2 pointer-events-auto empty:hidden">
+              <div id="live-reverse-badge" class="hidden flex items-center gap-2 text-sm sm:text-base font-black text-emerald-300">
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]"></span>
                 <span>مواجهة السير</span>
               </div>
-              <span id="live-seg-badge" class="hidden text-[11px] font-black px-2.5 py-0.5 rounded-full text-white border border-white/35 shadow-md">الخط 1</span>
+              <span id="live-seg-badge" class="hidden text-sm sm:text-base font-black px-3.5 py-1 rounded-full text-white border-2 border-white/45 shadow-lg">الخط 1</span>
             </div>
 
             <!-- Left Side: Translucent Action Orbs -->
@@ -552,7 +552,7 @@
                   <i data-lucide="flame" class="w-3.5 h-3.5 text-orange-400"></i>
                   <span>السعرات</span>
                 </div>
-                <div id="hud-calories" class="text-lg sm:text-xl font-mono font-black text-amber-300 leading-tight mt-0.5">0</div>
+                <div id="hud-calories" class="text-2xl sm:text-3xl font-mono font-black text-amber-300 leading-tight mt-0.5">0</div>
                 <div class="text-[10px] text-white/60">سعرة</div>
               </div>
 
@@ -561,7 +561,7 @@
                   <i data-lucide="flag" class="w-3.5 h-3.5 text-emerald-400"></i>
                   <span>المتبقي</span>
                 </div>
-                <div id="hud-remaining" class="text-lg sm:text-xl font-mono font-black text-white leading-tight mt-0.5">—</div>
+                <div id="hud-remaining" class="text-2xl sm:text-3xl font-mono font-black text-white leading-tight mt-0.5">—</div>
                 <div class="text-[10px] text-white/60">كم</div>
               </div>
 
@@ -570,7 +570,7 @@
                   <i data-lucide="timer" class="w-3.5 h-3.5 text-sky-400"></i>
                   <span>الوقت</span>
                 </div>
-                <div id="hud-timer" class="text-lg sm:text-xl font-mono font-black text-white leading-tight mt-0.5">00:00</div>
+                <div id="hud-timer" class="text-2xl sm:text-3xl font-mono font-black text-white leading-tight mt-0.5">00:00</div>
                 <div id="hud-progress-pct" class="text-[10px] text-emerald-300 font-extrabold">0%</div>
               </div>
 
@@ -580,7 +580,7 @@
                   <i data-lucide="gauge" class="w-3.5 h-3.5 text-purple-400"></i>
                   <span>السرعة</span>
                 </div>
-                <div id="hud-speed" class="text-lg sm:text-xl font-mono font-black text-white leading-tight mt-0.5">0</div>
+                <div id="hud-speed" class="text-2xl sm:text-3xl font-mono font-black text-white leading-tight mt-0.5">0</div>
                 <div class="text-[10px] text-white/60">كم/س</div>
               </div>
 
@@ -589,7 +589,7 @@
                   <i data-lucide="heart" class="w-3.5 h-3.5 text-rose-400"></i>
                   <span>النبض</span>
                 </div>
-                <div id="hud-bpm" class="text-lg sm:text-xl font-mono font-black text-rose-300 leading-tight mt-0.5">—</div>
+                <div id="hud-bpm" class="text-2xl sm:text-3xl font-mono font-black text-rose-300 leading-tight mt-0.5">—</div>
                 <div class="text-[10px] text-white/60">BPM</div>
               </div>
 
@@ -598,7 +598,7 @@
                   <i data-lucide="bike" class="w-3.5 h-3.5 text-cyan-400"></i>
                   <span>المقطوع</span>
                 </div>
-                <div id="hud-covered" class="text-lg sm:text-xl font-mono font-black text-cyan-300 leading-tight mt-0.5">0.0</div>
+                <div id="hud-covered" class="text-2xl sm:text-3xl font-mono font-black text-cyan-300 leading-tight mt-0.5">0.0</div>
                 <div class="text-[10px] text-white/60">كم</div>
               </div>
             </div>
@@ -1257,7 +1257,7 @@
                   badgePt = [shifted[1], shifted[0]];
                 }
                 const el = document.createElement('div');
-                el.style.cssText = `min-width:22px;height:22px;padding:0 5px;border-radius:999px;background:${segColor};color:#fff;border:2px solid #020617;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.8);`;
+                el.style.cssText = `min-width:30px;height:30px;padding:0 7px;border-radius:999px;background:${segColor};color:#fff;border:2.5px solid #020617;font-size:15px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.8);`;
                 el.textContent = segNum;
                 const mk = new sdk.Marker({ element: el }).setLngLat(badgePt).addTo(mbMap);
                 mbTurnMarkers.push(mk);
@@ -2066,9 +2066,9 @@
                   }
                   const numIcon = L.divIcon({
                     className: 'seg-num-badge',
-                    html: `<div style="min-width:22px;height:22px;padding:0 5px;border-radius:999px;background:${segColor};color:#ffffff;border:2px solid #020617;font-size:11px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.8);">${segNum}</div>`,
-                    iconSize: [22, 22],
-                    iconAnchor: [11, 11]
+                    html: `<div style="min-width:30px;height:30px;padding:0 7px;border-radius:999px;background:${segColor};color:#ffffff;border:2.5px solid #020617;font-size:15px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.8);">${segNum}</div>`,
+                    iconSize: [30, 30],
+                    iconAnchor: [15, 15]
                   });
                   const lfMarker = L.marker(badgePt, { icon: numIcon, interactive: false, zIndexOffset: 250 }).addTo(routeArrowsLayer);
                   routeSegments.push({ segNum, segColor, coords: stLatLngs, rawCoords: rawLatLngs, cumStartM: segStartM, cumEndM: cumDistM, name: translateManeuver(st), lfCasing, lfPoly, lfMarker });
