@@ -27,6 +27,7 @@ import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.google.firebase.analytics.FirebaseAnalytics
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -37,6 +38,7 @@ import java.util.UUID
 class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
+    private lateinit var firebaseAnalytics: FirebaseAnalytics
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var pendingGeoOrigin: String? = null
     private var bluetoothGatt: BluetoothGatt? = null
@@ -103,6 +105,12 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+
+        firebaseAnalytics = FirebaseAnalytics.getInstance(this)
+        val openBundle = Bundle().apply {
+            putString("app_version", try { packageManager.getPackageInfo(packageName, 0).versionName ?: "5.6" } catch (_: Exception) { "5.6" })
+        }
+        firebaseAnalytics.logEvent("madar_app_open", openBundle)
 
         webView = WebView(this)
         webView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)

@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "263222755107",
+    "project_id": "madar-ebb8d",
+    "storage_bucket": "madar-ebb8d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:263222755107:android:a1ca28b93960b43b389696",
+        "android_client_info": {
+          "package_name": "com.cyclingloop.app"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyAT3kB4yeCaNtgvn3uU6NdX52eS_FZ2_x0"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}

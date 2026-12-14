@@ -29,6 +29,7 @@ jobs:
           [ -f strings.xml ] && mv strings.xml app/src/main/res/values/strings.xml
           [ -f index.html ] && mv index.html app/src/main/assets/index.html
           [ -f madar-debug.keystore ] && mv madar-debug.keystore app/madar-debug.keystore
+          [ -f google-services.json ] && mv google-services.json app/google-services.json
           [ -f file_paths.xml ] && mv file_paths.xml app/src/main/res/xml/file_paths.xml
           [ -f ic_launcher.png ] && mv ic_launcher.png app/src/main/res/mipmap-xxhdpi/ic_launcher.png
           [ -f ic_launcher_round.png ] && mv ic_launcher_round.png app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png
@@ -44,6 +45,7 @@ jobs:
           plugins {
               id("com.android.application") version "8.5.2" apply false
               id("org.jetbrains.kotlin.android") version "1.9.24" apply false
+              id("com.google.gms.google-services") version "4.4.2" apply false
           }
           GRADLE
           fi

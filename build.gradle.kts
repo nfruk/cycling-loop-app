@@ -1,9 +1,10 @@
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
+    id("com.google.gms.google-services")
 }
 
-// Auto-sync root-uploaded icons into res/mipmap-xxhdpi before resource linking
+// Auto-sync root-uploaded icons and google-services.json before resource linking
 val mipmapDir = file("src/main/res/mipmap-xxhdpi")
 mipmapDir.mkdirs()
 listOf("ic_launcher.png", "ic_launcher_round.png").forEach { iconName ->
@@ -12,6 +13,10 @@ listOf("ic_launcher.png", "ic_launcher_round.png").forEach { iconName ->
     if (rootIcon.exists()) {
         rootIcon.copyTo(targetIcon, overwrite = true)
     }
+}
+val rootGs = file("../google-services.json")
+if (rootGs.exists()) {
+    rootGs.copyTo(file("google-services.json"), overwrite = true)
 }
 
 android {
@@ -22,8 +27,8 @@ android {
         applicationId = "com.cyclingloop.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 44
-        versionName = "5.5"
+        versionCode = 45
+        versionName = "5.6"
     }
 
     signingConfigs {
@@ -56,4 +61,6 @@ android {
 dependencies {
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
+    implementation(platform("com.google.firebase:firebase-bom:33.7.0"))
+    implementation("com.google.firebase:firebase-analytics")
 }
