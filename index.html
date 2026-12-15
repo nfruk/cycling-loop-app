@@ -426,6 +426,10 @@
           <i data-lucide="users" class="w-4 h-4"></i>
           <span id="btn-open-friends-label">مجتمع مدار والأصدقاء</span><span id="friends-notif-badge" class="hidden mr-1 px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[10px] font-black">0</span>
         </button>
+        <button id="btn-share-app-main" type="button" class="w-full py-2 px-4 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/35 text-emerald-300 font-bold text-xs flex items-center justify-center gap-2 transition cursor-pointer">
+          <i data-lucide="share-2" class="w-4 h-4"></i>
+          <span>شارك تطبيق مدار مع أصدقائك</span>
+        </button>
 
         <!-- Start Ride Inside App Button -->
         <div id="start-ride-actions" class="hidden space-y-2 pt-2 border-t border-slate-800">
@@ -476,6 +480,16 @@
           <button id="btn-close-summary" type="button" class="text-xs text-slate-400 hover:text-white cursor-pointer">إغلاق</button>
         </div>
         <div id="summary-stats" class="grid grid-cols-3 gap-2 text-center text-xs"></div>
+        <div class="grid grid-cols-2 gap-2 pt-1">
+          <button id="btn-share-achievement" type="button" class="py-2.5 px-3 rounded-xl bg-gradient-to-l from-emerald-500 to-cyan-500 hover:brightness-110 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer">
+            <i data-lucide="image" class="w-4 h-4"></i>
+            <span>شارك إنجازي</span>
+          </button>
+          <button id="btn-share-app-summary" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer">
+            <i data-lucide="share-2" class="w-4 h-4 text-sky-400"></i>
+            <span>شارك مدار</span>
+          </button>
+        </div>
       </div>
 
       <!-- Social Media Accounts Card -->
@@ -779,9 +793,17 @@
             <div id="profile-stats" class="text-[11px] text-white/65 mt-0.5">0.0 كم • 0 رحلة</div>
           </div>
           <div class="flex items-center gap-1.5">
+            <button id="btn-share-app-profile" type="button" class="text-[11px] px-2 py-1 rounded-lg bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 border border-emerald-400/30 cursor-pointer">مشاركة</button>
             <button id="btn-open-security" type="button" class="text-[11px] px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 border border-sky-400/30 cursor-pointer">الاسترجاع</button>
             <button id="btn-auth-logout" type="button" class="text-[11px] px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border border-rose-400/30 cursor-pointer">خروج</button>
           </div>
+        </div>
+
+        <!-- Dashboard Tabs -->
+        <div class="grid grid-cols-3 gap-1.5 bg-slate-950/70 p-1 rounded-xl border border-white/10">
+          <button id="tab-social-friends" type="button" class="social-tab-btn py-1.5 rounded-lg text-xs font-black bg-orange-500 text-slate-950 cursor-pointer">الأصدقاء</button>
+          <button id="tab-social-leaderboard" type="button" class="social-tab-btn py-1.5 rounded-lg text-xs font-bold text-white/70 hover:text-white cursor-pointer">المتصدرون</button>
+          <button id="tab-social-challenges" type="button" class="social-tab-btn py-1.5 rounded-lg text-xs font-bold text-white/70 hover:text-white cursor-pointer">التحديات</button>
         </div>
 
         <!-- Security / Recovery Setup Card (Inside Dashboard) -->
@@ -793,8 +815,13 @@
           <input id="sec-recovery-input" type="email" placeholder="البريد الإلكتروني للاسترجاع (name@gmail.com)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
           <input id="sec-newpin-input" type="password" maxlength="32" placeholder="كلمة مرور جديدة (6 أحرف/أرقام - اختياري)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
           <button id="btn-save-security" type="button" class="w-full py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs cursor-pointer">حفظ بيانات الاسترجاع</button>
+          <label class="flex items-center justify-between pt-1.5 border-t border-white/10 cursor-pointer">
+            <span class="text-[11px] font-bold text-white/85">إظهاري في المتصدرين العامين</span>
+            <input id="chk-leaderboard-visible" type="checkbox" checked class="w-4 h-4 accent-emerald-400 cursor-pointer" />
+          </label>
         </div>
 
+        <div id="social-panel-friends" class="space-y-4">
         <!-- Incoming Ride Invites -->
         <div id="ride-invites-section" class="hidden space-y-2">
           <div class="text-xs font-black text-emerald-300 flex items-center gap-1.5">
@@ -872,6 +899,68 @@
           </div>
           <div id="friends-live-list" class="space-y-2 text-xs text-white/70">
             <p class="text-center text-white/50 py-1">ادعُ صديقاً من قائمتك أو افتح رحلة جماعية لتراه على الخريطة.</p>
+          </div>
+        </div>
+        </div>
+
+        <!-- Leaderboard Panel -->
+        <div id="social-panel-leaderboard" class="hidden space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <div class="flex items-center gap-1">
+              <button data-lb-period="week" type="button" class="lb-period-btn px-2.5 py-1 rounded-lg text-[11px] font-black bg-sky-500 text-slate-950 cursor-pointer">هذا الأسبوع</button>
+              <button data-lb-period="month" type="button" class="lb-period-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-white/75 cursor-pointer">هذا الشهر</button>
+              <button data-lb-period="all" type="button" class="lb-period-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-white/75 cursor-pointer">كل الوقت</button>
+            </div>
+            <button id="btn-lb-my-rank" type="button" class="px-2.5 py-1 rounded-lg text-[11px] font-black bg-amber-500/20 border border-amber-400/40 text-amber-300 cursor-pointer">مركزي</button>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <button data-lb-metric="km" type="button" class="lb-metric-btn flex-1 py-1 rounded-lg text-[11px] font-black bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 cursor-pointer">الكيلومترات</button>
+            <button data-lb-metric="rides" type="button" class="lb-metric-btn flex-1 py-1 rounded-lg text-[11px] font-bold bg-slate-900 border border-white/10 text-white/70 cursor-pointer">الرحلات</button>
+            <button data-lb-metric="longest" type="button" class="lb-metric-btn flex-1 py-1 rounded-lg text-[11px] font-bold bg-slate-900 border border-white/10 text-white/70 cursor-pointer">أطول رحلة</button>
+          </div>
+          <div id="lb-my-rank-banner" class="hidden bg-amber-500/15 border border-amber-400/40 rounded-xl px-3 py-2 text-xs font-bold text-amber-200 flex items-center justify-between"></div>
+          <div id="leaderboard-list" class="space-y-1.5 max-h-64 overflow-y-auto pr-0.5">
+            <p class="text-center text-white/50 text-xs py-4">اضغط على المتصدرون لتحميل الترتيب...</p>
+          </div>
+        </div>
+
+        <!-- Challenges Panel -->
+        <div id="social-panel-challenges" class="hidden space-y-3">
+          <div class="bg-slate-950/70 border border-emerald-400/35 rounded-2xl p-3.5 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-black text-emerald-300">🏆 التحدي الأسبوعي التلقائي</span>
+              <span id="weekly-chal-badge" class="text-[11px] font-black px-2 py-0.5 rounded-full bg-slate-800 text-slate-300">قيد التقدم</span>
+            </div>
+            <div class="flex items-center justify-between text-[11px] text-white/80">
+              <span id="weekly-chal-title">أكمل 25 / 50 / 100 كم هذا الأسبوع</span>
+              <span id="weekly-chal-km" class="font-mono font-bold text-emerald-300">0.0 كم</span>
+            </div>
+            <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+              <div id="weekly-chal-bar" class="h-full rounded-full bg-gradient-to-l from-amber-400 to-emerald-400 transition-all duration-500" style="width: 0%"></div>
+            </div>
+            <div class="flex items-center justify-between text-[10px] text-white/55">
+              <span>🥉 25 كم</span>
+              <span>🥈 50 كم</span>
+              <span>🥇 100 كم</span>
+            </div>
+          </div>
+
+          <div class="bg-slate-950/70 border border-sky-400/30 rounded-2xl p-3.5 space-y-2.5">
+            <div class="text-xs font-black text-sky-300">⚔️ تحدي صديق لأسبوع</div>
+            <div class="flex items-center gap-2">
+              <select id="chal-friend-select" class="flex-1 bg-slate-900 border border-white/20 rounded-xl px-2.5 py-2 text-xs text-white focus:outline-none">
+                <option value="">اختر صديقاً...</option>
+              </select>
+              <select id="chal-km-select" class="w-24 bg-slate-900 border border-white/20 rounded-xl px-2 py-2 text-xs text-white focus:outline-none">
+                <option value="25">25 كم</option>
+                <option value="50" selected>50 كم</option>
+                <option value="100">100 كم</option>
+              </select>
+              <button id="btn-send-friend-chal" type="button" class="px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs cursor-pointer">تحدَّ</button>
+            </div>
+            <div id="friend-challenges-list" class="space-y-2 max-h-40 overflow-y-auto">
+              <p class="text-center text-white/45 text-[11px] py-2">لا توجد تحديات أصدقاء نشطة حالياً.</p>
+            </div>
           </div>
         </div>
       </div>
@@ -2945,6 +3034,7 @@
           <div class="font-extrabold text-amber-400 text-sm mt-0.5">${calories}</div>
         </div>
       `;
+      window.lastCompletedRide = { km: covered, secs, calories, coords: (state.currentRoute && state.currentRoute.coords) || [] };
       elSummaryCard.classList.remove('hidden');
       speakArabic('تم إكمال الرحلة بنجاح');
 
@@ -3882,12 +3972,64 @@ ${trkpts}
       }
     };
 
+    function getMadarPeriodKeys() {
+      const d = new Date();
+      const monthKey = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+      const tmp = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+      const dayNum = tmp.getUTCDay() || 7;
+      tmp.setUTCDate(tmp.getUTCDate() + 4 - dayNum);
+      const yearStart = new Date(Date.UTC(tmp.getUTCFullYear(), 0, 1));
+      const weekNo = Math.ceil((((tmp - yearStart) / 86400000) + 1) / 7);
+      const weekKey = `${tmp.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
+      return { weekKey, monthKey };
+    }
+
+    function getWeeklyBadge(weekKm) {
+      const km = Number(weekKm || 0);
+      if (km >= 100) return '🥇 بطل 100كم';
+      if (km >= 50) return '🥈 منجز 50كم';
+      if (km >= 25) return '🥉 منطلق 25كم';
+      return '';
+    }
+
     function syncUserStatsToCloud(rideKm) {
-      if (!friendState.user || !friendState.user.username) return;
-      friendState.user.totalKm = Number(friendState.user.totalKm || 0) + Number(rideKm || 0);
-      friendState.user.totalRides = Number(friendState.user.totalRides || 0) + 1;
-      localStorage.setItem('madar_user_profile', JSON.stringify(friendState.user));
-      window.AndroidBleBridge?.updateUserStats(friendState.user.username, friendState.user.totalKm, friendState.user.totalRides);
+      const km = Number(rideKm || 0);
+      const { weekKey, monthKey } = getMadarPeriodKeys();
+      let localWeek = { weekKey, km: 0 };
+      try {
+        const parsed = JSON.parse(localStorage.getItem('madar_weekly_progress') || '{}');
+        if (parsed.weekKey === weekKey) localWeek.km = Number(parsed.km || 0);
+      } catch (_) {}
+      localWeek.km += km;
+      try { localStorage.setItem('madar_weekly_progress', JSON.stringify(localWeek)); } catch (_) {}
+
+      if (friendState.user && friendState.user.username) {
+        friendState.user.totalKm = Number(friendState.user.totalKm || 0) + km;
+        friendState.user.totalRides = Number(friendState.user.totalRides || 0) + 1;
+        friendState.user.longestKm = Math.max(Number(friendState.user.longestKm || 0), km);
+        friendState.user.weekKm = (friendState.user.weekKey === weekKey ? Number(friendState.user.weekKm || 0) : 0) + km;
+        friendState.user.monthKm = (friendState.user.monthKey === monthKey ? Number(friendState.user.monthKm || 0) : 0) + km;
+        friendState.user.weekKey = weekKey;
+        friendState.user.monthKey = monthKey;
+        const vis = friendState.user.showInLeaderboard !== false;
+        localStorage.setItem('madar_user_profile', JSON.stringify(friendState.user));
+        if (typeof window.AndroidBleBridge?.updateUserStatsEx === 'function') {
+          window.AndroidBleBridge.updateUserStatsEx(
+            friendState.user.username,
+            friendState.user.totalKm,
+            friendState.user.totalRides,
+            friendState.user.weekKm,
+            friendState.user.monthKm,
+            friendState.user.longestKm,
+            weekKey,
+            monthKey,
+            vis
+          );
+        } else {
+          window.AndroidBleBridge?.updateUserStats(friendState.user.username, friendState.user.totalKm, friendState.user.totalRides);
+        }
+      }
+      if (typeof renderWeeklyChallengeCard === 'function') renderWeeklyChallengeCard();
     }
 
     function pushMyLocationToRoom(lat, lng, bearing = 0, speedKmh = 0, force = false) {
@@ -4435,6 +4577,334 @@ ${trkpts}
         window.AndroidBleBridge?.logJsError?.(String(msg).slice(0, 400), 'promise', 0);
       } catch (_) {}
     });
+
+    // ==================== Growth: Share, Public Leaderboard & Challenges (v7.1) ====================
+    const MADAR_SHARE_TEXT = 'جرّب تطبيق مدار 🚴 مسار دائري جديد كل رحلة، يبدأ وينتهي من مكانك. حمّله من هنا: https://github.com/nfruk/cycling-loop-app/releases/latest';
+
+    function shareMadarApp() {
+      if (typeof window.AndroidBleBridge?.shareText === 'function') {
+        window.AndroidBleBridge.shareText('تطبيق مدار للدراجات', MADAR_SHARE_TEXT);
+      } else if (navigator.share) {
+        navigator.share({ title: 'تطبيق مدار', text: MADAR_SHARE_TEXT }).catch(() => {});
+      } else {
+        navigator.clipboard?.writeText(MADAR_SHARE_TEXT).then(() => showToast('تم نسخ رابط المشاركة!', 'success')).catch(() => {});
+      }
+    }
+
+    document.getElementById('btn-share-app-main')?.addEventListener('click', shareMadarApp);
+    document.getElementById('btn-share-app-profile')?.addEventListener('click', shareMadarApp);
+    document.getElementById('btn-share-app-summary')?.addEventListener('click', shareMadarApp);
+
+    function generateAndShareAchievementImage() {
+      const r = window.lastCompletedRide || { km: state.ride.coveredKm || 0, secs: state.ride.elapsedSec || 0, calories: 0, coords: (state.currentRoute && state.currentRoute.coords) || [] };
+      const canvas = document.createElement('canvas');
+      canvas.width = 1080;
+      canvas.height = 1350;
+      const ctx = canvas.getContext('2d');
+
+      const bg = ctx.createLinearGradient(0, 0, 1080, 1350);
+      bg.addColorStop(0, '#020617');
+      bg.addColorStop(0.5, '#0f172a');
+      bg.addColorStop(1, '#064e3b');
+      ctx.fillStyle = bg;
+      ctx.fillRect(0, 0, 1080, 1350);
+
+      ctx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(42, 42, 996, 1266);
+
+      ctx.fillStyle = '#34d399';
+      ctx.font = 'bold 58px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('مدار | MADAR 🚴', 540, 145);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = 'bold 30px sans-serif';
+      ctx.fillText('إنجاز رحلة دراجة جديدة', 540, 200);
+
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
+      ctx.fillRect(110, 250, 860, 500);
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.3)';
+      ctx.lineWidth = 3;
+      ctx.strokeRect(110, 250, 860, 500);
+
+      const coords = Array.isArray(r.coords) && r.coords.length >= 2 ? r.coords : [[21.42, 39.82], [21.43, 39.83], [21.425, 39.84], [21.415, 39.83], [21.42, 39.82]];
+      let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+      coords.forEach(c => {
+        if (c[0] < minLat) minLat = c[0];
+        if (c[0] > maxLat) maxLat = c[0];
+        if (c[1] < minLng) minLng = c[1];
+        if (c[1] > maxLng) maxLng = c[1];
+      });
+      const spanLat = Math.max(0.001, maxLat - minLat);
+      const spanLng = Math.max(0.001, maxLng - minLng);
+
+      ctx.beginPath();
+      coords.forEach((c, i) => {
+        const x = 180 + ((c[1] - minLng) / spanLng) * 720;
+        const y = 680 - ((c[0] - minLat) / spanLat) * 360;
+        if (i === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.strokeStyle = '#10b981';
+      ctx.lineWidth = 10;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.stroke();
+
+      const stats = [
+        { label: 'المسافة', val: `${Number(r.km || 0).toFixed(2)} كم`, color: '#34d399' },
+        { label: 'المدة', val: formatTimer(r.secs || 0), color: '#f8fafc' },
+        { label: 'السعرات', val: `${r.calories || 0} سعرة`, color: '#fbbf24' }
+      ];
+      stats.forEach((st, i) => {
+        const bx = 110 + i * 295;
+        ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
+        ctx.fillRect(bx, 800, 270, 200);
+        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(bx, 800, 270, 200);
+        ctx.fillStyle = '#94a3b8';
+        ctx.font = 'bold 28px sans-serif';
+        ctx.fillText(st.label, bx + 135, 865);
+        ctx.fillStyle = st.color;
+        ctx.font = 'bold 42px sans-serif';
+        ctx.fillText(st.val, bx + 135, 945);
+      });
+
+      const riderName = (friendState.user && (friendState.user.displayName || friendState.user.username)) || 'دراج مدار';
+      ctx.fillStyle = '#e2e8f0';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.fillText(`الدراج: ${riderName}`, 540, 1085);
+
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = 'bold 26px sans-serif';
+      ctx.fillText('حمّل التطبيق: github.com/nfruk/cycling-loop-app/releases/latest', 540, 1210);
+
+      const dataUrl = canvas.toDataURL('image/png');
+      const caption = `أكملت رحلة ${Number(r.km || 0).toFixed(2)} كم على تطبيق مدار 🚴🔥\nحمّله من هنا: https://github.com/nfruk/cycling-loop-app/releases/latest`;
+      if (typeof window.AndroidBleBridge?.shareAchievementImage === 'function') {
+        window.AndroidBleBridge.shareAchievementImage(dataUrl, caption);
+      } else {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = 'madar_achievement.png';
+        a.click();
+        showToast('تم حفظ صورة الإنجاز!', 'success');
+      }
+    }
+    document.getElementById('btn-share-achievement')?.addEventListener('click', generateAndShareAchievementImage);
+
+    let lbState = { period: 'week', metric: 'km', data: null };
+    function switchSocialTab(tab) {
+      const pFriends = document.getElementById('social-panel-friends');
+      const pLb = document.getElementById('social-panel-leaderboard');
+      const pChal = document.getElementById('social-panel-challenges');
+      const tFriends = document.getElementById('tab-social-friends');
+      const tLb = document.getElementById('tab-social-leaderboard');
+      const tChal = document.getElementById('tab-social-challenges');
+
+      [pFriends, pLb, pChal].forEach(el => el?.classList.add('hidden'));
+      [tFriends, tLb, tChal].forEach(btn => {
+        if (btn) btn.className = 'social-tab-btn py-1.5 rounded-lg text-xs font-bold text-white/70 hover:text-white cursor-pointer';
+      });
+
+      if (tab === 'leaderboard') {
+        pLb?.classList.remove('hidden');
+        if (tLb) tLb.className = 'social-tab-btn py-1.5 rounded-lg text-xs font-black bg-orange-500 text-slate-950 cursor-pointer';
+        loadPublicLeaderboard();
+      } else if (tab === 'challenges') {
+        pChal?.classList.remove('hidden');
+        if (tChal) tChal.className = 'social-tab-btn py-1.5 rounded-lg text-xs font-black bg-orange-500 text-slate-950 cursor-pointer';
+        renderWeeklyChallengeCard();
+        renderFriendChallengesPanel();
+      } else {
+        pFriends?.classList.remove('hidden');
+        if (tFriends) tFriends.className = 'social-tab-btn py-1.5 rounded-lg text-xs font-black bg-orange-500 text-slate-950 cursor-pointer';
+      }
+    }
+
+    document.getElementById('tab-social-friends')?.addEventListener('click', () => switchSocialTab('friends'));
+    document.getElementById('tab-social-leaderboard')?.addEventListener('click', () => switchSocialTab('leaderboard'));
+    document.getElementById('tab-social-challenges')?.addEventListener('click', () => switchSocialTab('challenges'));
+
+    function loadPublicLeaderboard() {
+      const list = document.getElementById('leaderboard-list');
+      if (list) list.innerHTML = '<p class="text-center text-white/50 text-xs py-4">جاري تحميل المتصدرين...</p>';
+      if (typeof window.AndroidBleBridge?.fetchPublicLeaderboard !== 'function') {
+        if (list) list.innerHTML = '<p class="text-center text-white/50 text-xs py-4">المتصدرون متاحون داخل تطبيق الأندرويد APK</p>';
+        return;
+      }
+      const { weekKey, monthKey } = getMadarPeriodKeys();
+      const uname = friendState.user?.username || '';
+      window.AndroidBleBridge.fetchPublicLeaderboard(uname, lbState.period, lbState.metric, weekKey, monthKey);
+    }
+
+    document.querySelectorAll('.lb-period-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        lbState.period = btn.dataset.lbPeriod || 'week';
+        document.querySelectorAll('.lb-period-btn').forEach(b => {
+          b.className = b === btn
+            ? 'lb-period-btn px-2.5 py-1 rounded-lg text-[11px] font-black bg-sky-500 text-slate-950 cursor-pointer'
+            : 'lb-period-btn px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 text-white/75 cursor-pointer';
+        });
+        loadPublicLeaderboard();
+      });
+    });
+
+    document.querySelectorAll('.lb-metric-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        lbState.metric = btn.dataset.lbMetric || 'km';
+        document.querySelectorAll('.lb-metric-btn').forEach(b => {
+          b.className = b === btn
+            ? 'lb-metric-btn flex-1 py-1 rounded-lg text-[11px] font-black bg-emerald-500/25 border border-emerald-400/40 text-emerald-200 cursor-pointer'
+            : 'lb-metric-btn flex-1 py-1 rounded-lg text-[11px] font-bold bg-slate-900 border border-white/10 text-white/70 cursor-pointer';
+        });
+        loadPublicLeaderboard();
+      });
+    });
+
+    window.onLeaderboardLoaded = (jsonStr) => {
+      try {
+        const data = JSON.parse(jsonStr);
+        lbState.data = data;
+        const list = document.getElementById('leaderboard-list');
+        const banner = document.getElementById('lb-my-rank-banner');
+        const top = data.top || [];
+
+        if (banner && data.me) {
+          banner.classList.remove('hidden');
+          const rk = data.myRank > 0 ? `#${data.myRank}` : 'مخفي';
+          banner.innerHTML = `<span>مركزك: <b class="text-amber-300">${rk}</b> من ${data.totalCount || top.length}</span><span>${Number(data.me.displayKm || 0).toFixed(1)} كم • ${data.me.totalRides || 0} رحلة</span>`;
+        }
+
+        if (!list) return;
+        if (top.length === 0) {
+          list.innerHTML = '<p class="text-center text-white/50 text-xs py-4">لا يوجد متصدرون ظاهرون حالياً.</p>';
+          return;
+        }
+        list.innerHTML = top.map(row => {
+          const badge = getWeeklyBadge(row.weekKm);
+          const lvl = Number(row.totalKm || 0) >= 400 ? '⚡' : Number(row.totalKm || 0) >= 150 ? '🔥' : Number(row.totalKm || 0) >= 50 ? '🚴' : '🌱';
+          const meCls = row.isMe ? 'border-amber-400/60 bg-amber-500/15' : 'border-white/10 bg-slate-950/60';
+          const metricVal = lbState.metric === 'rides' ? `${row.totalRides} رحلة` : lbState.metric === 'longest' ? `${Number(row.longestKm || 0).toFixed(1)} كم` : `${Number(row.displayKm || 0).toFixed(1)} كم`;
+          return `
+            <div data-lb-me="${row.isMe ? '1' : '0'}" class="flex items-center justify-between border ${meCls} rounded-xl px-3 py-2 text-xs">
+              <div class="flex items-center gap-2 min-w-0">
+                <span class="w-6 text-center font-mono font-black ${row.rank <= 3 ? 'text-amber-300' : 'text-white/60'}">#${row.rank}</span>
+                <div class="truncate">
+                  <div class="font-bold text-white truncate">${lvl} ${row.displayName} ${badge ? `<span class="text-[10px] text-emerald-300">${badge}</span>` : ''}</div>
+                  <div class="text-[10px] text-white/50 font-mono" dir="ltr">@${row.username} • ${row.totalRides} رحلة</div>
+                </div>
+              </div>
+              <span class="font-mono font-black text-emerald-300 shrink-0">${metricVal}</span>
+            </div>`;
+        }).join('');
+      } catch (_) {}
+    };
+
+    document.getElementById('btn-lb-my-rank')?.addEventListener('click', () => {
+      const meRow = document.querySelector('#leaderboard-list [data-lb-me="1"]');
+      if (meRow) {
+        meRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } else if (lbState.data?.me) {
+        showToast(lbState.data.myRank > 0 ? `مركزك الحالي: #${lbState.data.myRank}` : 'أنت مخفي من القائمة العامة حالياً', 'info');
+      }
+    });
+
+    const elChkLbVis = document.getElementById('chk-leaderboard-visible');
+    if (elChkLbVis) {
+      if (friendState.user) elChkLbVis.checked = friendState.user.showInLeaderboard !== false;
+      elChkLbVis.addEventListener('change', () => {
+        if (!friendState.user) return;
+        const vis = elChkLbVis.checked;
+        friendState.user.showInLeaderboard = vis;
+        localStorage.setItem('madar_user_profile', JSON.stringify(friendState.user));
+        window.AndroidBleBridge?.setLeaderboardVisibility(friendState.user.username, vis);
+      });
+    }
+    window.onLeaderboardVisibilitySaved = (ok, msg) => showToast(msg, ok ? 'success' : 'error');
+
+    function renderWeeklyChallengeCard() {
+      const { weekKey } = getMadarPeriodKeys();
+      let wKm = 0;
+      if (friendState.user && friendState.user.weekKey === weekKey) {
+        wKm = Number(friendState.user.weekKm || 0);
+      } else {
+        try {
+          const lw = JSON.parse(localStorage.getItem('madar_weekly_progress') || '{}');
+          if (lw.weekKey === weekKey) wKm = Number(lw.km || 0);
+        } catch (_) {}
+      }
+      const nextTarget = wKm < 25 ? 25 : wKm < 50 ? 50 : 100;
+      const pct = Math.min(100, (wKm / nextTarget) * 100);
+      const badge = getWeeklyBadge(wKm);
+      const elKm = document.getElementById('weekly-chal-km');
+      const elBar = document.getElementById('weekly-chal-bar');
+      const elBadge = document.getElementById('weekly-chal-badge');
+      const elTitle = document.getElementById('weekly-chal-title');
+      if (elKm) elKm.textContent = `${wKm.toFixed(1)} / ${nextTarget} كم`;
+      if (elBar) elBar.style.width = `${pct.toFixed(1)}%`;
+      if (elBadge) elBadge.textContent = badge || 'قيد التقدم';
+      if (elTitle) elTitle.textContent = wKm >= 100 ? 'أكملت جميع مستويات التحدي الأسبوعي!' : `الهدف الحالي: أكمل ${nextTarget} كم هذا الأسبوع`;
+    }
+
+    function renderFriendChallengesPanel() {
+      const sel = document.getElementById('chal-friend-select');
+      const list = document.getElementById('friend-challenges-list');
+      const accepted = (friendState.friends || []).filter(f => f.status === 'accepted');
+      if (sel) {
+        sel.innerHTML = '<option value="">اختر صديقاً...</option>' + accepted.map(f => `<option value="${f.username}">${f.displayName || f.username} (@${f.username})</option>`).join('');
+      }
+      if (!list) return;
+      const activeChals = accepted.filter(f => f.challengeStatus && f.challengeStatus !== 'declined');
+      if (activeChals.length === 0) {
+        list.innerHTML = '<p class="text-center text-white/45 text-[11px] py-2">لا توجد تحديات أصدقاء نشطة حالياً.</p>';
+        return;
+      }
+      const { weekKey } = getMadarPeriodKeys();
+      const myWKm = (friendState.user && friendState.user.weekKey === weekKey) ? Number(friendState.user.weekKm || 0) : 0;
+      list.innerHTML = activeChals.map(f => {
+        const tgt = Number(f.challengeTargetKm || 50);
+        const fKm = Number(f.challengeFriendKm || 0);
+        if (f.challengeStatus === 'pending' && f.challengeFrom !== friendState.user?.username) {
+          return `
+            <div class="bg-slate-900 border border-amber-400/40 rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs">
+              <div><b class="text-white">${f.displayName}</b> يتحداك في <b>${tgt} كم</b> هذا الأسبوع!</div>
+              <div class="flex gap-1.5">
+                <button onclick="respondChallenge('${f.username}', true)" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black cursor-pointer">قبول</button>
+                <button onclick="respondChallenge('${f.username}', false)" class="px-2 py-1 rounded-lg bg-rose-500/20 text-rose-200 cursor-pointer">رفض</button>
+              </div>
+            </div>`;
+        }
+        return `
+          <div class="bg-slate-900 border border-white/10 rounded-xl p-2.5 text-xs space-y-1">
+            <div class="flex justify-between"><span class="font-bold text-white">تحدي ${tgt} كم مع ${f.displayName}</span><span class="text-[10px] text-sky-300">${f.challengeStatus === 'active' ? 'نشط' : 'بانتظار القبول'}</span></div>
+            <div class="flex justify-between text-[11px] text-white/70"><span>أنت: ${myWKm.toFixed(1)} كم</span><span>صديقك: ${fKm.toFixed(1)} كم</span></div>
+          </div>`;
+      }).join('');
+    }
+
+    document.getElementById('btn-send-friend-chal')?.addEventListener('click', () => {
+      if (!friendState.user) return;
+      const target = document.getElementById('chal-friend-select')?.value || '';
+      const tgtKm = Number(document.getElementById('chal-km-select')?.value || 50);
+      if (!target) { showToast('اختر صديقاً أولاً', 'error'); return; }
+      const { weekKey } = getMadarPeriodKeys();
+      const myWKm = (friendState.user.weekKey === weekKey) ? Number(friendState.user.weekKm || 0) : 0;
+      window.AndroidBleBridge?.sendFriendChallenge(friendState.user.username, friendState.user.displayName || friendState.user.username, target, tgtKm, weekKey, myWKm);
+    });
+
+    window.respondChallenge = (friendUsername, accept) => {
+      if (!friendState.user) return;
+      const { weekKey } = getMadarPeriodKeys();
+      const myWKm = (friendState.user.weekKey === weekKey) ? Number(friendState.user.weekKm || 0) : 0;
+      window.AndroidBleBridge?.respondFriendChallenge(friendState.user.username, friendUsername, accept, myWKm);
+    };
+    window.onChallengeActionDone = (ok, msg) => {
+      showToast(msg, ok ? 'success' : 'error');
+      renderFriendChallengesPanel();
+    };
   </script>
 </body>
 </html>

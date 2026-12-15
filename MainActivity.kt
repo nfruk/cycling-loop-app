@@ -14,6 +14,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.util.Base64
 import android.os.Build
 import android.os.Bundle
 import android.os.Handler
@@ -886,6 +887,242 @@ class MainActivity : AppCompatActivity() {
                 cl.log("WebView JS Error at $source:$line -> $message")
                 cl.recordException(RuntimeException("WebViewJS [$source:$line]: $message"))
             } catch (_: Exception) {}
+        }
+
+        @JavascriptInterface
+        fun shareText(title: String, text: String) {
+            mainHandler.post {
+                try {
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "text/plain"
+                        putExtra(Intent.EXTRA_SUBJECT, title)
+                        putExtra(Intent.EXTRA_TEXT, text)
+                    }
+                    startActivity(Intent.createChooser(sendIntent, title.ifBlank { "مشاركة مدار" }))
+                } catch (_: Exception) {}
+            }
+        }
+
+        @JavascriptInterface
+        fun shareAchievementImage(base64Png: String, caption: String) {
+            mainHandler.post {
+                try {
+                    val clean = base64Png.substringAfter("base64,", base64Png)
+                    val bytes = Base64.decode(clean, Base64.DEFAULT)
+                    val outFile = File(cacheDir, "madar_achievement.png")
+                    FileOutputStream(outFile).use { it.write(bytes) }
+                    val uri = FileProvider.getUriForFile(this@MainActivity, "$packageName.fileprovider", outFile)
+                    val sendIntent = Intent(Intent.ACTION_SEND).apply {
+                        type = "image/png"
+                        putExtra(Intent.EXTRA_STREAM, uri)
+                        putExtra(Intent.EXTRA_TEXT, caption)
+                        addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                    }
+                    startActivity(Intent.createChooser(sendIntent, "مشاركة إنجاز مدار"))
+                } catch (_: Exception) {
+                    shareText("إنجازي في مدار", caption)
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun updateUserStatsEx(
+            myUsernameRaw: String,
+            totalKm: Double,
+            totalRides: Long,
+            weekKm: Double,
+            monthKm: Double,
+            longestKm: Double,
+            weekKey: String,
+            monthKey: String,
+            showInLeaderboard: Boolean
+        ) {
+            val me = myUsernameRaw.trim().lowercase().replace("@", "")
+            if (me.isBlank()) return
+            ensureAuthSession {
+                val updates = hashMapOf<String, Any>(
+                    "totalKm" to totalKm,
+                    "totalRides" to totalRides,
+                    "weekKm" to weekKm,
+                    "monthKm" to monthKm,
+                    "longestKm" to longestKm,
+                    "weekKey" to weekKey,
+                    "monthKey" to monthKey,
+                    "showInLeaderboard" to showInLeaderboard,
+                    "updatedAt" to System.currentTimeMillis()
+                )
+                firestore.collection("users").document(me).update(updates)
+            }
+        }
+
+        @JavascriptInterface
+        fun setLeaderboardVisibility(myUsernameRaw: String, visible: Boolean) {
+            val me = myUsernameRaw.trim().lowercase().replace("@", "")
+            if (me.isBlank()) return
+            ensureAuthSession {
+                firestore.collection("users").document(me)
+                    .update("showInLeaderboard", visible, "updatedAt", System.currentTimeMillis())
+                    .addOnSuccessListener {
+                        mainHandler.post {
+                            val msg = if (visible) "تم تفعيل ظهورك في المتصدرين العامين" else "تم إخفاء ظهورك من المتصدرين العامين"
+                            webView.evaluateJavascript("window.onLeaderboardVisibilitySaved && window.onLeaderboardVisibilitySaved(true, " + JSONObject.quote(msg) + ");", null)
+                        }
+                    }
+                    .addOnFailureListener {
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onLeaderboardVisibilitySaved && window.onLeaderboardVisibilitySaved(false, " + JSONObject.quote("تعذر حفظ إعداد الخصوصية") + ");", null)
+                        }
+                    }
+            }
+        }
+
+        @JavascriptInterface
+        fun fetchPublicLeaderboard(myUsernameRaw: String, period: String, metric: String, curWeekKey: String, curMonthKey: String) {
+            val me = myUsernameRaw.trim().lowercase().replace("@", "")
+            ensureAuthSession {
+                firestore.collection("users")
+                    .limit(200)
+                    .get()
+                    .addOnSuccessListener { snap ->
+                        val rows = mutableListOf<Pair<Double, JSONObject>>()
+                        var myRowObj: JSONObject? = null
+                        for (doc in snap.documents) {
+                            val uname = (doc.getString("username") ?: doc.id).lowercase()
+                            val show = doc.getBoolean("showInLeaderboard") ?: true
+                            val isMe = uname == me
+                            if (!show && !isMe) continue
+
+                            val tKm = doc.getDouble("totalKm") ?: 0.0
+                            val tRides = doc.getLong("totalRides") ?: 0L
+                            val lKm = doc.getDouble("longestKm") ?: 0.0
+                            val docWeekKey = doc.getString("weekKey") ?: ""
+                            val docMonthKey = doc.getString("monthKey") ?: ""
+                            val wKm = if (docWeekKey == curWeekKey) (doc.getDouble("weekKm") ?: 0.0) else 0.0
+                            val mKm = if (docMonthKey == curMonthKey) (doc.getDouble("monthKm") ?: 0.0) else 0.0
+
+                            val displayKm = when (period) {
+                                "week" -> wKm
+                                "month" -> mKm
+                                else -> tKm
+                            }
+                            val scoreVal = when (metric) {
+                                "rides" -> tRides.toDouble()
+                                "longest" -> lKm
+                                else -> displayKm
+                            }
+
+                            val obj = JSONObject().apply {
+                                put("username", uname)
+                                put("displayName", doc.getString("displayName") ?: uname)
+                                put("totalKm", tKm)
+                                put("weekKm", wKm)
+                                put("monthKm", mKm)
+                                put("displayKm", displayKm)
+                                put("totalRides", tRides)
+                                put("longestKm", lKm)
+                                put("isMe", isMe)
+                                put("hiddenPublic", !show)
+                            }
+                            if (show) {
+                                rows.add(Pair(scoreVal, obj))
+                            }
+                            if (isMe) {
+                                myRowObj = obj
+                            }
+                        }
+                        rows.sortByDescending { it.first }
+                        val topArr = JSONArray()
+                        var myRank = -1
+                        for ((idx, pair) in rows.withIndex()) {
+                            val obj = pair.second
+                            obj.put("rank", idx + 1)
+                            if (obj.optBoolean("isMe", false)) myRank = idx + 1
+                            if (idx < 50) topArr.put(obj)
+                        }
+                        val result = JSONObject().apply {
+                            put("top", topArr)
+                            put("myRank", myRank)
+                            put("totalCount", rows.size)
+                            if (myRowObj != null) {
+                                myRowObj!!.put("rank", myRank)
+                                put("me", myRowObj)
+                            }
+                        }
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onLeaderboardLoaded && window.onLeaderboardLoaded(" + JSONObject.quote(result.toString()) + ");", null)
+                        }
+                    }
+                    .addOnFailureListener { e ->
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onLeaderboardError && window.onLeaderboardError(" + JSONObject.quote(e.localizedMessage ?: "تعذر تحميل المتصدرين") + ");", null)
+                        }
+                    }
+            }
+        }
+
+        @JavascriptInterface
+        fun sendFriendChallenge(myUsernameRaw: String, myDisplayName: String, targetUsernameRaw: String, targetKm: Double, weekKey: String, myWeekKm: Double) {
+            val me = myUsernameRaw.trim().lowercase().replace("@", "")
+            val target = targetUsernameRaw.trim().lowercase().replace("@", "")
+            if (me.isBlank() || target.isBlank() || me == target) return
+            ensureAuthSession {
+                val now = System.currentTimeMillis()
+                val myUpdate = hashMapOf<String, Any>(
+                    "challengeTargetKm" to targetKm,
+                    "challengeWeekKey" to weekKey,
+                    "challengeStatus" to "sent",
+                    "challengeFrom" to me,
+                    "challengeMyKm" to myWeekKm,
+                    "challengeUpdatedAt" to now
+                )
+                val targetUpdate = hashMapOf<String, Any>(
+                    "challengeTargetKm" to targetKm,
+                    "challengeWeekKey" to weekKey,
+                    "challengeStatus" to "pending",
+                    "challengeFrom" to me,
+                    "challengeFriendKm" to myWeekKm,
+                    "challengeUpdatedAt" to now
+                )
+                firestore.collection("users").document(me).collection("friends").document(target)
+                    .set(myUpdate, SetOptions.merge())
+                firestore.collection("users").document(target).collection("friends").document(me)
+                    .set(targetUpdate, SetOptions.merge())
+                    .addOnSuccessListener {
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onChallengeActionDone && window.onChallengeActionDone(true, " + JSONObject.quote("تم إرسال تحدي ${targetKm.toInt()} كم إلى @$target!") + ");", null)
+                        }
+                    }
+            }
+        }
+
+        @JavascriptInterface
+        fun respondFriendChallenge(myUsernameRaw: String, friendUsernameRaw: String, accept: Boolean, myWeekKm: Double) {
+            val me = myUsernameRaw.trim().lowercase().replace("@", "")
+            val friend = friendUsernameRaw.trim().lowercase().replace("@", "")
+            if (me.isBlank() || friend.isBlank()) return
+            ensureAuthSession {
+                val status = if (accept) "active" else "declined"
+                val myUpdate = hashMapOf<String, Any>(
+                    "challengeStatus" to status,
+                    "challengeMyKm" to myWeekKm,
+                    "challengeUpdatedAt" to System.currentTimeMillis()
+                )
+                val friendUpdate = hashMapOf<String, Any>(
+                    "challengeStatus" to status,
+                    "challengeFriendKm" to myWeekKm,
+                    "challengeUpdatedAt" to System.currentTimeMillis()
+                )
+                firestore.collection("users").document(me).collection("friends").document(friend)
+                    .set(myUpdate, SetOptions.merge())
+                firestore.collection("users").document(friend).collection("friends").document(me)
+                    .set(friendUpdate, SetOptions.merge())
+                    .addOnSuccessListener {
+                        mainHandler.post {
+                            val msg = if (accept) "تم قبول التحدي! بالتوفيق 🚴" else "تم رفض التحدي"
+                            webView.evaluateJavascript("window.onChallengeActionDone && window.onChallengeActionDone(true, " + JSONObject.quote(msg) + ");", null)
+                        }
+                    }
+            }
         }
 
         @JavascriptInterface
