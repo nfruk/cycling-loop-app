@@ -815,7 +815,7 @@
           <button id="tab-social-friends" type="button" class="social-tab-btn py-1.5 rounded-lg text-xs font-black bg-orange-500 text-slate-950 cursor-pointer">الأصدقاء</button>
           <button id="tab-social-leaderboard" type="button" class="social-tab-btn py-1.5 rounded-lg text-xs font-bold text-white/70 hover:text-white cursor-pointer">المتصدرون</button>
           <button id="tab-social-challenges" type="button" class="social-tab-btn py-1.5 rounded-lg text-xs font-bold text-white/70 hover:text-white cursor-pointer">التحديات</button>
-          <button id="tab-social-admin" type="button" class="hidden social-tab-btn py-1.5 rounded-lg text-xs font-bold text-amber-300 hover:text-amber-200 cursor-pointer">الإدارة 👑</button>
+          <button id="tab-social-admin" type="button" class="hidden social-tab-btn py-1.5 rounded-lg text-xs font-bold text-amber-300 hover:text-amber-200 cursor-pointer">الإدارة 👑<span id="admin-fb-tab-badge" class="hidden mr-1 px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[9px] font-black">0</span></button>
         </div>
 
         <!-- Security / Recovery Setup Card (Inside Dashboard) -->
@@ -1016,6 +1016,33 @@
           </div>
 
           <div id="adm-rooms-list" class="space-y-1.5 max-h-28 overflow-y-auto"></div>
+          
+          <!-- Owner Notification Settings (v7.4) -->
+          <div id="adm-notif-settings" class="bg-slate-950/75 border border-sky-400/30 rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-black text-sky-300">🔔 إعدادات إشعارات التقييمات</span>
+              <button id="btn-adm-test-notif" type="button" class="px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 border border-sky-400/30 text-[10px] font-bold cursor-pointer">إشعار تجريبي</button>
+            </div>
+            <label class="flex items-center justify-between text-[11px] text-white/85 cursor-pointer">
+              <span>تفعيل إشعارات التقييمات الجديدة</span>
+              <input id="adm-chk-notify-fb" type="checkbox" checked class="w-4 h-4 accent-emerald-400 cursor-pointer" />
+            </label>
+            <label class="flex items-center justify-between text-[11px] text-white/85 cursor-pointer">
+              <span>إظهار مقتطف الملاحظة في الإشعار</span>
+              <input id="adm-chk-notify-snippet" type="checkbox" checked class="w-4 h-4 accent-emerald-400 cursor-pointer" />
+            </label>
+          </div>
+
+          <!-- Owner Ride Feedbacks Section (v7.3 / v7.4) -->
+          <div id="adm-fb-section" class="bg-slate-950/75 border border-emerald-400/30 rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-black text-emerald-300">⭐ تقييمات وملاحظات الرحلات <span id="adm-fb-unreviewed-badge" class="hidden mr-1 px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[9px] font-black">0 جديد</span></span>
+              <span id="adm-fb-summary" class="text-[10px] font-mono text-white/75">—</span>
+            </div>
+            <div id="adm-fb-tags" class="text-[10px] text-white/70 space-y-1"></div>
+            <div id="adm-fb-list" class="space-y-1.5 max-h-44 overflow-y-auto"></div>
+          </div>
+
           <div class="space-y-1">
             <div class="text-[11px] font-bold text-white/60">سجل إجراءات الإدارة (adminLogs):</div>
             <div id="adm-logs-list" class="space-y-1 max-h-28 overflow-y-auto text-[10px] text-white/60"></div>
@@ -1176,6 +1203,7 @@
         elapsedSec: 0,
         coveredKm: 0,
         caloriesBurned: 0,
+        maxSpeedKmh: 0,
         currentSpeedKmh: 0,
         lastPos: null,
         lastTimeMs: null,
@@ -2776,6 +2804,9 @@
       } else if (computedSpeed !== null && computedSpeed < 70) {
         state.ride.currentSpeedKmh = computedSpeed;
       }
+      if (state.ride.currentSpeedKmh > (state.ride.maxSpeedKmh || 0) && state.ride.currentSpeedKmh < 85) {
+        state.ride.maxSpeedKmh = state.ride.currentSpeedKmh;
+      }
 
       // Compute distance to next turn for Auto-Zoom & Next-Turn Highlight
       let targetZoom = (typeof state.ride.liveZoom === 'number') ? state.ride.liveZoom : (state.baseZoom || 18.5);
@@ -2973,6 +3004,7 @@
       speakArabic('بدأت الرحلة، انطلق على المسار الأخضر');
 
       state.ride.caloriesBurned = 0;
+      state.ride.maxSpeedKmh = 0;
       const elHudCals = document.getElementById('hud-calories');
       const elHudBpm = document.getElementById('hud-bpm');
       if (elHudCals) elHudCals.textContent = '0';
@@ -3097,15 +3129,29 @@
       speakArabic('تم إكمال الرحلة بنجاح');
 
       if (typeof syncUserStatsToCloud === 'function') syncUserStatsToCloud(covered);
-      state.history.unshift({
+      const rideId = 'ride_' + Date.now();
+      const avgSpd = secs > 0 ? Number(((covered / secs) * 3600).toFixed(1)) : 0;
+      const maxSpd = Number((state.ride.maxSpeedKmh || avgSpd).toFixed(1));
+      const rideRecord = {
+        rideId,
         actualKm: Number(covered.toFixed(2)),
         targetKm: state.targetKm,
+        secs,
+        avgSpeedKmh: avgSpd,
+        maxSpeedKmh: maxSpd,
+        calories,
+        rated: false,
+        coords: (state.currentRoute && state.currentRoute.coords) || [],
         duration: formatTimer(secs),
         time: new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })
-      });
+      };
+      state.history.unshift(rideRecord);
       state.history = state.history.slice(0, 6);
       try { localStorage.setItem('cycling_loop_history_v2', JSON.stringify(state.history)); } catch (e) {}
       renderHistory();
+      if ((covered >= 1.0 || secs >= 300) && typeof openRideFeedbackModal === 'function') {
+        setTimeout(() => openRideFeedbackModal(rideRecord, false), 450);
+      }
     }
 
     elBtnStartRide.addEventListener('click', () => beginRide(false));
@@ -3136,7 +3182,10 @@
             <span class="font-bold text-emerald-400">${item.actualKm} كم</span>
             <span class="text-slate-400 mr-1.5">(${item.duration || '—'})</span>
           </div>
-          <span class="text-slate-500">${item.time}</span>
+          <div class="flex items-center gap-2">
+            ${(!item.rated && (Number(item.actualKm || 0) >= 1.0 || Number(item.secs || 0) >= 300)) ? `<button onclick="openHistoryFeedback('${item.rideId || ''}')" class="px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-black cursor-pointer">تقييم</button>` : ''}
+            <span class="text-slate-500">${item.time}</span>
+          </div>
         </div>
       `).join('');
     }
@@ -3780,7 +3829,8 @@ ${trkpts}
     function updateNotifBadge() {
       const pendingReqs = friendState.friends.filter(f => f.status === 'pending_received').length;
       const invCount = friendState.invites.length;
-      const total = pendingReqs + invCount;
+      const fbUnread = friendState.isOwner ? Number(friendState.unreviewedFeedbackCount || 0) : 0;
+      const total = pendingReqs + invCount + fbUnread;
       if (elNotifBadge) {
         if (total > 0) {
           elNotifBadge.textContent = String(total);
@@ -3831,6 +3881,10 @@ ${trkpts}
       friendState.user = null;
       friendState.friends = [];
       friendState.invites = [];
+      friendState.isOwner = false;
+      friendState.unreviewedFeedbackCount = 0;
+      window.onOwnerVerified && window.onOwnerVerified(false);
+      window.AndroidBleBridge?.logoutOwnerCleanup?.();
       localStorage.removeItem('madar_user_profile');
       renderAuthOrDashboard();
       updateNotifBadge();
@@ -4638,7 +4692,7 @@ ${trkpts}
     });
 
     // ==================== Growth: Share, Public Leaderboard & Challenges (v7.1) ====================
-    const MADAR_SHARE_TEXT = 'جرّب تطبيق مدار 🚴 مسار دائري جديد كل رحلة، يبدأ وينتهي من مكانك. حمّله من هنا: https://github.com/nfruk/cycling-loop-app/releases/latest';
+    const MADAR_SHARE_TEXT = 'جرّب تطبيق مدار 🚴 مسار دائري جديد كل رحلة، يبدأ وينتهي من مكانك. حمّله من هنا: https://muse.ai/s/sfh-thmyl-mdr-xwxq72xoxkzxtxuxmxm/7hoH16luvAetkGKNQyVSasnQy58s07qc11DDByJuSZY';
 
     function shareMadarApp() {
       if (typeof window.AndroidBleBridge?.shareText === 'function') {
@@ -4741,7 +4795,7 @@ ${trkpts}
       ctx.fillText('حمّل التطبيق: github.com/nfruk/cycling-loop-app/releases/latest', 540, 1210);
 
       const dataUrl = canvas.toDataURL('image/png');
-      const caption = `أكملت رحلة ${Number(r.km || 0).toFixed(2)} كم على تطبيق مدار 🚴🔥\nحمّله من هنا: https://github.com/nfruk/cycling-loop-app/releases/latest`;
+      const caption = `أكملت رحلة ${Number(r.km || 0).toFixed(2)} كم على تطبيق مدار 🚴🔥\nحمّله من هنا: https://muse.ai/s/sfh-thmyl-mdr-xwxq72xoxkzxtxuxmxm/7hoH16luvAetkGKNQyVSasnQy58s07qc11DDByJuSZY`;
       if (typeof window.AndroidBleBridge?.shareAchievementImage === 'function') {
         window.AndroidBleBridge.shareAchievementImage(dataUrl, caption);
       } else {
@@ -5033,10 +5087,142 @@ ${trkpts}
 
     document.getElementById('tab-social-admin')?.addEventListener('click', () => switchSocialTab('admin'));
 
+    let admHighlightRideId = '';
     function loadAdminDashboard(q) {
       if (!friendState.isOwner || !friendState.user) return;
       window.AndroidBleBridge?.fetchAdminDashboard(friendState.user.username, q || '');
+      window.AndroidBleBridge?.fetchAdminFeedbacks?.();
+      try {
+        const sRaw = window.AndroidBleBridge?.getOwnerNotifSettings?.();
+        if (sRaw) {
+          const s = JSON.parse(sRaw);
+          const chk1 = document.getElementById('adm-chk-notify-fb');
+          const chk2 = document.getElementById('adm-chk-notify-snippet');
+          if (chk1) chk1.checked = s.notifyNewFeedback !== false;
+          if (chk2) chk2.checked = s.notifyShowNoteSnippet !== false;
+        }
+      } catch (_) {}
     }
+
+    function saveAdmNotifPrefs() {
+      const c1 = document.getElementById('adm-chk-notify-fb')?.checked !== false;
+      const c2 = document.getElementById('adm-chk-notify-snippet')?.checked !== false;
+      window.AndroidBleBridge?.saveOwnerNotifSettings?.(c1, c2);
+    }
+    document.getElementById('adm-chk-notify-fb')?.addEventListener('change', saveAdmNotifPrefs);
+    document.getElementById('adm-chk-notify-snippet')?.addEventListener('change', saveAdmNotifPrefs);
+    document.getElementById('btn-adm-test-notif')?.addEventListener('click', () => {
+      window.AndroidBleBridge?.sendTestOwnerFeedbackNotification?.();
+    });
+
+    window.onOwnerFeedbackBadgeUpdate = (count) => {
+      friendState.unreviewedFeedbackCount = Number(count || 0);
+      updateNotifBadge();
+      const tb = document.getElementById('admin-fb-tab-badge');
+      const sb = document.getElementById('adm-fb-unreviewed-badge');
+      if (tb) {
+        if (friendState.unreviewedFeedbackCount > 0) {
+          tb.textContent = String(friendState.unreviewedFeedbackCount);
+          tb.classList.remove('hidden');
+        } else {
+          tb.classList.add('hidden');
+        }
+      }
+      if (sb) {
+        if (friendState.unreviewedFeedbackCount > 0) {
+          sb.textContent = `${friendState.unreviewedFeedbackCount} جديد`;
+          sb.classList.remove('hidden');
+        } else {
+          sb.classList.add('hidden');
+        }
+      }
+    };
+
+    window.openAdminFeedbackSection = (rideId) => {
+      if (!friendState.isOwner) return;
+      admHighlightRideId = String(rideId || '');
+      document.getElementById('friends-modal')?.classList.remove('hidden');
+      renderAuthOrDashboard();
+      switchSocialTab('admin');
+      setTimeout(() => {
+        document.getElementById('adm-fb-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }, 250);
+    };
+
+    window.onNewRideFeedbackAlert = (jsonStr) => {
+      try {
+        const d = JSON.parse(jsonStr);
+        if (!friendState.isOwner) return;
+        let banner = document.getElementById('owner-fb-toast-banner');
+        if (!banner) {
+          banner = document.createElement('button');
+          banner.id = 'owner-fb-toast-banner';
+          banner.type = 'button';
+          banner.className = 'fixed top-3 left-1/2 -translate-x-1/2 z-[10050] max-w-sm w-[92%] px-4 py-2.5 rounded-2xl bg-slate-900/95 border border-amber-400/70 text-white shadow-2xl text-right cursor-pointer transition';
+          document.body.appendChild(banner);
+        }
+        const isSafetyAlert = Number(d.safetyRating || 0) > 0 && Number(d.safetyRating || 0) <= 2;
+        const title = isSafetyAlert ? 'تنبيه أمان في مسار مدار ⚠️' : `وصل تقييم رحلة جديد ⭐ ${d.overallRating}/5`;
+        const sub = `@${d.username}${d.noteSnippet ? ' • ' + d.noteSnippet : ''}`;
+        banner.innerHTML = `<div class="text-xs font-black ${isSafetyAlert ? 'text-rose-300' : 'text-amber-300'}">${title}</div><div class="text-[11px] text-white/85 truncate mt-0.5">${sub} — اضغط للعرض</div>`;
+        banner.classList.remove('hidden');
+        banner.onclick = () => {
+          banner.classList.add('hidden');
+          window.openAdminFeedbackSection(d.rideId || '');
+        };
+        clearTimeout(banner._hideTimer);
+        banner._hideTimer = setTimeout(() => banner.classList.add('hidden'), 9000);
+      } catch (_) {}
+    };
+
+    window.onAdminFeedbacksLoaded = (jsonStr) => {
+      try {
+        const d = JSON.parse(jsonStr);
+        const sumEl = document.getElementById('adm-fb-summary');
+        const tagsEl = document.getElementById('adm-fb-tags');
+        const listEl = document.getElementById('adm-fb-list');
+        if (sumEl) {
+          sumEl.textContent = `${d.count || 0} تقييم • ⭐ ${Number(d.avgOverall || 0).toFixed(1)} • 🛡️ ${Number(d.avgSafety || 0).toFixed(1)}`;
+        }
+        if (tagsEl) {
+          const pos = (d.topPos || []).join('، ');
+          const neg = (d.topNeg || []).join('، ');
+          tagsEl.innerHTML = `${pos ? `<div>👍 ${pos}</div>` : ''}${neg ? `<div class="text-rose-300">⚠️ ${neg}</div>` : ''}`;
+        }
+        if (listEl) {
+          listEl.innerHTML = (d.items || []).map(it => {
+            const isHl = admHighlightRideId && it.rideId === admHighlightRideId;
+            const lowSafety = Number(it.safetyRating || 0) > 0 && Number(it.safetyRating || 0) <= 2;
+            const dt = it.createdAt ? new Date(it.createdAt).toLocaleDateString('ar-SA') : '';
+            const tagsStr = (it.quickTags || []).join(' • ');
+            return `
+              <div id="adm-fb-item-${it.rideId}" class="bg-slate-900 border ${isHl ? 'ring-2 ring-amber-400 border-amber-400' : (lowSafety ? 'border-rose-500/60' : 'border-white/10')} rounded-xl p-2 text-[11px] space-y-1">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="font-bold text-white">@${it.username} • ⭐ ${it.overallRating}/5 ${lowSafety ? '⚠️ أمان ' + it.safetyRating : ''}</span>
+                  <span class="text-[10px] text-white/50">${Number(it.actualDistanceKm || 0).toFixed(1)} كم • ${dt}</span>
+                </div>
+                ${tagsStr ? `<div class="text-[10px] text-sky-300">${tagsStr}</div>` : ''}
+                ${it.note ? `<div class="text-[11px] text-white/85 bg-slate-950/70 rounded-lg px-2 py-1">${it.note}</div>` : ''}
+                <div class="flex justify-end">
+                  ${it.reviewed
+                    ? '<span class="text-[10px] text-emerald-400 font-bold">تمت المراجعة ✅</span>'
+                    : `<button onclick="admMarkFbReviewed('${it.docPath}')" class="px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 font-bold text-[10px] cursor-pointer">تمت المراجعة</button>`
+                  }
+                </div>
+              </div>`;
+          }).join('') || '<p class="text-center text-white/45 text-xs py-2">لا توجد تقييمات بعد.</p>';
+          if (admHighlightRideId) {
+            const hlEl = document.getElementById(`adm-fb-item-${admHighlightRideId}`);
+            if (hlEl) hlEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          }
+        }
+      } catch (_) {}
+    };
+
+    window.admMarkFbReviewed = (docPath) => {
+      if (!friendState.isOwner || !friendState.user) return;
+      window.AndroidBleBridge?.adminMarkFeedbackReviewed?.(friendState.user.username, docPath);
+    };
 
     document.getElementById('btn-adm-search')?.addEventListener('click', () => {
       loadAdminDashboard(document.getElementById('adm-user-search')?.value || '');
@@ -5112,6 +5298,343 @@ ${trkpts}
     setTimeout(() => {
       window.AndroidBleBridge?.checkAdminAndAnnouncement(friendState.user?.username || '');
     }, 1500);
+  </script>
+
+  <!-- Post-Ride Achievement & Rating Modal (v7.3) -->
+  <div id="ride-feedback-modal" class="hidden fixed inset-0 z-[10030] bg-slate-950/90 backdrop-blur-md flex items-center justify-center p-3 overflow-y-auto">
+    <div class="w-full max-w-md bg-slate-900 border border-emerald-400/40 rounded-3xl p-4 sm:p-5 space-y-3.5 shadow-2xl my-auto">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-black text-emerald-300">أحسنت! أكملت رحلتك 🚴</h2>
+        <button id="btn-skip-feedback" type="button" class="text-xs px-3 py-1 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 font-bold cursor-pointer">تخطي</button>
+      </div>
+
+      <!-- Privacy-Safe Route Preview + Badges -->
+      <div class="bg-slate-950/80 border border-white/10 rounded-2xl p-3 space-y-2">
+        <canvas id="fb-route-preview" width="400" height="150" class="w-full h-28 rounded-xl bg-slate-900/90"></canvas>
+        <div id="fb-badges-row" class="flex flex-wrap gap-1.5"></div>
+        <div id="fb-metrics-grid" class="grid grid-cols-4 gap-1.5 text-center text-[11px]"></div>
+      </div>
+
+      <!-- Quick Star Rating -->
+      <div class="space-y-2 text-center">
+        <div class="text-xs font-black text-white">كيف كان المسار؟</div>
+        <div id="fb-stars-row" class="flex items-center justify-center gap-2">
+          <button data-star="1" type="button" class="fb-star-btn text-2xl opacity-40 hover:scale-110 transition cursor-pointer">⭐</button>
+          <button data-star="2" type="button" class="fb-star-btn text-2xl opacity-40 hover:scale-110 transition cursor-pointer">⭐</button>
+          <button data-star="3" type="button" class="fb-star-btn text-2xl opacity-40 hover:scale-110 transition cursor-pointer">⭐</button>
+          <button data-star="4" type="button" class="fb-star-btn text-2xl opacity-40 hover:scale-110 transition cursor-pointer">⭐</button>
+          <button data-star="5" type="button" class="fb-star-btn text-2xl opacity-40 hover:scale-110 transition cursor-pointer">⭐</button>
+        </div>
+        <div id="fb-quick-tags" class="flex flex-wrap justify-center gap-1.5 pt-1"></div>
+      </div>
+
+      <!-- Optional Detailed Ratings -->
+      <details class="bg-slate-950/60 border border-white/10 rounded-2xl px-3 py-2 text-xs">
+        <summary class="cursor-pointer font-bold text-sky-300">تقييمات تفصيلية (اختياري)</summary>
+        <div class="space-y-2 pt-2.5 text-[11px]">
+          <div class="flex items-center justify-between"><span>الأمان:</span><select id="fb-safety" class="bg-slate-900 border border-white/15 rounded-lg px-2 py-1 text-white"><option value="0">—</option><option value="5">5 ممتاز</option><option value="4">4 جيد</option><option value="3">3 مقبول</option><option value="2">2 ضعيف</option><option value="1">1 غير آمن</option></select></div>
+          <div class="flex items-center justify-between"><span>دقة المسافة:</span><select id="fb-dist-acc" class="bg-slate-900 border border-white/15 rounded-lg px-2 py-1 text-white"><option value="0">—</option><option value="5">5 دقيقة</option><option value="4">4 قريبة</option><option value="3">3 متوسطة</option><option value="2">2 بعيدة</option><option value="1">1 غير دقيقة</option></select></div>
+          <div class="flex items-center justify-between"><span>جمال الطريق:</span><select id="fb-scenery" class="bg-slate-900 border border-white/15 rounded-lg px-2 py-1 text-white"><option value="0">—</option><option value="5">5 رائع</option><option value="4">4 جميل</option><option value="3">3 عادي</option><option value="2">2 أقل</option><option value="1">1 غير مناسب</option></select></div>
+          <div class="flex items-center justify-between"><span>الصعوبة:</span><select id="fb-difficulty" class="bg-slate-900 border border-white/15 rounded-lg px-2 py-1 text-white"><option value="">—</option><option value="easy">سهل</option><option value="medium">مناسب</option><option value="hard">صعب</option></select></div>
+        </div>
+      </details>
+
+      <!-- Private Note -->
+      <div class="space-y-1.5">
+        <textarea id="fb-note" maxlength="500" rows="2" placeholder="عندك ملاحظة عن الطريق؟ (اختياري - خاصة بك وبالدعم)" class="w-full bg-slate-950 border border-white/15 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-emerald-400"></textarea>
+        <label class="flex items-center justify-between text-[11px] text-white/75 cursor-pointer">
+          <span>السماح باستخدام ملاحظتي لتحسين المسارات</span>
+          <input id="fb-allow-improve" type="checkbox" checked class="w-4 h-4 accent-emerald-400 cursor-pointer" />
+        </label>
+      </div>
+
+      <!-- Actions: Submit Rating + Share Achievement (Vertical / Square) + Share App -->
+      <button id="btn-submit-feedback" type="button" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-sm cursor-pointer">إرسال التقييم</button>
+      <div id="fb-share-section" class="grid grid-cols-2 gap-2">
+        <button id="btn-fb-share-vertical" type="button" class="py-2.5 px-2 rounded-xl bg-gradient-to-l from-sky-500 to-cyan-400 text-slate-950 font-black text-xs cursor-pointer">شارك إنجازك (ستوري)</button>
+        <button id="btn-fb-share-square" type="button" class="py-2.5 px-2 rounded-xl bg-slate-800 border border-white/15 text-white font-bold text-xs cursor-pointer">شارك إنجازك (مربع)</button>
+      </div>
+      <button id="btn-fb-share-app" type="button" class="w-full py-2 rounded-xl bg-slate-950 border border-white/10 text-sky-300 font-bold text-xs cursor-pointer">شارك مدار مع صديق</button>
+    </div>
+  </div>
+
+
+  <script>
+    // ==================== Ride Feedback, Privacy-Safe Achievement & Periodic Owner Poll (v7.3 + v7.5) ====================
+
+    let currentFeedbackRide = null;
+    let selectedFbStars = 0;
+    let selectedFbTags = new Set();
+
+    function trimRouteForPrivacy(coords) {
+      if (!Array.isArray(coords) || coords.length < 6) return coords || [];
+      const cut = Math.max(1, Math.floor(coords.length * 0.12));
+      const trimmed = coords.slice(cut, coords.length - cut);
+      return trimmed.length >= 2 ? trimmed : coords;
+    }
+
+    function drawPrivacyRoutePreview(canvas, coords) {
+      if (!canvas) return;
+      const ctx = canvas.getContext('2d');
+      const w = canvas.width;
+      const h = canvas.height;
+      ctx.clearRect(0, 0, w, h);
+      ctx.fillStyle = '#0f172a';
+      ctx.fillRect(0, 0, w, h);
+
+      const pts = trimRouteForPrivacy(coords);
+      if (!pts || pts.length < 2) {
+        ctx.fillStyle = '#64748b';
+        ctx.font = 'bold 14px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText('مسار محفوظ بخصوصية', w / 2, h / 2);
+        return;
+      }
+      let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+      for (const p of pts) {
+        if (p[0] < minLat) minLat = p[0];
+        if (p[0] > maxLat) maxLat = p[0];
+        if (p[1] < minLng) minLng = p[1];
+        if (p[1] > maxLng) maxLng = p[1];
+      }
+      const pad = 18;
+      const spanLat = Math.max(0.0005, maxLat - minLat);
+      const spanLng = Math.max(0.0005, maxLng - minLng);
+      const scale = Math.min((w - pad * 2) / spanLng, (h - pad * 2) / spanLat);
+      const ox = (w - spanLng * scale) / 2;
+      const oy = (h - spanLat * scale) / 2;
+
+      ctx.strokeStyle = '#34d399';
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      pts.forEach((p, idx) => {
+        const x = ox + (p[1] - minLng) * scale;
+        const y = h - (oy + (p[0] - minLat) * scale);
+        if (idx === 0) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
+      });
+      ctx.stroke();
+    }
+
+    function renderFbTags() {
+      const container = document.getElementById('fb-quick-tags');
+      if (!container) return;
+      const posTags = ['مسار مريح', 'آمن للدراجات', 'إرشادات واضحة', 'إطلالة جميلة', 'مناسب للتمارين'];
+      const negTags = ['شارع مزدحم', 'طريق غير آمن', 'مسافة غير دقيقة', 'منعطفات كثيرة', 'طريق مغلق أو غير مناسب', 'إرشادات غير واضحة'];
+      const tags = (selectedFbStars > 0 && selectedFbStars <= 3) ? [...negTags, ...posTags.slice(0, 2)] : [...posTags, ...negTags.slice(0, 3)];
+      container.innerHTML = tags.map(t => {
+        const active = selectedFbTags.has(t);
+        return `<button type="button" data-fb-tag="${t}" class="px-2.5 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer ${active ? 'bg-emerald-500 text-slate-950 border-emerald-400' : 'bg-slate-800 text-white/80 border-white/15'}">${t}</button>`;
+      }).join('');
+      container.querySelectorAll('[data-fb-tag]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const tg = btn.getAttribute('data-fb-tag');
+          if (selectedFbTags.has(tg)) selectedFbTags.delete(tg);
+          else if (selectedFbTags.size < 10) selectedFbTags.add(tg);
+          renderFbTags();
+        });
+      });
+    }
+
+    function updateFbStarsUi(stars) {
+      selectedFbStars = stars;
+      document.querySelectorAll('.fb-star-btn').forEach(btn => {
+        const s = Number(btn.getAttribute('data-star'));
+        btn.classList.toggle('opacity-40', s > stars);
+        btn.classList.toggle('opacity-100', s <= stars);
+      });
+      renderFbTags();
+    }
+
+    document.querySelectorAll('.fb-star-btn').forEach(btn => {
+      btn.addEventListener('click', () => updateFbStarsUi(Number(btn.getAttribute('data-star'))));
+    });
+
+    window.openRideFeedbackModal = (rideRecord, fromHistory = false) => {
+      if (!rideRecord) return;
+      if (!fromHistory) {
+        const skipStreak = Number(localStorage.getItem('madar_fb_skip_streak') || 0);
+        if (skipStreak >= 3) {
+          localStorage.setItem('madar_fb_skip_streak', '0');
+          return;
+        }
+      }
+      currentFeedbackRide = rideRecord;
+      selectedFbTags = new Set();
+      updateFbStarsUi(5);
+
+      const noteEl = document.getElementById('fb-note');
+      if (noteEl) noteEl.value = '';
+      ['fb-safety', 'fb-dist-acc', 'fb-scenery'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) el.value = '0';
+      });
+      const diffEl = document.getElementById('fb-difficulty');
+      if (diffEl) diffEl.value = '';
+
+      drawPrivacyRoutePreview(document.getElementById('fb-route-preview'), rideRecord.coords || []);
+      const badgesEl = document.getElementById('fb-badges-row');
+      if (badgesEl) {
+        const badges = [];
+        if (Number(rideRecord.actualKm || 0) >= 10) badges.push('🏅 بطل 10+ كم');
+        else if (Number(rideRecord.actualKm || 0) >= 5) badges.push('🔥 إنجاز 5+ كم');
+        if (Number(rideRecord.maxSpeedKmh || 0) >= 25) badges.push('⚡ سرعة عالية');
+        badgesEl.innerHTML = badges.map(b => `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-bold">${b}</span>`).join('');
+      }
+      const metricsEl = document.getElementById('fb-metrics-grid');
+      if (metricsEl) {
+        metricsEl.innerHTML = `
+          <div class="bg-slate-900 rounded-xl p-1.5"><div class="text-white/50">المسافة</div><div class="font-black text-emerald-300">${Number(rideRecord.actualKm || 0).toFixed(1)} كم</div></div>
+          <div class="bg-slate-900 rounded-xl p-1.5"><div class="text-white/50">المدة</div><div class="font-black text-sky-300">${rideRecord.duration || '—'}</div></div>
+          <div class="bg-slate-900 rounded-xl p-1.5"><div class="text-white/50">القصوى</div><div class="font-black text-amber-300">${rideRecord.maxSpeedKmh || 0} كم/س</div></div>
+          <div class="bg-slate-900 rounded-xl p-1.5"><div class="text-white/50">السعرات</div><div class="font-black text-rose-300">${rideRecord.calories || 0}</div></div>
+        `;
+      }
+      document.getElementById('ride-feedback-modal')?.classList.remove('hidden');
+    };
+
+    window.openHistoryFeedback = (rideId) => {
+      const found = (state.history || []).find(h => h.rideId === rideId);
+      if (found) window.openRideFeedbackModal(found, true);
+    };
+
+    document.getElementById('btn-skip-feedback')?.addEventListener('click', () => {
+      const streak = Number(localStorage.getItem('madar_fb_skip_streak') || 0) + 1;
+      localStorage.setItem('madar_fb_skip_streak', String(streak));
+      document.getElementById('ride-feedback-modal')?.classList.add('hidden');
+    });
+
+    document.getElementById('btn-submit-feedback')?.addEventListener('click', () => {
+      if (!currentFeedbackRide) return;
+      if (selectedFbStars < 1) { showToast('اختر عدد النجوم أولاً', 'error'); return; }
+      const uname = friendState?.user?.username || localStorage.getItem('madar_rider_id') || '';
+      if (!uname) { showToast('سجّل دخولك أولاً لإرسال التقييم', 'error'); return; }
+      const payload = {
+        rideId: currentFeedbackRide.rideId || ('ride_' + Date.now()),
+        username: uname,
+        actualDistanceKm: Number(currentFeedbackRide.actualKm || 0),
+        targetDistanceKm: Number(currentFeedbackRide.targetKm || 0),
+        durationSecs: Number(currentFeedbackRide.secs || 0),
+        avgSpeedKmh: Number(currentFeedbackRide.avgSpeedKmh || 0),
+        maxSpeedKmh: Number(currentFeedbackRide.maxSpeedKmh || 0),
+        calories: Number(currentFeedbackRide.calories || 0),
+        overallRating: selectedFbStars,
+        safetyRating: Number(document.getElementById('fb-safety')?.value || 0),
+        distanceAccuracyRating: Number(document.getElementById('fb-dist-acc')?.value || 0),
+        sceneryRating: Number(document.getElementById('fb-scenery')?.value || 0),
+        difficulty: document.getElementById('fb-difficulty')?.value || '',
+        quickTags: Array.from(selectedFbTags),
+        note: (document.getElementById('fb-note')?.value || '').trim().slice(0, 500),
+        allowRouteImprovement: document.getElementById('fb-allow-improve')?.checked !== false
+      };
+      localStorage.setItem('madar_fb_skip_streak', '0');
+      window.AndroidBleBridge?.submitRideFeedback?.(JSON.stringify(payload));
+    });
+
+    window.onRideFeedbackSubmitted = (ok, msg, rideId) => {
+      showToast(msg || (ok ? 'شكراً لتقييمك!' : 'تعذر إرسال التقييم'), ok ? 'success' : 'error');
+      if (ok) {
+        const idx = (state.history || []).findIndex(h => h.rideId === rideId);
+        if (idx >= 0) {
+          state.history[idx].rated = true;
+          try { localStorage.setItem('cycling_loop_history_v2', JSON.stringify(state.history)); } catch (e) {}
+          renderHistory();
+        }
+        document.getElementById('ride-feedback-modal')?.classList.add('hidden');
+      }
+    };
+
+    function shareMadarAchievementCanvas(width, height) {
+      if (!currentFeedbackRide) return;
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = height;
+      const ctx = c.getContext('2d');
+      const grad = ctx.createLinearGradient(0, 0, 0, height);
+      grad.addColorStop(0, '#020617');
+      grad.addColorStop(1, '#0f172a');
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, 0, width, height);
+
+      ctx.fillStyle = '#34d399';
+      ctx.font = 'bold 48px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('إنجاز رحلة في مدار 🚴', width / 2, 110);
+
+      const pts = trimRouteForPrivacy(currentFeedbackRide.coords || []);
+      const boxTop = 170;
+      const boxH = height === 1920 ? 850 : 420;
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.9)';
+      ctx.fillRect(70, boxTop, width - 140, boxH);
+      if (pts.length >= 2) {
+        let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+        for (const p of pts) {
+          if (p[0] < minLat) minLat = p[0];
+          if (p[0] > maxLat) maxLat = p[0];
+          if (p[1] < minLng) minLng = p[1];
+          if (p[1] > maxLng) maxLng = p[1];
+        }
+        const pad = 50;
+        const spanLat = Math.max(0.0005, maxLat - minLat);
+        const spanLng = Math.max(0.0005, maxLng - minLng);
+        const scale = Math.min((width - 140 - pad * 2) / spanLng, (boxH - pad * 2) / spanLat);
+        const ox = 70 + ((width - 140) - spanLng * scale) / 2;
+        const oy = boxTop + (boxH - spanLat * scale) / 2;
+        ctx.strokeStyle = '#38bdf8';
+        ctx.lineWidth = 10;
+        ctx.lineCap = 'round';
+        ctx.lineJoin = 'round';
+        ctx.beginPath();
+        pts.forEach((p, idx) => {
+          const x = ox + (p[1] - minLng) * scale;
+          const y = (boxTop + boxH) - (oy - boxTop + (p[0] - minLat) * scale);
+          if (idx === 0) ctx.moveTo(x, y);
+          else ctx.lineTo(x, y);
+        });
+        ctx.stroke();
+      }
+
+      const statsY = boxTop + boxH + 100;
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 42px sans-serif';
+      ctx.fillText(`${Number(currentFeedbackRide.actualKm || 0).toFixed(1)} كم  •  ${currentFeedbackRide.duration || '—'}  •  ${currentFeedbackRide.calories || 0} سعرة`, width / 2, statsY);
+
+      ctx.fillStyle = '#94a3b8';
+      ctx.font = '26px sans-serif';
+      ctx.fillText('حمّل تطبيق مدار:', width / 2, height - 110);
+      ctx.fillStyle = '#38bdf8';
+      ctx.font = '22px monospace';
+      ctx.fillText('muse.ai/s/sfh-thmyl-mdr-...', width / 2, height - 65);
+
+      const dataUrl = c.toDataURL('image/png');
+      if (window.AndroidBleBridge?.shareAchievementImage) {
+        window.AndroidBleBridge.shareAchievementImage(dataUrl, MADAR_SHARE_TEXT);
+      } else {
+        const a = document.createElement('a');
+        a.href = dataUrl;
+        a.download = `madar_${width}x${height}.png`;
+        a.click();
+      }
+    }
+
+    document.getElementById('btn-fb-share-vertical')?.addEventListener('click', () => shareMadarAchievementCanvas(1080, 1920));
+    document.getElementById('btn-fb-share-square')?.addEventListener('click', () => shareMadarAchievementCanvas(1080, 1080));
+    document.getElementById('btn-fb-share-app')?.addEventListener('click', () => {
+      if (window.AndroidBleBridge?.shareText) {
+        window.AndroidBleBridge.shareText(MADAR_SHARE_TEXT);
+      } else if (navigator.share) {
+        navigator.share({ text: MADAR_SHARE_TEXT }).catch(() => {});
+      }
+    });
+
+    // Periodic 60-second check for Owner unreviewed feedbacks (Backup alongside real-time listener)
+    setInterval(() => {
+      if (friendState?.isOwner && friendState?.user) {
+        window.AndroidBleBridge?.fetchAdminFeedbacks?.();
+      }
+    }, 60000);
   </script>
 </body>
 </html>

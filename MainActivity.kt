@@ -33,6 +33,7 @@ import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.DocumentChange
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.PhoneAuthCredential
@@ -59,6 +60,14 @@ class MainActivity : AppCompatActivity() {
     private var ridersListener: ListenerRegistration? = null
     private var friendsListener: ListenerRegistration? = null
     private var invitesListener: ListenerRegistration? = null
+    private var feedbackAdminListener: ListenerRegistration? = null
+    private var isVerifiedOwner: Boolean = false
+    private var isAppForeground: Boolean = false
+    private var initialFeedbackSnapshotDone: Boolean = false
+    private val knownFeedbackIds = mutableSetOf<String>()
+    private var pendingOpenAdminFeedback: Boolean = false
+    private var pendingHighlightRideId: String = ""
+    private val ownerPrefs by lazy { getSharedPreferences("madar_owner_prefs", Context.MODE_PRIVATE) }
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var pendingGeoOrigin: String? = null
     private var bluetoothGatt: BluetoothGatt? = null
@@ -705,6 +714,7 @@ class MainActivity : AppCompatActivity() {
         fun listenToMySocial(myUsernameRaw: String) {
             friendsListener?.remove()
             invitesListener?.remove()
+        feedbackAdminListener?.remove()
             val me = myUsernameRaw.trim().lowercase().replace("@", "")
             if (me.isBlank()) return
             friendsListener = firestore.collection("users").document(me).collection("friends")
@@ -1175,11 +1185,22 @@ class MainActivity : AppCompatActivity() {
                     .addOnSuccessListener { cfg ->
                         val uidsList = (cfg.get("uids") as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
                         val isAdminUid = uidsList.contains(uid) || (cfg.getBoolean(uid) == true)
+                        isVerifiedOwner = isAdminUid
+                        ownerPrefs.edit().putBoolean("is_owner", isAdminUid).apply()
                         if (isAdminUid) {
                             firestore.collection("users").document(uname).update("role", "owner", "authUid", uid)
+                            startOwnerFeedbackListener()
+                        } else {
+                            stopOwnerFeedbackListener()
                         }
                         mainHandler.post {
                             webView.evaluateJavascript("window.onOwnerVerified && window.onOwnerVerified(" + isAdminUid + ");", null)
+                            if (isAdminUid && pendingOpenAdminFeedback) {
+                                val rid = pendingHighlightRideId
+                                pendingOpenAdminFeedback = false
+                                pendingHighlightRideId = ""
+                                webView.evaluateJavascript("window.openAdminFeedbackSection && window.openAdminFeedbackSection(" + JSONObject.quote(rid) + ");", null)
+                            }
                         }
                     }
                     .addOnFailureListener {
@@ -1394,6 +1415,198 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun submitRideFeedback(payloadJson: String) {
+            ensureAuthSession { uid ->
+                try {
+                    val j = JSONObject(payloadJson)
+                    val rideId = j.optString("rideId", "").trim()
+                    if (rideId.isBlank()) return@ensureAuthSession
+                    val uname = j.optString("username", "").trim().lowercase().replace("@", "").ifBlank { "guest_$uid" }
+                    val tagsArr = j.optJSONArray("quickTags")
+                    val tagsList = mutableListOf<String>()
+                    if (tagsArr != null) {
+                        for (i in 0 until minOf(tagsArr.length(), 10)) {
+                            val t = tagsArr.optString(i, "").trim()
+                            if (t.isNotEmpty()) tagsList.add(t)
+                        }
+                    }
+                    val noteRaw = j.optString("note", "").trim()
+                    val cleanNote = noteRaw.replace(Regex("https?://\\S+"), "[رابط محذوف]").take(500)
+                    val data = hashMapOf<String, Any>(
+                        "rideId" to rideId,
+                        "username" to uname,
+                        "authUid" to uid,
+                        "createdAt" to System.currentTimeMillis(),
+                        "requestedDistanceKm" to j.optDouble("requestedDistanceKm", 0.0),
+                        "actualDistanceKm" to j.optDouble("actualDistanceKm", 0.0),
+                        "durationSec" to j.optLong("durationSec", 0L),
+                        "avgSpeedKmh" to j.optDouble("avgSpeedKmh", 0.0),
+                        "maxSpeedKmh" to j.optDouble("maxSpeedKmh", 0.0),
+                        "overallRating" to j.optInt("overallRating", 5).coerceIn(1, 5),
+                        "safetyRating" to j.optInt("safetyRating", 0).coerceIn(0, 5),
+                        "distanceAccuracyRating" to j.optInt("distanceAccuracyRating", 0).coerceIn(0, 5),
+                        "sceneryRating" to j.optInt("sceneryRating", 0).coerceIn(0, 5),
+                        "difficulty" to j.optString("difficulty", ""),
+                        "quickTags" to tagsList,
+                        "note" to cleanNote,
+                        "allowRouteImprovement" to j.optBoolean("allowRouteImprovement", true),
+                        "appVersion" to try { packageManager.getPackageInfo(packageName, 0).versionName ?: "7.3" } catch (_: Exception) { "7.3" },
+                        "reviewed" to false
+                    )
+                    firestore.collection("users").document(uname)
+                        .collection("rideFeedback").document(rideId)
+                        .set(data)
+                        .addOnSuccessListener {
+                            mainHandler.post {
+                                webView.evaluateJavascript("window.onRideFeedbackSaved && window.onRideFeedbackSaved(true, " + JSONObject.quote(rideId) + ");", null)
+                            }
+                        }
+                        .addOnFailureListener { e ->
+                            mainHandler.post {
+                                webView.evaluateJavascript("window.onRideFeedbackSaved && window.onRideFeedbackSaved(false, " + JSONObject.quote(e.localizedMessage ?: "تعذر حفظ التقييم") + ");", null)
+                            }
+                        }
+                } catch (_: Exception) {
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onRideFeedbackSaved && window.onRideFeedbackSaved(false, " + JSONObject.quote("بيانات غير صالحة") + ");", null)
+                    }
+                }
+            }
+        }
+
+        @JavascriptInterface
+        fun fetchAdminFeedbacks() {
+            ensureAuthSession {
+                firestore.collectionGroup("rideFeedback").limit(200).get()
+                    .addOnSuccessListener { snap ->
+                        var count = 0
+                        var sumOverall = 0.0
+                        var sumSafety = 0.0
+                        var cntSafety = 0
+                        var sumDist = 0.0
+                        var cntDist = 0
+                        var notesCount = 0
+                        val posTags = mutableMapOf<String, Int>()
+                        val negTags = mutableMapOf<String, Int>()
+                        val negSet = setOf("شارع مزدحم", "طريق غير آمن", "مسافة غير دقيقة", "منعطفات كثيرة", "طريق مغلق أو غير مناسب", "إرشادات غير واضحة")
+                        val items = mutableListOf<Pair<Long, JSONObject>>()
+
+                        for (doc in snap.documents) {
+                            count++
+                            val ov = (doc.getLong("overallRating") ?: 5L).toInt()
+                            val sf = (doc.getLong("safetyRating") ?: 0L).toInt()
+                            val da = (doc.getLong("distanceAccuracyRating") ?: 0L).toInt()
+                            sumOverall += ov
+                            if (sf > 0) { sumSafety += sf; cntSafety++ }
+                            if (da > 0) { sumDist += da; cntDist++ }
+
+                            val note = doc.getString("note") ?: ""
+                            if (note.isNotBlank()) notesCount++
+
+                            val tags = (doc.get("quickTags") as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
+                            for (t in tags) {
+                                if (negSet.contains(t)) negTags[t] = (negTags[t] ?: 0) + 1
+                                else posTags[t] = (posTags[t] ?: 0) + 1
+                            }
+
+                            val ts = doc.getLong("createdAt") ?: 0L
+                            val obj = JSONObject().apply {
+                                put("rideId", doc.id)
+                                put("username", doc.getString("username") ?: "")
+                                put("actualDistanceKm", doc.getDouble("actualDistanceKm") ?: 0.0)
+                                put("overallRating", ov)
+                                put("safetyRating", sf)
+                                put("note", note)
+                                put("quickTags", JSONArray(tags))
+                                put("reviewed", doc.getBoolean("reviewed") ?: false)
+                                put("createdAt", ts)
+                                put("docPath", doc.reference.path)
+                            }
+                            items.add(Pair(ts, obj))
+                        }
+                        items.sortByDescending { it.first }
+                        val notesArr = JSONArray()
+                        items.take(30).forEach { notesArr.put(it.second) }
+
+                        val topPos = JSONArray(posTags.entries.sortedByDescending { it.value }.take(4).map { "${it.key} (${it.value})" })
+                        val topNeg = JSONArray(negTags.entries.sortedByDescending { it.value }.take(4).map { "${it.key} (${it.value})" })
+
+                        val out = JSONObject().apply {
+                            put("count", count)
+                            put("notesCount", notesCount)
+                            put("avgOverall", if (count > 0) sumOverall / count else 0.0)
+                            put("avgSafety", if (cntSafety > 0) sumSafety / cntSafety else 0.0)
+                            put("avgDistAcc", if (cntDist > 0) sumDist / cntDist else 0.0)
+                            put("topPos", topPos)
+                            put("topNeg", topNeg)
+                            put("items", notesArr)
+                        }
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onAdminFeedbacksLoaded && window.onAdminFeedbacksLoaded(" + JSONObject.quote(out.toString()) + ");", null)
+                        }
+                    }
+            }
+        }
+
+        @JavascriptInterface
+        fun adminMarkFeedbackReviewed(adminUsernameRaw: String, docPath: String) {
+            val admin = adminUsernameRaw.trim().lowercase().replace("@", "")
+            if (docPath.isBlank()) return
+            firestore.document(docPath).update("reviewed", true, "reviewedAt", System.currentTimeMillis())
+                .addOnSuccessListener {
+                    writeAdminLog(admin, "review_feedback", docPath, "تمت مراجعة تقييم رحلة")
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onAdminActionResult && window.onAdminActionResult(true, " + JSONObject.quote("تم وضع علامة تمت المراجعة ✅") + ");", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun getOwnerNotifSettings(): String {
+            val obj = JSONObject().apply {
+                put("notifyNewFeedback", ownerPrefs.getBoolean("notify_new_feedback", true))
+                put("notifyShowNoteSnippet", ownerPrefs.getBoolean("notify_show_snippet", true))
+            }
+            return obj.toString()
+        }
+
+        @JavascriptInterface
+        fun saveOwnerNotifSettings(notifyNew: Boolean, showSnippet: Boolean) {
+            ownerPrefs.edit()
+                .putBoolean("notify_new_feedback", notifyNew)
+                .putBoolean("notify_show_snippet", showSnippet)
+                .apply()
+        }
+
+        @JavascriptInterface
+        fun sendTestOwnerFeedbackNotification() {
+            if (!isVerifiedOwner) return
+            val obj = JSONObject().apply {
+                put("rideId", "test_ride")
+                put("username", "darrag_test")
+                put("overallRating", 5)
+                put("safetyRating", 5)
+                put("noteSnippet", "إشعار تجريبي للتأكد من عمل تنبيهات تقييمات مدار بنجاح")
+                put("isTest", true)
+            }
+            mainHandler.post {
+                webView.evaluateJavascript("window.onNewRideFeedbackAlert && window.onNewRideFeedbackAlert(" + JSONObject.quote(obj.toString()) + ");", null)
+            }
+            showOwnerFeedbackNotification(
+                "تقييم رحلة جديد في مدار ⭐",
+                "@darrag_test قيّم رحلته 5/5 • إشعار تجريبي",
+                "test_ride"
+            )
+        }
+
+        @JavascriptInterface
+        fun logoutOwnerCleanup() {
+            isVerifiedOwner = false
+            ownerPrefs.edit().putBoolean("is_owner", false).apply()
+            stopOwnerFeedbackListener()
+        }
+
+        @JavascriptInterface
         fun getAppVersion(): String {
             return try {
                 packageManager.getPackageInfo(packageName, 0).versionName ?: "5.0"
@@ -1473,8 +1686,30 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        handleAdminFeedbackIntent(intent)
         webView.loadUrl("file:///android_asset/index.html")
         requestNotificationPermissionIfNeeded()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleAdminFeedbackIntent(intent)
+        if (isVerifiedOwner && pendingOpenAdminFeedback) {
+            val rid = pendingHighlightRideId
+            pendingOpenAdminFeedback = false
+            pendingHighlightRideId = ""
+            mainHandler.post {
+                webView.evaluateJavascript("window.openAdminFeedbackSection && window.openAdminFeedbackSection(" + JSONObject.quote(rid) + ");", null)
+            }
+        }
+    }
+
+    private fun handleAdminFeedbackIntent(intent: Intent?) {
+        if (intent?.getBooleanExtra("open_admin_feedback", false) == true) {
+            pendingOpenAdminFeedback = true
+            pendingHighlightRideId = intent.getStringExtra("highlight_ride_id") ?: ""
+        }
     }
 
     private fun requestNotificationPermissionIfNeeded() {
@@ -1776,8 +2011,14 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    override fun onPause() {
+        isAppForeground = false
+        super.onPause()
+    }
+
     override fun onResume() {
         super.onResume()
+        isAppForeground = true
         val now = System.currentTimeMillis()
         if (now - lastUpdateCheckMs > 10000L) {
             lastUpdateCheckMs = now
@@ -1793,8 +2034,108 @@ class MainActivity : AppCompatActivity() {
         super.onDestroy()
     }
 
+    private fun stopOwnerFeedbackListener() {
+        feedbackAdminListener?.remove()
+        feedbackAdminListener = null
+        initialFeedbackSnapshotDone = false
+        knownFeedbackIds.clear()
+        mainHandler.post {
+            webView.evaluateJavascript("window.onOwnerFeedbackBadgeUpdate && window.onOwnerFeedbackBadgeUpdate(0);", null)
+        }
+    }
+
+    private fun startOwnerFeedbackListener() {
+        if (feedbackAdminListener != null) return
+        initialFeedbackSnapshotDone = false
+        knownFeedbackIds.clear()
+        feedbackAdminListener = firestore.collectionGroup("rideFeedback")
+            .addSnapshotListener { snap, err ->
+                if (err != null || snap == null) return@addSnapshotListener
+                var unreviewed = 0
+                for (doc in snap.documents) {
+                    if (doc.getBoolean("reviewed") != true) unreviewed++
+                }
+                mainHandler.post {
+                    webView.evaluateJavascript("window.onOwnerFeedbackBadgeUpdate && window.onOwnerFeedbackBadgeUpdate($unreviewed);", null)
+                }
+                if (!initialFeedbackSnapshotDone) {
+                    for (doc in snap.documents) knownFeedbackIds.add(doc.id)
+                    initialFeedbackSnapshotDone = true
+                    return@addSnapshotListener
+                }
+                val notifyEnabled = ownerPrefs.getBoolean("notify_new_feedback", true)
+                val showSnippet = ownerPrefs.getBoolean("notify_show_snippet", true)
+                for (dc in snap.documentChanges) {
+                    if (dc.type == DocumentChange.Type.ADDED) {
+                        val doc = dc.document
+                        if (knownFeedbackIds.contains(doc.id)) continue
+                        knownFeedbackIds.add(doc.id)
+                        if (doc.getBoolean("reviewed") == true || !notifyEnabled) continue
+                        val uname = doc.getString("username") ?: "user"
+                        val rating = (doc.getLong("overallRating") ?: 5L).toInt()
+                        val safety = (doc.getLong("safetyRating") ?: 0L).toInt()
+                        val rawNote = (doc.getString("note") ?: "").trim()
+                        val snippet = if (showSnippet && rawNote.isNotBlank()) rawNote.take(80) else ""
+                        val obj = JSONObject().apply {
+                            put("rideId", doc.id)
+                            put("username", uname)
+                            put("overallRating", rating)
+                            put("safetyRating", safety)
+                            put("noteSnippet", snippet)
+                            put("docPath", doc.reference.path)
+                        }
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onNewRideFeedbackAlert && window.onNewRideFeedbackAlert(" + JSONObject.quote(obj.toString()) + ");", null)
+                        }
+                        if (!isAppForeground) {
+                            val title = if (safety in 1..2) "تنبيه أمان في مسار مدار ⚠️" else "تقييم رحلة جديد في مدار ⭐"
+                            val bodyText = if (snippet.isNotBlank()) "@$uname قيّم رحلته $rating/5 • $snippet" else "@$uname قيّم رحلته $rating/5"
+                            showOwnerFeedbackNotification(title, bodyText, doc.id)
+                        }
+                    }
+                }
+            }
+    }
+
+    private fun showOwnerFeedbackNotification(title: String, bodyText: String, rideId: String) {
+        showMadarFeedbackNotification(this, title, bodyText, rideId)
+    }
+
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (webView.canGoBack()) webView.goBack() else super.onBackPressed()
     }
 }
+
+fun showMadarFeedbackNotification(ctx: Context, title: String, bodyText: String, rideId: String) {
+    try {
+        val channelId = "madar_feedback_alerts"
+        val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val ch = NotificationChannel(channelId, "تقييمات مدار", NotificationManager.IMPORTANCE_HIGH)
+            nm.createNotificationChannel(ch)
+        }
+        val intent = Intent(ctx, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            putExtra("open_admin_feedback", true)
+            putExtra("highlight_ride_id", rideId)
+        }
+        val pi = PendingIntent.getActivity(
+            ctx,
+            (System.currentTimeMillis() % 100000).toInt(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notif = NotificationCompat.Builder(ctx, channelId)
+            .setSmallIcon(android.R.drawable.ic_dialog_info)
+            .setContentTitle(title)
+            .setContentText(bodyText)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(bodyText))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+        nm.notify(5000 + (rideId.hashCode() and 0x7fff), notif)
+    } catch (_: Exception) {}
+}
+

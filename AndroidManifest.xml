@@ -33,6 +33,7 @@
         <activity
             android:name=".MainActivity"
             android:exported="true"
+            android:launchMode="singleTop"
             android:label="مدار"
             android:configChanges="orientation|screenSize|keyboardHidden">
             <intent-filter>
