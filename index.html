@@ -260,6 +260,7 @@
                 <span>مواجهة السير</span>
               </div>
               <span id="live-seg-badge" class="hidden text-sm sm:text-base font-black px-3.5 py-1 rounded-full text-white border-2 border-white/45 shadow-lg">الخط 1</span>
+              <span id="fs-friend-pill" class="hidden text-xs sm:text-sm font-black px-3 py-1 rounded-full bg-orange-500/25 text-orange-200 border border-orange-400/50 shadow flex items-center gap-1.5"><i data-lucide="users" class="w-3.5 h-3.5 text-orange-300"></i><span id="fs-friend-pill-text">متصل</span></span>
             </div>
 
             <!-- Left Side: Translucent Action Orbs -->
@@ -275,6 +276,9 @@
               </button>
               <button id="btn-recenter" type="button" title="توسيط موقعي" class="liquid-glass-orb w-11 h-11 rounded-full flex items-center justify-center text-sky-300 cursor-pointer">
                 <i data-lucide="crosshair" class="w-5 h-5"></i>
+              </button>
+              <button id="btn-fs-friends" type="button" title="رحلة مع صديق" class="liquid-glass-orb w-11 h-11 rounded-full flex items-center justify-center text-orange-300 cursor-pointer">
+                <i data-lucide="users" class="w-5 h-5"></i>
               </button>
               <button id="btn-overview-fs" type="button" title="عرض المسار كامل" class="liquid-glass-orb w-11 h-11 rounded-full flex items-center justify-center text-emerald-300 cursor-pointer">
                 <i data-lucide="maximize-2" class="w-5 h-5"></i>
@@ -414,6 +418,12 @@
         <button id="btn-open-ai" type="button" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-l from-indigo-600/90 to-sky-600/90 hover:brightness-110 border border-sky-400/40 text-white font-extrabold text-xs sm:text-sm shadow-lg shadow-indigo-500/20 flex items-center justify-center gap-2 transition cursor-pointer">
           <i data-lucide="sparkles" class="w-4 h-4 text-amber-300"></i>
           <span>مساعد الذكاء الاصطناعي لتحسين المسار</span>
+        </button>
+
+        <!-- Ride with a Friend Button -->
+        <button id="btn-open-friends" type="button" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-l from-orange-500/90 to-amber-500/90 hover:brightness-110 border border-orange-300/40 text-slate-950 font-black text-xs sm:text-sm shadow-lg shadow-orange-500/20 flex items-center justify-center gap-2 transition cursor-pointer">
+          <i data-lucide="users" class="w-4 h-4"></i>
+          <span id="btn-open-friends-label">رحلة مع صديق (مشاركة المسار والموقع)</span>
         </button>
 
         <!-- Start Ride Inside App Button -->
@@ -619,6 +629,83 @@
             </button>
           </div>
         </div>
+
+  <!-- Ride With a Friend Modal -->
+  <div id="friends-modal" class="hidden fixed inset-0 z-[10001] bg-slate-950/75 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
+    <div class="liquid-glass-card rounded-[28px] max-w-md w-full p-5 space-y-4 text-white max-h-[88vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-white/15 pb-3">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-2xl bg-gradient-to-br from-orange-500 to-amber-500 flex items-center justify-center text-slate-950 shadow-lg shadow-orange-500/30">
+            <i data-lucide="users" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-black text-white">رحلة مع صديق</h3>
+            <p class="text-[11px] text-orange-200">امشوا في نفس المسار وشاهدوا بعض على الخريطة</p>
+          </div>
+        </div>
+        <button id="btn-close-friends" type="button" class="text-xs text-white/75 hover:text-white px-2.5 py-1 rounded-lg bg-white/10 cursor-pointer">إغلاق</button>
+      </div>
+
+      <!-- Rider Name -->
+      <div class="space-y-1.5">
+        <label for="friend-my-name" class="text-xs font-bold text-white/85 block">اسمك الذي يظهر لصديقك:</label>
+        <input id="friend-my-name" type="text" maxlength="20" placeholder="مثلاً: ريان" class="w-full bg-slate-950/60 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-400" />
+      </div>
+
+      <!-- Active Room Card (when connected) -->
+      <div id="friend-active-room-card" class="hidden bg-orange-500/15 border border-orange-400/40 rounded-2xl p-3.5 space-y-2.5">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-orange-200">كود الرحلة النشط:</span>
+          <span id="friend-active-code" class="text-xl font-mono font-black tracking-widest text-amber-300">------</span>
+        </div>
+        <div class="flex items-center gap-2">
+          <button id="btn-copy-room-code" type="button" class="flex-1 py-2 px-3 rounded-xl bg-white/15 hover:bg-white/25 text-xs font-bold text-white flex items-center justify-center gap-1.5 cursor-pointer">
+            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+            <span>نسخ الكود</span>
+          </button>
+          <button id="btn-share-room-code" type="button" class="flex-1 py-2 px-3 rounded-xl bg-orange-500 hover:bg-orange-400 text-xs font-black text-slate-950 flex items-center justify-center gap-1.5 cursor-pointer">
+            <i data-lucide="share-2" class="w-3.5 h-3.5"></i>
+            <span>مشاركة الدعوة</span>
+          </button>
+        </div>
+        <button id="btn-leave-room" type="button" class="w-full py-2 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/35 text-xs font-bold text-rose-200 cursor-pointer">
+          مغادرة الرحلة الجماعية
+        </button>
+      </div>
+
+      <!-- Create / Join Controls (when not connected) -->
+      <div id="friend-setup-controls" class="space-y-3">
+        <button id="btn-create-room" type="button" class="w-full py-3 px-4 rounded-2xl bg-gradient-to-r from-orange-500 to-amber-500 hover:brightness-110 text-slate-950 font-black text-sm flex items-center justify-center gap-2 shadow-lg shadow-orange-500/25 cursor-pointer">
+          <i data-lucide="plus-circle" class="w-4 h-4"></i>
+          <span>إنشاء كود رحلة ومشاركة مساري</span>
+        </button>
+
+        <div class="flex items-center gap-2 text-[11px] text-white/50">
+          <div class="flex-1 h-px bg-white/15"></div>
+          <span>أو انضم لصديق</span>
+          <div class="flex-1 h-px bg-white/15"></div>
+        </div>
+
+        <div class="flex items-center gap-2">
+          <input id="friend-join-code" type="text" inputmode="numeric" maxlength="6" placeholder="أدخل الكود (6 أرقام)" class="flex-1 bg-slate-950/60 border border-white/20 rounded-xl px-3 py-2.5 text-sm font-mono text-center tracking-widest text-white focus:outline-none focus:border-sky-400" />
+          <button id="btn-join-room" type="button" class="py-2.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs sm:text-sm shrink-0 cursor-pointer">
+            انضمام
+          </button>
+        </div>
+      </div>
+
+      <!-- Live Connected Friends List -->
+      <div class="space-y-2 pt-1 border-t border-white/15">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-bold text-white/80">الأصدقاء في المسار:</span>
+          <span id="friends-count-badge" class="text-[11px] font-bold px-2 py-0.5 rounded-full bg-white/10 text-white/75">0 متصل</span>
+        </div>
+        <div id="friends-live-list" class="space-y-2 text-xs text-white/70">
+          <p class="text-center text-white/50 py-2">أنشئ كود رحلة أو انضم لكود صديقك لمتابعة موقعه مباشرة.</p>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- In-Ride Reroute Modal (Liquid Glass) -->
   <div id="fs-reroute-modal" class="hidden fixed inset-0 z-[10000] bg-slate-950/65 backdrop-blur-md flex items-center justify-center p-4">
@@ -2010,7 +2097,7 @@
       riddenLayer.setLatLngs([]);
 
       const latLngs = routeData.geometry.coordinates.map(c => [c[1], c[0]]);
-      lastRouteArgs = { routeData, isFallback };
+      lastRouteArgs = { routeData, isFallback, waypoints };
       if (mbMap && isVector3DActive()) syncMapboxRoute();
       if (latLngs.length > 0) {
         try {
@@ -2358,6 +2445,7 @@
         }
       }
       state.ride.lastPos = [lat, lng];
+      if (typeof pushMyLocationToRoom === "function") pushMyLocationToRoom(lat, lng, state.currentBearing || 0, state.ride.currentSpeedKmh || 0);
       state.ride.lastTimeMs = nowMs;
       state.ride.riddenCoords.push([lat, lng]);
       riddenLayer.setLatLngs(state.ride.riddenCoords);
@@ -3284,6 +3372,350 @@ ${trkpts}
         window.AndroidBleBridge.checkAppUpdateSilent();
       }
     }, 2500);
+
+    // ==================== Ride With a Friend (Live Sync) ====================
+    const friendState = {
+      riderId: localStorage.getItem('madar_rider_id') || ('r_' + Math.random().toString(36).slice(2, 10)),
+      myName: localStorage.getItem('madar_rider_name') || 'دراج',
+      roomCode: null,
+      lastPushMs: 0,
+      riders: []
+    };
+    localStorage.setItem('madar_rider_id', friendState.riderId);
+
+    const friendMbMarkers = {};
+    const friendLfMarkers = {};
+
+    const elFriendsModal = document.getElementById('friends-modal');
+    const elFriendMyName = document.getElementById('friend-my-name');
+    const elFriendActiveCard = document.getElementById('friend-active-room-card');
+    const elFriendSetupControls = document.getElementById('friend-setup-controls');
+    const elFriendActiveCode = document.getElementById('friend-active-code');
+    const elFriendJoinCode = document.getElementById('friend-join-code');
+    const elFriendsLiveList = document.getElementById('friends-live-list');
+    const elFriendsCountBadge = document.getElementById('friends-count-badge');
+    const elBtnOpenFriendsLabel = document.getElementById('btn-open-friends-label');
+    const elFsFriendPill = document.getElementById('fs-friend-pill');
+    const elFsFriendPillText = document.getElementById('fs-friend-pill-text');
+
+    if (elFriendMyName) {
+      elFriendMyName.value = friendState.myName;
+      elFriendMyName.addEventListener('change', () => {
+        const val = elFriendMyName.value.trim() || 'دراج';
+        friendState.myName = val;
+        localStorage.setItem('madar_rider_name', val);
+      });
+    }
+
+    function openFriendsModal() {
+      if (elFriendsModal) {
+        elFriendsModal.classList.remove('hidden');
+        if (typeof lucide !== 'undefined') lucide.createIcons();
+      }
+    }
+    document.getElementById('btn-open-friends')?.addEventListener('click', openFriendsModal);
+    document.getElementById('btn-fs-friends')?.addEventListener('click', openFriendsModal);
+    document.getElementById('btn-close-friends')?.addEventListener('click', () => {
+      elFriendsModal?.classList.add('hidden');
+    });
+
+    function updateFriendsRoomUi() {
+      if (friendState.roomCode) {
+        elFriendActiveCard?.classList.remove('hidden');
+        elFriendSetupControls?.classList.add('hidden');
+        if (elFriendActiveCode) elFriendActiveCode.textContent = friendState.roomCode;
+        if (elBtnOpenFriendsLabel) elBtnOpenFriendsLabel.textContent = `رحلة جماعية نشطة (${friendState.roomCode})`;
+      } else {
+        elFriendActiveCard?.classList.add('hidden');
+        elFriendSetupControls?.classList.remove('hidden');
+        if (elBtnOpenFriendsLabel) elBtnOpenFriendsLabel.textContent = 'رحلة مع صديق (مشاركة المسار والموقع)';
+        elFsFriendPill?.classList.add('hidden');
+      }
+    }
+
+    function pushMyLocationToRoom(lat, lng, bearing = 0, speedKmh = 0, force = false) {
+      if (!friendState.roomCode) return;
+      const now = Date.now();
+      if (!force && now - friendState.lastPushMs < 2000) return;
+      friendState.lastPushMs = now;
+      if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.updateMyRiderLocation === 'function') {
+        window.AndroidBleBridge.updateMyRiderLocation(
+          friendState.roomCode,
+          friendState.riderId,
+          friendState.myName || 'دراج',
+          Number(lat),
+          Number(lng),
+          Number(bearing || 0),
+          Number(speedKmh || 0)
+        );
+      }
+    }
+
+    function clearAllFriendMarkers() {
+      Object.keys(friendMbMarkers).forEach(id => {
+        try { friendMbMarkers[id].remove(); } catch (e) {}
+        delete friendMbMarkers[id];
+      });
+      Object.keys(friendLfMarkers).forEach(id => {
+        try { map.removeLayer(friendLfMarkers[id]); } catch (e) {}
+        delete friendLfMarkers[id];
+      });
+    }
+
+    function formatDistShort(km) {
+      if (km < 1) return `${Math.round(km * 1000)} م`;
+      return `${km.toFixed(1)} كم`;
+    }
+
+    function focusOnFriend(lat, lng) {
+      elFriendsModal?.classList.add('hidden');
+      state.ride.followMap = false;
+      if (mbMap && isVector3DActive()) {
+        mbMap.easeTo({ center: [lng, lat], zoom: Math.max(mbMap.getZoom(), 16.5), duration: 700 });
+      } else {
+        map.setView([lat, lng], Math.max(map.getZoom(), 16), { animate: true });
+      }
+    }
+
+    function renderFriendMarkers(riders) {
+      const others = (riders || []).filter(r => r.riderId !== friendState.riderId && r.lat && r.lng);
+      const activeIds = new Set(others.map(r => r.riderId));
+
+      Object.keys(friendMbMarkers).forEach(id => {
+        if (!activeIds.has(id)) {
+          try { friendMbMarkers[id].remove(); } catch (e) {}
+          delete friendMbMarkers[id];
+        }
+      });
+      Object.keys(friendLfMarkers).forEach(id => {
+        if (!activeIds.has(id)) {
+          try { map.removeLayer(friendLfMarkers[id]); } catch (e) {}
+          delete friendLfMarkers[id];
+        }
+      });
+
+      const myLat = (state.ride.lastPos && state.ride.lastPos[0]) || state.startLat;
+      const myLng = (state.ride.lastPos && state.ride.lastPos[1]) || state.startLng;
+
+      others.forEach(r => {
+        const distKm = haversineKm(myLat, myLng, r.lat, r.lng);
+        const distLabel = formatDistShort(distKm);
+        const safeName = String(r.name || 'صديق').replace(/[<>&"']/g, '');
+
+        // MapLibre 3D Marker
+        if (mbMap && typeof maplibregl !== 'undefined') {
+          if (!friendMbMarkers[r.riderId]) {
+            const el = document.createElement('div');
+            el.style.cssText = 'display:flex;flex-direction:column;align-items:center;pointer-events:auto;cursor:pointer;';
+            el.innerHTML = `
+              <div style="background:rgba(15,23,42,0.88);color:#fed7aa;border:1.5px solid #fb923c;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap;box-shadow:0 4px 12px rgba(0,0,0,0.45);margin-bottom:4px;">${safeName} • ${distLabel}</div>
+              <div style="width:26px;height:26px;border-radius:999px;background:linear-gradient(135deg,#f97316,#f59e0b);border:2.5px solid #fff;box-shadow:0 0 16px rgba(249,115,22,0.9);display:flex;align-items:center;justify-content:center;color:#0f172a;font-size:13px;font-weight:900;">🚴</div>
+            `;
+            el.addEventListener('click', () => focusOnFriend(r.lat, r.lng));
+            friendMbMarkers[r.riderId] = new maplibregl.Marker({ element: el, anchor: 'bottom' })
+              .setLngLat([r.lng, r.lat])
+              .addTo(mbMap);
+          } else {
+            friendMbMarkers[r.riderId].setLngLat([r.lng, r.lat]);
+            const lbl = friendMbMarkers[r.riderId].getElement().firstElementChild;
+            if (lbl) lbl.textContent = `${safeName} • ${distLabel}`;
+          }
+        }
+
+        // Leaflet 2D Marker
+        const lfHtml = `
+          <div style="display:flex;flex-direction:column;align-items:center;transform:translate(-50%,-100%);">
+            <div style="background:rgba(15,23,42,0.9);color:#fed7aa;border:1.5px solid #fb923c;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:800;white-space:nowrap;margin-bottom:3px;">${safeName} • ${distLabel}</div>
+            <div style="width:24px;height:24px;border-radius:999px;background:#f97316;border:2px solid #fff;box-shadow:0 0 12px rgba(249,115,22,0.85);display:flex;align-items:center;justify-content:center;font-size:12px;">🚴</div>
+          </div>
+        `;
+        const lfIcon = L.divIcon({ className: '', html: lfHtml, iconSize: [0, 0] });
+        if (!friendLfMarkers[r.riderId]) {
+          friendLfMarkers[r.riderId] = L.marker([r.lat, r.lng], { icon: lfIcon }).addTo(map);
+        } else {
+          friendLfMarkers[r.riderId].setLatLng([r.lat, r.lng]);
+          friendLfMarkers[r.riderId].setIcon(lfIcon);
+        }
+      });
+
+      // Update modal list & HUD pill
+      if (elFriendsCountBadge) elFriendsCountBadge.textContent = `${others.length} متصل`;
+      if (elFsFriendPill && elFsFriendPillText) {
+        if (friendState.roomCode && others.length > 0) {
+          const first = others[0];
+          const d = formatDistShort(haversineKm(myLat, myLng, first.lat, first.lng));
+          elFsFriendPillText.textContent = others.length === 1 ? `${first.name}: ${d}` : `${others.length} أصدقاء في المسار`;
+          elFsFriendPill.classList.remove('hidden');
+        } else if (friendState.roomCode) {
+          elFsFriendPillText.textContent = `كود: ${friendState.roomCode}`;
+          elFsFriendPill.classList.remove('hidden');
+        } else {
+          elFsFriendPill.classList.add('hidden');
+        }
+      }
+
+      if (elFriendsLiveList) {
+        if (others.length === 0) {
+          elFriendsLiveList.innerHTML = `<p class="text-center text-white/50 py-2">${friendState.roomCode ? 'في انتظار انضمام صديقك...' : 'أنشئ كود رحلة أو انضم لكود صديقك لمتابعة موقعه مباشرة.'}</p>`;
+        } else {
+          elFriendsLiveList.innerHTML = others.map(r => {
+            const d = formatDistShort(haversineKm(myLat, myLng, r.lat, r.lng));
+            const spd = Math.round(r.speedKmh || 0);
+            const safeName = String(r.name || 'صديق').replace(/[<>&"']/g, '');
+            return `
+              <div class="flex items-center justify-between gap-2 bg-slate-950/55 border border-white/15 rounded-xl px-3 py-2">
+                <div>
+                  <div class="font-black text-orange-300 text-xs">${safeName}</div>
+                  <div class="text-[11px] text-white/70">يبعد ${d} • ${spd} كم/س</div>
+                </div>
+                <button type="button" onclick="focusOnFriend(${r.lat}, ${r.lng})" class="px-2.5 py-1.5 rounded-lg bg-orange-500/20 hover:bg-orange-500/35 border border-orange-400/40 text-[11px] font-bold text-orange-200 cursor-pointer">
+                  شوفه بالخريطة
+                </button>
+              </div>
+            `;
+          }).join('');
+        }
+      }
+    }
+
+    window.onRideRoomCreated = (code) => {
+      friendState.roomCode = code;
+      updateFriendsRoomUi();
+      if (typeof window.AndroidBleBridge !== 'undefined') {
+        window.AndroidBleBridge.listenToRoomRiders(code);
+      }
+      const pos = state.ride.lastPos || [state.startLat, state.startLng];
+      pushMyLocationToRoom(pos[0], pos[1], state.currentBearing || 0, state.ride.currentSpeedKmh || 0, true);
+      showToast(`تم إنشاء رحلة بكود: ${code}`, 'success');
+    };
+
+    window.onRideRoomJoined = (code, hostName, routeJson) => {
+      try {
+        const parsed = JSON.parse(routeJson);
+        if (!parsed || !parsed.routeData) {
+          showToast('بيانات المسار غير مكتملة', 'error');
+          return;
+        }
+        friendState.roomCode = code;
+        updateFriendsRoomUi();
+        if (parsed.startLat && parsed.startLng) {
+          updateStartPoint(parsed.startLat, parsed.startLng, `مسار ${hostName}`);
+        }
+        renderRoute(parsed.routeData, parsed.waypoints || [], false);
+        const coords = parsed.routeData.geometry.coordinates;
+        if (coords && coords.length > 1) {
+          if (mbMap && isVector3DActive()) {
+            const b = coords.reduce((acc, c) => acc.extend(c), new maplibregl.LngLatBounds(coords[0], coords[0]));
+            mbMap.fitBounds(b, { padding: 50, pitch: 0, duration: 900 });
+          } else {
+            map.fitBounds(L.latLngBounds(coords.map(c => [c[1], c[0]])), { padding: [35, 35] });
+          }
+        }
+        if (typeof window.AndroidBleBridge !== 'undefined') {
+          window.AndroidBleBridge.listenToRoomRiders(code);
+        }
+        if (navigator.geolocation) {
+          navigator.geolocation.getCurrentPosition(p => {
+            pushMyLocationToRoom(p.coords.latitude, p.coords.longitude, 0, 0, true);
+          }, () => {
+            pushMyLocationToRoom(state.startLat, state.startLng, 0, 0, true);
+          }, { enableHighAccuracy: true, timeout: 4000 });
+        } else {
+          pushMyLocationToRoom(state.startLat, state.startLng, 0, 0, true);
+        }
+        showToast(`انضممت لمسار ${hostName}!`, 'success');
+      } catch (e) {
+        showToast('تعذر تحميل المسار المشترك', 'error');
+      }
+    };
+
+    window.onRideRoomError = (msg) => {
+      showToast(msg || 'حدث خطأ في الاتصال بالرحلة', 'error');
+    };
+
+    window.onFriendRidersUpdate = (jsonStr) => {
+      try {
+        friendState.riders = JSON.parse(jsonStr) || [];
+        renderFriendMarkers(friendState.riders);
+      } catch (e) {}
+    };
+
+    document.getElementById('btn-create-room')?.addEventListener('click', () => {
+      if (!lastRouteArgs || !lastRouteArgs.routeData) {
+        showToast('ولّد مساراً دائرياً أولاً ثم أنشئ كود الرحلة', 'error');
+        return;
+      }
+      if (typeof window.AndroidBleBridge === 'undefined' || typeof window.AndroidBleBridge.createRideRoom !== 'function') {
+        showToast('ميزة الرحلة الجماعية متاحة داخل تطبيق الأندرويد APK', 'info');
+        return;
+      }
+      const name = (elFriendMyName?.value || 'دراج').trim() || 'دراج';
+      friendState.myName = name;
+      localStorage.setItem('madar_rider_name', name);
+      const code = String(Math.floor(100000 + Math.random() * 900000));
+      const payload = JSON.stringify({
+        routeData: lastRouteArgs.routeData,
+        waypoints: lastRouteArgs.waypoints || [],
+        startLat: state.startLat,
+        startLng: state.startLng
+      });
+      showToast('جاري إنشاء غرفة الرحلة...', 'info');
+      window.AndroidBleBridge.createRideRoom(code, name, payload);
+    });
+
+    document.getElementById('btn-join-room')?.addEventListener('click', () => {
+      const code = (elFriendJoinCode?.value || '').trim();
+      if (code.length < 4) {
+        showToast('أدخل كود الرحلة الصحيح', 'error');
+        return;
+      }
+      if (typeof window.AndroidBleBridge === 'undefined' || typeof window.AndroidBleBridge.joinRideRoom !== 'function') {
+        showToast('ميزة الرحلة الجماعية متاحة داخل تطبيق الأندرويد APK', 'info');
+        return;
+      }
+      const name = (elFriendMyName?.value || 'دراج').trim() || 'دراج';
+      friendState.myName = name;
+      localStorage.setItem('madar_rider_name', name);
+      showToast('جاري الانضمام لمسار صديقك...', 'info');
+      window.AndroidBleBridge.joinRideRoom(code);
+    });
+
+    document.getElementById('btn-copy-room-code')?.addEventListener('click', async () => {
+      if (!friendState.roomCode) return;
+      try {
+        await navigator.clipboard.writeText(friendState.roomCode);
+        showToast(`تم نسخ الكود: ${friendState.roomCode}`, 'success');
+      } catch (e) {
+        showToast(`الكود: ${friendState.roomCode}`, 'info');
+      }
+    });
+
+    document.getElementById('btn-share-room-code')?.addEventListener('click', async () => {
+      if (!friendState.roomCode) return;
+      const text = `انضم معي في مسار الدراجة على تطبيق مدار!
+كود الرحلة: ${friendState.roomCode}`;
+      if (navigator.share) {
+        try { await navigator.share({ title: 'دعوة رحلة مدار', text }); return; } catch (e) {}
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+        showToast('تم نسخ رسالة الدعوة!', 'success');
+      } catch (e) {}
+    });
+
+    document.getElementById('btn-leave-room')?.addEventListener('click', () => {
+      const oldCode = friendState.roomCode;
+      friendState.roomCode = null;
+      friendState.riders = [];
+      clearAllFriendMarkers();
+      updateFriendsRoomUi();
+      renderFriendMarkers([]);
+      if (oldCode && typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.leaveRideRoom === 'function') {
+        window.AndroidBleBridge.leaveRideRoom(oldCode, friendState.riderId);
+      }
+      showToast('تمت مغادرة الرحلة الجماعية', 'info');
+    });
+
   </script>
 </body>
 </html>

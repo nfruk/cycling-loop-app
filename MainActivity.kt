@@ -28,6 +28,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.google.firebase.analytics.FirebaseAnalytics
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.ListenerRegistration
+import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
 import java.io.FileOutputStream
@@ -39,6 +42,8 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var webView: WebView
     private lateinit var firebaseAnalytics: FirebaseAnalytics
+    private val firestore by lazy { FirebaseFirestore.getInstance() }
+    private var ridersListener: ListenerRegistration? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var pendingGeoOrigin: String? = null
     private var bluetoothGatt: BluetoothGatt? = null
@@ -89,6 +94,116 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun downloadAndInstallUpdate(apkUrl: String) {
             downloadApkAndInstall(apkUrl)
+        }
+
+
+        @JavascriptInterface
+        fun createRideRoom(roomCode: String, hostName: String, routeJson: String) {
+            val data = hashMapOf(
+                "roomCode" to roomCode,
+                "hostName" to hostName,
+                "routeJson" to routeJson,
+                "createdAt" to System.currentTimeMillis()
+            )
+            firestore.collection("rooms").document(roomCode)
+                .set(data)
+                .addOnSuccessListener {
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onRideRoomCreated && window.onRideRoomCreated(" + JSONObject.quote(roomCode) + ");", null)
+                    }
+                }
+                .addOnFailureListener { e ->
+                    val msg = e.localizedMessage ?: "تعذر إنشاء الغرفة، تأكد من تفعيل Firestore في Firebase"
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onRideRoomError && window.onRideRoomError(" + JSONObject.quote(msg) + ");", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun joinRideRoom(roomCode: String) {
+            firestore.collection("rooms").document(roomCode)
+                .get()
+                .addOnSuccessListener { doc ->
+                    if (doc != null && doc.exists()) {
+                        val hostName = doc.getString("hostName") ?: "صديق"
+                        val routeJson = doc.getString("routeJson") ?: ""
+                        mainHandler.post {
+                            webView.evaluateJavascript(
+                                "window.onRideRoomJoined && window.onRideRoomJoined(" +
+                                    JSONObject.quote(roomCode) + "," +
+                                    JSONObject.quote(hostName) + "," +
+                                    JSONObject.quote(routeJson) + ");",
+                                null
+                            )
+                        }
+                    } else {
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onRideRoomError && window.onRideRoomError(" + JSONObject.quote("لم يتم العثور على رحلة بهذا الكود") + ");", null)
+                        }
+                    }
+                }
+                .addOnFailureListener { e ->
+                    val msg = e.localizedMessage ?: "تعذر الانضمام للرحلة"
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onRideRoomError && window.onRideRoomError(" + JSONObject.quote(msg) + ");", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun updateMyRiderLocation(roomCode: String, riderId: String, riderName: String, lat: Double, lng: Double, bearing: Double, speedKmh: Double) {
+            if (roomCode.isBlank() || riderId.isBlank()) return
+            val payload = hashMapOf(
+                "riderId" to riderId,
+                "name" to riderName,
+                "lat" to lat,
+                "lng" to lng,
+                "bearing" to bearing,
+                "speedKmh" to speedKmh,
+                "updatedAt" to System.currentTimeMillis()
+            )
+            firestore.collection("rooms").document(roomCode)
+                .collection("riders").document(riderId)
+                .set(payload)
+        }
+
+        @JavascriptInterface
+        fun listenToRoomRiders(roomCode: String) {
+            ridersListener?.remove()
+            if (roomCode.isBlank()) return
+            ridersListener = firestore.collection("rooms").document(roomCode)
+                .collection("riders")
+                .addSnapshotListener { snap, err ->
+                    if (err != null || snap == null) return@addSnapshotListener
+                    val arr = JSONArray()
+                    for (doc in snap.documents) {
+                        val obj = JSONObject()
+                        obj.put("riderId", doc.getString("riderId") ?: doc.id)
+                        obj.put("name", doc.getString("name") ?: "صديق")
+                        obj.put("lat", doc.getDouble("lat") ?: 0.0)
+                        obj.put("lng", doc.getDouble("lng") ?: 0.0)
+                        obj.put("bearing", doc.getDouble("bearing") ?: 0.0)
+                        obj.put("speedKmh", doc.getDouble("speedKmh") ?: 0.0)
+                        obj.put("updatedAt", doc.getLong("updatedAt") ?: 0L)
+                        arr.put(obj)
+                    }
+                    val jsonStr = arr.toString()
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onFriendRidersUpdate && window.onFriendRidersUpdate(" + JSONObject.quote(jsonStr) + ");", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun leaveRideRoom(roomCode: String, riderId: String) {
+            ridersListener?.remove()
+            ridersListener = null
+            if (roomCode.isNotBlank() && riderId.isNotBlank()) {
+                firestore.collection("rooms").document(roomCode)
+                    .collection("riders").document(riderId)
+                    .delete()
+            }
         }
 
         @JavascriptInterface
@@ -476,6 +591,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
+        ridersListener?.remove()
         try { bluetoothGatt?.close() } catch (_: Exception) {}
         super.onDestroy()
     }
