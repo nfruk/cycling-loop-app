@@ -21,6 +21,17 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Restore signing keystore from secret
+        env:
+          MADAR_KEYSTORE_B64: ${{ secrets.MADAR_KEYSTORE_B64 }}
+        run: |
+          if [ -n "$MADAR_KEYSTORE_B64" ]; then
+            echo "$MADAR_KEYSTORE_B64" | base64 -d > madar-debug.keystore
+            echo "Keystore restored from secret"
+          else
+            echo "Secret not set yet, using repository keystore if present"
+          fi
+
       - name: Organize Android Project Structure
         run: |
           mkdir -p app/src/main/java/com/cyclingloop/app app/src/main/res/values app/src/main/res/xml app/src/main/res/mipmap-xxhdpi app/src/main/assets
