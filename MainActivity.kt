@@ -239,28 +239,33 @@ class MainActivity : AppCompatActivity() {
                 }
                 return
             }
-            firebaseAuth.sendPasswordResetEmail(email)
-                .addOnSuccessListener {
-                    firestore.collection("users")
-                        .whereEqualTo("recoveryContact", email)
-                        .limit(3)
-                        .get()
-                        .addOnSuccessListener { snap ->
-                            val names = if (snap != null && !snap.isEmpty) {
-                                snap.documents.mapNotNull { it.getString("username") }.joinToString(" , @", prefix = "@")
-                            } else ""
+            firestore.collection("users")
+                .whereEqualTo("recoveryContact", email)
+                .limit(3)
+                .get()
+                .addOnSuccessListener { snap ->
+                    if (snap == null || snap.isEmpty) {
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(false, " + JSONObject.quote("لا يوجد حساب مربوط بهذا الإيميل. تأكد من إدخال نفس الإيميل المسجل في الحساب") + ", '');", null)
+                        }
+                        return@addOnSuccessListener
+                    }
+                    val names = snap.documents.mapNotNull { it.getString("username") }.joinToString(" , @", prefix = "@")
+                    firebaseAuth.sendPasswordResetEmail(email)
+                        .addOnSuccessListener {
                             mainHandler.post {
-                                webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(true, " + JSONObject.quote("تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني مجاناً!") + ", " + JSONObject.quote(names) + ");", null)
+                                webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(true, " + JSONObject.quote("تم إرسال رابط استعادة كلمة المرور إلى بريدك (تأكد من البريد الوارد أو Spam)") + ", " + JSONObject.quote(names) + ");", null)
                             }
                         }
-                        .addOnFailureListener {
+                        .addOnFailureListener { e ->
+                            val msg = e.localizedMessage ?: "تعذر إرسال الإيميل، تأكد من تفعيل Email/Password في Firebase Authentication"
                             mainHandler.post {
-                                webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(true, " + JSONObject.quote("تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني!") + ", '');", null)
+                                webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(false, " + JSONObject.quote(msg) + ", " + JSONObject.quote(names) + ");", null)
                             }
                         }
                 }
                 .addOnFailureListener { e ->
-                    val msg = e.localizedMessage ?: "تعذر إرسال الإيميل، تأكد من تفعيل Email/Password في Firebase"
+                    val msg = e.localizedMessage ?: "تعذر الاتصال بقاعدة البيانات"
                     mainHandler.post {
                         webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(false, " + JSONObject.quote(msg) + ", '');", null)
                     }

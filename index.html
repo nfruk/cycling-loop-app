@@ -550,7 +550,7 @@
         <!-- Card 1: Weather & Ride Index -->
         <div class="bg-slate-900/95 border border-slate-800 rounded-2xl p-4 shadow-lg space-y-2.5">
           <div class="flex items-center justify-between">
-            <span id="wx-condition" class="text-sm font-black text-white flex items-center gap-1.5">☀️ جاري التحميل...</span>
+            <div class="flex items-center gap-2"><span id="wx-condition" class="text-sm font-black text-white flex items-center gap-1.5">☀️ جاري التحميل...</span><button id="btn-refresh-wx" type="button" onclick="updateWeatherCard(state.startLat, state.startLng, true)" class="text-[11px] px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 cursor-pointer">تحديث</button></div>
             <span id="wx-temp" class="text-2xl font-mono font-black text-amber-400">--°</span>
           </div>
           <div class="flex items-center justify-between text-xs text-slate-300">
@@ -4258,12 +4258,12 @@ ${trkpts}
 
     // ==================== Weather, Level & Route Estimates Cards (v6.0) ====================
     let lastWeatherFetchKey = '';
-    async function updateWeatherCard(lat, lng) {
+    async function updateWeatherCard(lat, lng, force = false) {
       const key = `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}`;
-      if (key === lastWeatherFetchKey) return;
+      if (!force && key === lastWeatherFetchKey) return;
       lastWeatherFetchKey = key;
       try {
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m`;
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m&timezone=auto&wind_speed_unit=kmh`;
         const res = await fetch(url);
         const data = await res.json();
         const cur = data && data.current;
