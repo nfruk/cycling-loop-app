@@ -732,8 +732,8 @@
         <div class="space-y-2">
           <input id="auth-username" type="text" placeholder="اسم المستخدم بالإنجليزي (مثلاً: ryan)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-400" />
           <input id="auth-displayname" type="text" placeholder="اسمك الظاهر للأصدقاء (مثلاً: ريان)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-400" />
-          <input id="auth-pin" type="password" inputmode="numeric" maxlength="8" placeholder="كلمة المرور (6 أحرف أو أرقام على الأقل)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-400" />
-          <input id="auth-recovery" type="text" placeholder="البريد الإلكتروني (لإنشاء الحساب واسترجاعه مجاناً)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
+          <input id="auth-pin" type="password" maxlength="32" placeholder="كلمة المرور (6 أحرف أو أرقام على الأقل)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-400" />
+          <input id="auth-recovery" type="email" placeholder="البريد الإلكتروني (لإنشاء الحساب واسترجاعه مجاناً)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
         </div>
         <button id="btn-auth-submit" type="button" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:brightness-110 text-slate-950 font-black text-sm cursor-pointer">
           دخول / إنشاء حساب
@@ -790,8 +790,8 @@
             <span class="text-xs font-black text-sky-300">إعدادات استرجاع الحساب والرمز</span>
             <button id="btn-close-security" type="button" class="text-[11px] text-white/60 hover:text-white cursor-pointer">إخفاء</button>
           </div>
-          <input id="sec-recovery-input" type="text" placeholder="رقم الجوال للاسترجاع (مثلاً 05xxxxxxxx)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
-          <input id="sec-newpin-input" type="password" inputmode="numeric" maxlength="8" placeholder="رمز سري جديد (اختياري)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
+          <input id="sec-recovery-input" type="email" placeholder="البريد الإلكتروني للاسترجاع (name@gmail.com)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
+          <input id="sec-newpin-input" type="password" maxlength="32" placeholder="كلمة مرور جديدة (6 أحرف/أرقام - اختياري)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
           <button id="btn-save-security" type="button" class="w-full py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs cursor-pointer">حفظ بيانات الاسترجاع</button>
         </div>
 
@@ -4239,11 +4239,20 @@ ${trkpts}
       if (!friendState.user) return;
       const rec = (elSecRecoveryInput?.value || '').trim();
       const np = (elSecNewPinInput?.value || '').trim();
-      if (!rec && np.length < 4) {
-        showToast('أدخل إيميل/جوال الاسترجاع أو رمزاً جديداً', 'error');
+      if (!rec || !rec.includes('@') || !rec.includes('.')) {
+        showToast('أدخل بريداً إلكترونياً صحيحاً للاسترجاع', 'error');
         return;
       }
-      window.AndroidBleBridge?.updateRecoveryAndPin(friendState.user.username, rec, np);
+      if (np && np.length < 6) {
+        showToast('كلمة المرور يجب أن تكون 6 أحرف أو أرقام على الأقل', 'error');
+        return;
+      }
+      if (typeof window.AndroidBleBridge === 'undefined' || typeof window.AndroidBleBridge.updateRecoveryAndPin !== 'function') {
+        showToast('تحديث الاسترجاع متاح داخل تطبيق الأندرويد APK', 'info');
+        return;
+      }
+      showToast('جاري حفظ وربط البريد الإلكتروني...', 'info');
+      window.AndroidBleBridge.updateRecoveryAndPin(friendState.user.username, rec, np);
     });
 
     window.onSecurityUpdated = (ok, msg, savedRec) => {
