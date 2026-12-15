@@ -28,6 +28,7 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.google.firebase.analytics.FirebaseAnalytics
+import com.google.firebase.crashlytics.FirebaseCrashlytics
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.SetOptions
@@ -879,6 +880,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun logJsError(message: String, source: String, line: Int) {
+            try {
+                val cl = FirebaseCrashlytics.getInstance()
+                cl.log("WebView JS Error at $source:$line -> $message")
+                cl.recordException(RuntimeException("WebViewJS [$source:$line]: $message"))
+            } catch (_: Exception) {}
+        }
+
+        @JavascriptInterface
         fun getAppVersion(): String {
             return try {
                 packageManager.getPackageInfo(packageName, 0).versionName ?: "5.0"
@@ -898,6 +908,11 @@ class MainActivity : AppCompatActivity() {
             putString("app_version", try { packageManager.getPackageInfo(packageName, 0).versionName ?: "5.6" } catch (_: Exception) { "5.6" })
         }
         firebaseAnalytics.logEvent("madar_app_open", openBundle)
+        try {
+            val cl = FirebaseCrashlytics.getInstance()
+            cl.setCrashlyticsCollectionEnabled(true)
+            cl.setCustomKey("app_version", try { packageManager.getPackageInfo(packageName, 0).versionName ?: "7.0" } catch (_: Exception) { "7.0" })
+        } catch (_: Exception) {}
         if (firebaseAuth.currentUser == null) {
             firebaseAuth.signInAnonymously()
         }

@@ -4420,6 +4420,21 @@ ${trkpts}
       updateRouteEstimatesCard((state.currentRoute && state.currentRoute.distanceKm) || state.targetKm || 10);
     }, 600);
 
+    // Global JS Error -> Firebase Crashlytics
+    window.addEventListener('error', (ev) => {
+      try {
+        const msg = ev?.message || 'Unknown JS Error';
+        const src = ev?.filename || 'index.html';
+        const ln = Number(ev?.lineno || 0);
+        window.AndroidBleBridge?.logJsError?.(String(msg).slice(0, 400), String(src).slice(0, 120), ln);
+      } catch (_) {}
+    });
+    window.addEventListener('unhandledrejection', (ev) => {
+      try {
+        const msg = ev?.reason?.message || String(ev?.reason || 'Unhandled Promise Rejection');
+        window.AndroidBleBridge?.logJsError?.(String(msg).slice(0, 400), 'promise', 0);
+      } catch (_) {}
+    });
   </script>
 </body>
 </html>
