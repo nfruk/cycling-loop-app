@@ -30,40 +30,46 @@ jobs:
           [ -f index.html ] && mv index.html app/src/main/assets/index.html
           [ -f file_paths.xml ] && mv file_paths.xml app/src/main/res/xml/file_paths.xml
           if [ ! -f app/src/main/res/xml/file_paths.xml ]; then
-            printf '<?xml version="1.0" encoding="utf-8"?>\n<paths><cache-path name="updates" path="." /></paths>\n' > app/src/main/res/xml/file_paths.xml
+            printf '<?xml version="1.0" encoding="utf-8"?>\n<paths><cache-path name="updates" path="." /></paths>' > app/src/main/res/xml/file_paths.xml
           fi
           [ -f build.gradle.kts ] && [ ! -f app/build.gradle.kts ] && mv build.gradle.kts app/build.gradle.kts
           if [ ! -f build.gradle.kts ]; then
-          cat << 'GRADLE' > build.gradle.kts
-          plugins {
-              id("com.android.application") version "8.5.2" apply false
-              id("org.jetbrains.kotlin.android") version "1.9.24" apply false
-          }
-          GRADLE
+            printf 'plugins {\n    id("com.android.application") version "8.2.0" apply false\n    id("org.jetbrains.kotlin.android") version "1.9.22" apply false\n}\n' > build.gradle.kts
+          fi
+          if [ ! -f settings.gradle.kts ]; then
+            printf 'pluginManagement {\n    repositories { google(); mavenCentral(); gradlePluginPortal() }\n}\ndependencyResolutionManagement {\n    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)\n    repositories { google(); mavenCentral() }\n}\nrootProjectName = "CyclingLoop"\ninclude(":app")\n' > settings.gradle.kts
           fi
 
       - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v3
         with:
-          gradle-version: '8.7'
+          gradle-version: '8.5'
+
+      - name: Restore signing keystore from secret
+        run: |
+          echo "${{ secrets.MADAR_KEYSTORE_B64 }}" | base64 -d > madar-debug.keystore
 
       - name: Build Debug APK
-        run: gradle assembleDebug
+        run: gradle assembleDebug --no-daemon
+
+      - name: Rename APK with version
+        run: |
+          VERSION=$(grep -o 'versionName = "[^"]*"' app/build.gradle.kts | head -1 | cut -d'"' -f2)
+          echo "Version: $VERSION"
+          cp app/build/outputs/apk/debug/app-debug.apk cycling-loop-v${VERSION}.apk
+          echo "APK_FILE=cycling-loop-v${VERSION}.apk" >> $GITHUB_ENV
+          echo "VERSION=$VERSION" >> $GITHUB_ENV
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: CyclingLoopApp-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: cycling-loop-apk
+          path: ${{ env.APK_FILE }}
 
-      - name: Publish GitHub Release for In-App Auto-Update
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          VER_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts || echo "5.0")
-          VER_CODE=$(grep -oP 'versionCode\s*=\s*\K[0-9]+' app/build.gradle.kts || echo "34")
-          TAG="v${VER_NAME}-b${VER_CODE}"
-          APK_OUT="Madar-v${VER_NAME}.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "$APK_OUT"
-          gh release delete "$TAG" --yes || true
-          gh release create "$TAG" "$APK_OUT" --title "مدار v${VER_NAME}" --notes "تحديث تطبيق مدار الإصدار ${VER_NAME} (بناء ${VER_CODE})"
+      - name: Create Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ env.VERSION }}-build${{ github.run_number }}
+          name: Cycling Loop v${{ env.VERSION }} (build ${{ github.run_number }})
+          files: ${{ env.APK_FILE }}
+          generate_release_notes: true
