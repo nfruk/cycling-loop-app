@@ -163,6 +163,14 @@ class MainActivity : AppCompatActivity() {
                             val tRides = doc.getLong("totalRides") ?: 0L
                             val savedPin = doc.getString("pin") ?: ""
 
+                            val isBanned = doc.getBoolean("banned") ?: false
+                            if (isBanned) {
+                                mainHandler.post {
+                                    webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("تم حظر هذا الحساب من قِبل الإدارة") + ", '');", null)
+                                }
+                                return@addOnSuccessListener
+                            }
+                            val docRole = doc.getString("role") ?: "user"
                             val finishLogin = { uid: String, finalEmail: String ->
                                 val pubUpdates = hashMapOf<String, Any>(
                                     "authUid" to uid,
@@ -180,6 +188,14 @@ class MainActivity : AppCompatActivity() {
                                     put("totalKm", tKm)
                                     put("totalRides", tRides)
                                     put("recoveryContact", finalEmail)
+                                    put("role", docRole)
+                                    put("authUid", uid)
+                                    put("longestKm", doc.getDouble("longestKm") ?: 0.0)
+                                    put("weekKm", doc.getDouble("weekKm") ?: 0.0)
+                                    put("monthKm", doc.getDouble("monthKm") ?: 0.0)
+                                    put("weekKey", doc.getString("weekKey") ?: "")
+                                    put("monthKey", doc.getString("monthKey") ?: "")
+                                    put("showInLeaderboard", doc.getBoolean("showInLeaderboard") ?: true)
                                 }
                                 mainHandler.post {
                                     webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم تسجيل الدخول بنجاح") + ", " + JSONObject.quote(profile.toString()) + ");", null)
@@ -273,6 +289,7 @@ class MainActivity : AppCompatActivity() {
                                         "username" to uname,
                                         "displayName" to displayName.ifBlank { uname },
                                         "authUid" to uid,
+                                        "role" to "user",
                                         "totalKm" to 0.0,
                                         "totalRides" to 0L,
                                         "createdAt" to System.currentTimeMillis()
@@ -616,7 +633,7 @@ class MainActivity : AppCompatActivity() {
                             put("displayName", doc.getString("displayName") ?: uname)
                             put("totalKm", doc.getDouble("totalKm") ?: 0.0)
                             put("totalRides", doc.getLong("totalRides") ?: 0L)
-                            put("recoveryContact", doc.getString("recoveryContact") ?: "")
+                            put("role", doc.getString("role") ?: "user")
                         }
                         mainHandler.post {
                             webView.evaluateJavascript("window.onUserSearchResult && window.onUserSearchResult(" + JSONObject.quote(res.toString()) + ");", null)
@@ -988,7 +1005,10 @@ class MainActivity : AppCompatActivity() {
                         var myRowObj: JSONObject? = null
                         for (doc in snap.documents) {
                             val uname = (doc.getString("username") ?: doc.id).lowercase()
-                            val show = doc.getBoolean("showInLeaderboard") ?: true
+                            val isBanned = doc.getBoolean("banned") ?: false
+                            if (isBanned) continue
+                            val hiddenAdmin = doc.getBoolean("hiddenFromLeaderboard") ?: false
+                            val show = (doc.getBoolean("showInLeaderboard") ?: true) && !hiddenAdmin
                             val isMe = uname == me
                             if (!show && !isMe) continue
 
@@ -1021,6 +1041,7 @@ class MainActivity : AppCompatActivity() {
                                 put("totalRides", tRides)
                                 put("longestKm", lKm)
                                 put("isMe", isMe)
+                                put("role", doc.getString("role") ?: "user")
                                 put("hiddenPublic", !show)
                             }
                             if (show) {
@@ -1123,6 +1144,253 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
             }
+        }
+
+        @JavascriptInterface
+        fun checkAdminAndAnnouncement(myUsernameRaw: String) {
+            val uname = myUsernameRaw.trim().lowercase().replace("@", "")
+            ensureAuthSession { uid ->
+                firestore.collection("announcements").document("current").get()
+                    .addOnSuccessListener { ann ->
+                        if (ann != null && ann.exists() && (ann.getBoolean("active") == true)) {
+                            val exp = ann.getLong("expiresAt") ?: 0L
+                            if (exp == 0L || System.currentTimeMillis() < exp) {
+                                val obj = JSONObject().apply {
+                                    put("id", ann.getString("id") ?: ann.getLong("updatedAt")?.toString() ?: "1")
+                                    put("text", ann.getString("text") ?: "")
+                                    put("link", ann.getString("link") ?: "")
+                                }
+                                mainHandler.post {
+                                    webView.evaluateJavascript("window.onAnnouncementLoaded && window.onAnnouncementLoaded(" + JSONObject.quote(obj.toString()) + ");", null)
+                                }
+                            }
+                        }
+                    }
+
+                if (uid.isBlank() || uname.isBlank()) {
+                    mainHandler.post { webView.evaluateJavascript("window.onOwnerVerified && window.onOwnerVerified(false);", null) }
+                    return@ensureAuthSession
+                }
+                firestore.collection("config").document("admins").get()
+                    .addOnSuccessListener { cfg ->
+                        val uidsList = (cfg.get("uids") as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
+                        val isAdminUid = uidsList.contains(uid) || (cfg.getBoolean(uid) == true)
+                        if (isAdminUid) {
+                            firestore.collection("users").document(uname).update("role", "owner", "authUid", uid)
+                        }
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onOwnerVerified && window.onOwnerVerified(" + isAdminUid + ");", null)
+                        }
+                    }
+                    .addOnFailureListener {
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onOwnerVerified && window.onOwnerVerified(false);", null)
+                        }
+                    }
+            }
+        }
+
+        private fun writeAdminLog(adminUsername: String, action: String, target: String, details: String) {
+            val uid = firebaseAuth.currentUser?.uid ?: ""
+            val log = hashMapOf(
+                "adminUid" to uid,
+                "adminUsername" to adminUsername,
+                "action" to action,
+                "target" to target,
+                "details" to details,
+                "createdAt" to System.currentTimeMillis()
+            )
+            firestore.collection("adminLogs").add(log)
+        }
+
+        @JavascriptInterface
+        fun fetchAdminDashboard(adminUsernameRaw: String, searchQueryRaw: String) {
+            val adminUname = adminUsernameRaw.trim().lowercase().replace("@", "")
+            val q = searchQueryRaw.trim().lowercase().replace("@", "")
+            ensureAuthSession {
+                firestore.collection("users").limit(300).get()
+                    .addOnSuccessListener { snap ->
+                        val now = System.currentTimeMillis()
+                        val dayAgo = now - 24L * 3600L * 1000L
+                        val weekAgo = now - 7L * 24L * 3600L * 1000L
+                        var totalUsers = 0
+                        var newToday = 0
+                        var newWeek = 0
+                        var sumRides = 0L
+                        var sumKm = 0.0
+                        val userItems = mutableListOf<Pair<Long, JSONObject>>()
+
+                        for (doc in snap.documents) {
+                            totalUsers++
+                            val cAt = doc.getLong("createdAt") ?: 0L
+                            val uAt = doc.getLong("updatedAt") ?: cAt
+                            if (cAt >= dayAgo) newToday++
+                            if (cAt >= weekAgo) newWeek++
+                            val rides = doc.getLong("totalRides") ?: 0L
+                            val km = doc.getDouble("totalKm") ?: 0.0
+                            sumRides += rides
+                            sumKm += km
+
+                            val uname = (doc.getString("username") ?: doc.id).lowercase()
+                            val dname = doc.getString("displayName") ?: uname
+                            if (q.isNotBlank() && !uname.contains(q) && !dname.lowercase().contains(q)) continue
+
+                            val obj = JSONObject().apply {
+                                put("username", uname)
+                                put("displayName", dname)
+                                put("role", doc.getString("role") ?: "user")
+                                put("totalKm", km)
+                                put("totalRides", rides)
+                                put("createdAt", cAt)
+                                put("updatedAt", uAt)
+                                put("banned", doc.getBoolean("banned") ?: false)
+                                put("hiddenFromLeaderboard", doc.getBoolean("hiddenFromLeaderboard") ?: false)
+                            }
+                            userItems.add(Pair(uAt, obj))
+                        }
+                        userItems.sortByDescending { it.first }
+                        val usersArr = JSONArray()
+                        userItems.take(40).forEach { usersArr.put(it.second) }
+
+                        firestore.collection("rooms").limit(30).get()
+                            .addOnSuccessListener { roomsSnap ->
+                                val roomsArr = JSONArray()
+                                for (r in roomsSnap.documents) {
+                                    roomsArr.put(JSONObject().apply {
+                                        put("roomCode", r.id)
+                                        put("hostName", r.getString("hostName") ?: "")
+                                        put("createdAt", r.getLong("createdAt") ?: 0L)
+                                    })
+                                }
+                                firestore.collection("adminLogs").limit(50).get()
+                                    .addOnSuccessListener { logsSnap ->
+                                        val logPairs = logsSnap.documents.map { l ->
+                                            val ts = l.getLong("createdAt") ?: 0L
+                                            Pair(ts, JSONObject().apply {
+                                                put("action", l.getString("action") ?: "")
+                                                put("target", l.getString("target") ?: "")
+                                                put("details", l.getString("details") ?: "")
+                                                put("adminUsername", l.getString("adminUsername") ?: adminUname)
+                                                put("createdAt", ts)
+                                            })
+                                        }.sortedByDescending { it.first }.take(15)
+                                        val logsArr = JSONArray()
+                                        logPairs.forEach { logsArr.put(it.second) }
+
+                                        val out = JSONObject().apply {
+                                            put("totalUsers", totalUsers)
+                                            put("newToday", newToday)
+                                            put("newWeek", newWeek)
+                                            put("sumRides", sumRides)
+                                            put("sumKm", sumKm)
+                                            put("activeRoomsCount", roomsSnap.size())
+                                            put("users", usersArr)
+                                            put("rooms", roomsArr)
+                                            put("logs", logsArr)
+                                        }
+                                        mainHandler.post {
+                                            webView.evaluateJavascript("window.onAdminDashboardLoaded && window.onAdminDashboardLoaded(" + JSONObject.quote(out.toString()) + ");", null)
+                                        }
+                                    }
+                            }
+                    }
+                    .addOnFailureListener { e ->
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onAdminActionResult && window.onAdminActionResult(false, " + JSONObject.quote(e.localizedMessage ?: "تعذر تحميل لوحة الإدارة") + ");", null)
+                        }
+                    }
+            }
+        }
+
+        @JavascriptInterface
+        fun adminToggleHideLeaderboard(adminUsernameRaw: String, targetUsernameRaw: String, hide: Boolean) {
+            val admin = adminUsernameRaw.trim().lowercase().replace("@", "")
+            val target = targetUsernameRaw.trim().lowercase().replace("@", "")
+            if (target.isBlank()) return
+            firestore.collection("users").document(target)
+                .update("hiddenFromLeaderboard", hide)
+                .addOnSuccessListener {
+                    writeAdminLog(admin, if (hide) "hide_leaderboard" else "unhide_leaderboard", target, if (hide) "إخفاء من المتصدرين" else "إظهار في المتصدرين")
+                    mainHandler.post {
+                        val msg = if (hide) "تم إخفاء @$target من المتصدرين" else "تم إظهار @$target في المتصدرين"
+                        webView.evaluateJavascript("window.onAdminActionResult && window.onAdminActionResult(true, " + JSONObject.quote(msg) + ");", null)
+                    }
+                }
+                .addOnFailureListener { e ->
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onAdminActionResult && window.onAdminActionResult(false, " + JSONObject.quote(e.localizedMessage ?: "غير مصرح") + ");", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun adminToggleBanUser(adminUsernameRaw: String, targetUsernameRaw: String, ban: Boolean) {
+            val admin = adminUsernameRaw.trim().lowercase().replace("@", "")
+            val target = targetUsernameRaw.trim().lowercase().replace("@", "")
+            if (target.isBlank() || target == admin) return
+            firestore.collection("users").document(target)
+                .update("banned", ban)
+                .addOnSuccessListener {
+                    writeAdminLog(admin, if (ban) "ban_user" else "unban_user", target, if (ban) "حظر الحساب" else "فك حظر الحساب")
+                    mainHandler.post {
+                        val msg = if (ban) "تم حظر @$target" else "تم فك الحظر عن @$target"
+                        webView.evaluateJavascript("window.onAdminActionResult && window.onAdminActionResult(true, " + JSONObject.quote(msg) + ");", null)
+                    }
+                }
+                .addOnFailureListener { e ->
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onAdminActionResult && window.onAdminActionResult(false, " + JSONObject.quote(e.localizedMessage ?: "غير مصرح") + ");", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun adminDeleteRoom(adminUsernameRaw: String, roomCode: String) {
+            val admin = adminUsernameRaw.trim().lowercase().replace("@", "")
+            if (roomCode.isBlank()) return
+            firestore.collection("rooms").document(roomCode).delete()
+                .addOnSuccessListener {
+                    writeAdminLog(admin, "delete_room", roomCode, "حذف غرفة رحلة")
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onAdminActionResult && window.onAdminActionResult(true, " + JSONObject.quote("تم حذف الغرفة $roomCode") + ");", null)
+                    }
+                }
+                .addOnFailureListener { e ->
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onAdminActionResult && window.onAdminActionResult(false, " + JSONObject.quote(e.localizedMessage ?: "غير مصرح") + ");", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun adminPublishAnnouncement(adminUsernameRaw: String, text: String, link: String, daysValid: Int) {
+            val admin = adminUsernameRaw.trim().lowercase().replace("@", "")
+            val cleanText = text.trim()
+            val now = System.currentTimeMillis()
+            val exp = if (daysValid > 0) now + daysValid * 24L * 3600L * 1000L else 0L
+            val active = cleanText.isNotEmpty()
+            val data = hashMapOf(
+                "id" to now.toString(),
+                "text" to cleanText,
+                "link" to link.trim(),
+                "active" to active,
+                "expiresAt" to exp,
+                "updatedAt" to now,
+                "updatedBy" to admin
+            )
+            firestore.collection("announcements").document("current").set(data)
+                .addOnSuccessListener {
+                    writeAdminLog(admin, if (active) "publish_announcement" else "clear_announcement", "announcements/current", cleanText.take(80))
+                    mainHandler.post {
+                        val msg = if (active) "تم نشر الإعلان العام لجميع المستخدمين" else "تم إيقاف الإعلان العام"
+                        webView.evaluateJavascript("window.onAdminActionResult && window.onAdminActionResult(true, " + JSONObject.quote(msg) + ");", null)
+                    }
+                }
+                .addOnFailureListener { e ->
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onAdminActionResult && window.onAdminActionResult(false, " + JSONObject.quote(e.localizedMessage ?: "غير مصرح بنشر الإعلان") + ");", null)
+                    }
+                }
         }
 
         @JavascriptInterface

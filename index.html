@@ -162,6 +162,17 @@
     }
   </style>
 </head>
+  <!-- Public Announcement Banner (v7.2) -->
+  <div id="madar-announcement-banner" class="hidden fixed top-2 left-2 right-2 z-[10020] max-w-xl mx-auto bg-gradient-to-l from-amber-500/95 to-orange-500/95 text-slate-950 rounded-2xl px-4 py-2.5 shadow-2xl border border-amber-200/60 flex items-center justify-between gap-2">
+    <div class="flex items-center gap-2 min-w-0">
+      <span class="text-base shrink-0">📢</span>
+      <span id="madar-ann-text" class="text-xs font-black truncate"></span>
+    </div>
+    <div class="flex items-center gap-1.5 shrink-0">
+      <a id="madar-ann-link" href="#" target="_blank" rel="noopener noreferrer" class="hidden px-2.5 py-1 rounded-lg bg-slate-950 text-amber-300 text-[11px] font-black">فتح</a>
+      <button id="btn-dismiss-ann" type="button" class="px-2 py-1 rounded-lg bg-slate-950/20 hover:bg-slate-950/35 text-slate-950 text-[11px] font-black cursor-pointer">إغلاق</button>
+    </div>
+  </div>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col mode-3d">
 
   <!-- Header -->
@@ -787,7 +798,7 @@
         <div class="flex items-center justify-between bg-slate-950/60 border border-white/15 rounded-2xl px-3.5 py-2.5">
           <div>
             <div class="flex items-center gap-1.5">
-              <span id="profile-displayname" class="text-sm font-black text-white">دراج</span>
+              <span id="profile-displayname" class="text-sm font-black text-white">دراج</span><span id="profile-owner-badge" class="hidden text-[10px] font-black px-2 py-0.5 rounded-full bg-amber-500/25 border border-amber-400/60 text-amber-300">المالك 👑</span>
               <span id="profile-username" class="text-xs font-mono text-orange-300" dir="ltr">@user</span>
             </div>
             <div id="profile-stats" class="text-[11px] text-white/65 mt-0.5">0.0 كم • 0 رحلة</div>
@@ -800,10 +811,11 @@
         </div>
 
         <!-- Dashboard Tabs -->
-        <div class="grid grid-cols-3 gap-1.5 bg-slate-950/70 p-1 rounded-xl border border-white/10">
+        <div id="social-tabs-bar" class="grid grid-cols-3 gap-1.5 bg-slate-950/70 p-1 rounded-xl border border-white/10">
           <button id="tab-social-friends" type="button" class="social-tab-btn py-1.5 rounded-lg text-xs font-black bg-orange-500 text-slate-950 cursor-pointer">الأصدقاء</button>
           <button id="tab-social-leaderboard" type="button" class="social-tab-btn py-1.5 rounded-lg text-xs font-bold text-white/70 hover:text-white cursor-pointer">المتصدرون</button>
           <button id="tab-social-challenges" type="button" class="social-tab-btn py-1.5 rounded-lg text-xs font-bold text-white/70 hover:text-white cursor-pointer">التحديات</button>
+          <button id="tab-social-admin" type="button" class="hidden social-tab-btn py-1.5 rounded-lg text-xs font-bold text-amber-300 hover:text-amber-200 cursor-pointer">الإدارة 👑</button>
         </div>
 
         <!-- Security / Recovery Setup Card (Inside Dashboard) -->
@@ -961,6 +973,52 @@
             <div id="friend-challenges-list" class="space-y-2 max-h-40 overflow-y-auto">
               <p class="text-center text-white/45 text-[11px] py-2">لا توجد تحديات أصدقاء نشطة حالياً.</p>
             </div>
+          </div>
+        </div>
+
+        <!-- Owner Admin Panel (Hidden unless verified owner via config/admins) -->
+        <div id="social-panel-admin" class="hidden space-y-3">
+          <div class="grid grid-cols-3 gap-2 text-center text-[11px]">
+            <div class="bg-slate-950/75 border border-amber-400/30 rounded-xl p-2">
+              <div class="text-white/60">المستخدمون</div>
+              <div id="adm-stat-users" class="font-mono font-black text-amber-300 text-sm">—</div>
+            </div>
+            <div class="bg-slate-950/75 border border-white/10 rounded-xl p-2">
+              <div class="text-white/60">جدد اليوم/أسبوع</div>
+              <div id="adm-stat-new" class="font-mono font-black text-emerald-300 text-sm">—</div>
+            </div>
+            <div class="bg-slate-950/75 border border-white/10 rounded-xl p-2">
+              <div class="text-white/60">الغرف النشطة</div>
+              <div id="adm-stat-rooms" class="font-mono font-black text-sky-300 text-sm">—</div>
+            </div>
+          </div>
+          <div class="bg-slate-950/75 border border-white/10 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
+            <span class="text-white/70">إجمالي الرحلات والكيلومترات:</span>
+            <span id="adm-stat-totals" class="font-mono font-black text-emerald-300">—</span>
+          </div>
+
+          <div class="bg-slate-950/75 border border-amber-400/30 rounded-2xl p-3 space-y-2">
+            <div class="text-xs font-black text-amber-300">📢 نشر إعلان عام لجميع المستخدمين</div>
+            <input id="adm-ann-text" type="text" placeholder="نص الإعلان (اتركه فارغاً لإيقاف الإعلان)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none" />
+            <div class="flex gap-2">
+              <input id="adm-ann-link" type="url" placeholder="رابط اختياري (https://...)" dir="ltr" class="flex-1 bg-slate-900 border border-white/20 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none" />
+              <input id="adm-ann-days" type="number" min="0" max="90" value="7" class="w-16 bg-slate-900 border border-white/20 rounded-xl px-2 py-1.5 text-xs text-white text-center" title="أيام الصلاحية" />
+              <button id="btn-adm-publish-ann" type="button" class="px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer">نشر</button>
+            </div>
+          </div>
+
+          <div class="space-y-2">
+            <div class="flex gap-2">
+              <input id="adm-user-search" type="text" placeholder="ابحث عن مستخدم..." class="flex-1 bg-slate-950/70 border border-white/20 rounded-xl px-3 py-1.5 text-xs text-white focus:outline-none" />
+              <button id="btn-adm-search" type="button" class="px-3 py-1.5 rounded-xl bg-sky-500 text-slate-950 font-black text-xs cursor-pointer">بحث</button>
+            </div>
+            <div id="adm-users-list" class="space-y-1.5 max-h-48 overflow-y-auto pr-0.5"></div>
+          </div>
+
+          <div id="adm-rooms-list" class="space-y-1.5 max-h-28 overflow-y-auto"></div>
+          <div class="space-y-1">
+            <div class="text-[11px] font-bold text-white/60">سجل إجراءات الإدارة (adminLogs):</div>
+            <div id="adm-logs-list" class="space-y-1 max-h-28 overflow-y-auto text-[10px] text-white/60"></div>
           </div>
         </div>
       </div>
@@ -3795,6 +3853,7 @@ ${trkpts}
         renderAuthOrDashboard();
         if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.listenToMySocial === 'function') {
           window.AndroidBleBridge.listenToMySocial(prof.username);
+          window.AndroidBleBridge.checkAdminAndAnnouncement?.(prof.username);
         }
         showToast(msg || 'أهلاً بك في مجتمع مدار!', 'success');
       } catch (e) {}
@@ -4700,14 +4759,20 @@ ${trkpts}
       const pFriends = document.getElementById('social-panel-friends');
       const pLb = document.getElementById('social-panel-leaderboard');
       const pChal = document.getElementById('social-panel-challenges');
+      const pAdm = document.getElementById('social-panel-admin');
       const tFriends = document.getElementById('tab-social-friends');
       const tLb = document.getElementById('tab-social-leaderboard');
       const tChal = document.getElementById('tab-social-challenges');
+      const tAdm = document.getElementById('tab-social-admin');
 
-      [pFriends, pLb, pChal].forEach(el => el?.classList.add('hidden'));
+      [pFriends, pLb, pChal, pAdm].forEach(el => el?.classList.add('hidden'));
       [tFriends, tLb, tChal].forEach(btn => {
         if (btn) btn.className = 'social-tab-btn py-1.5 rounded-lg text-xs font-bold text-white/70 hover:text-white cursor-pointer';
       });
+      if (tAdm) {
+        tAdm.classList.remove('bg-amber-400', 'text-slate-950', 'font-black');
+        tAdm.classList.add('text-amber-300', 'font-bold');
+      }
 
       if (tab === 'leaderboard') {
         pLb?.classList.remove('hidden');
@@ -4718,6 +4783,13 @@ ${trkpts}
         if (tChal) tChal.className = 'social-tab-btn py-1.5 rounded-lg text-xs font-black bg-orange-500 text-slate-950 cursor-pointer';
         renderWeeklyChallengeCard();
         renderFriendChallengesPanel();
+      } else if (tab === 'admin' && friendState.isOwner) {
+        pAdm?.classList.remove('hidden');
+        if (tAdm) {
+          tAdm.classList.remove('text-amber-300', 'font-bold');
+          tAdm.classList.add('bg-amber-400', 'text-slate-950', 'font-black');
+        }
+        loadAdminDashboard('');
       } else {
         pFriends?.classList.remove('hidden');
         if (tFriends) tFriends.className = 'social-tab-btn py-1.5 rounded-lg text-xs font-black bg-orange-500 text-slate-950 cursor-pointer';
@@ -4785,15 +4857,16 @@ ${trkpts}
         }
         list.innerHTML = top.map(row => {
           const badge = getWeeklyBadge(row.weekKm);
+          const ownerTag = row.role === 'owner' ? '<span class="text-[10px] px-1.5 py-0.5 rounded-full bg-amber-500/25 border border-amber-400/60 text-amber-300 font-black">المالك 👑</span> ' : '';
           const lvl = Number(row.totalKm || 0) >= 400 ? '⚡' : Number(row.totalKm || 0) >= 150 ? '🔥' : Number(row.totalKm || 0) >= 50 ? '🚴' : '🌱';
-          const meCls = row.isMe ? 'border-amber-400/60 bg-amber-500/15' : 'border-white/10 bg-slate-950/60';
+          const meCls = row.role === 'owner' ? 'border-amber-400/75 bg-amber-500/10' : (row.isMe ? 'border-sky-400/60 bg-sky-500/15' : 'border-white/10 bg-slate-950/60');
           const metricVal = lbState.metric === 'rides' ? `${row.totalRides} رحلة` : lbState.metric === 'longest' ? `${Number(row.longestKm || 0).toFixed(1)} كم` : `${Number(row.displayKm || 0).toFixed(1)} كم`;
           return `
             <div data-lb-me="${row.isMe ? '1' : '0'}" class="flex items-center justify-between border ${meCls} rounded-xl px-3 py-2 text-xs">
               <div class="flex items-center gap-2 min-w-0">
                 <span class="w-6 text-center font-mono font-black ${row.rank <= 3 ? 'text-amber-300' : 'text-white/60'}">#${row.rank}</span>
                 <div class="truncate">
-                  <div class="font-bold text-white truncate">${lvl} ${row.displayName} ${badge ? `<span class="text-[10px] text-emerald-300">${badge}</span>` : ''}</div>
+                  <div class="font-bold text-white truncate">${lvl} ${ownerTag}${row.displayName} ${badge ? `<span class="text-[10px] text-emerald-300">${badge}</span>` : ''}</div>
                   <div class="text-[10px] text-white/50 font-mono" dir="ltr">@${row.username} • ${row.totalRides} رحلة</div>
                 </div>
               </div>
@@ -4905,6 +4978,140 @@ ${trkpts}
       showToast(msg, ok ? 'success' : 'error');
       renderFriendChallengesPanel();
     };
+
+    // ==================== Owner Verification, Announcements & Admin Panel (v7.2) ====================
+    friendState.isOwner = false;
+
+    window.onAnnouncementLoaded = (jsonStr) => {
+      try {
+        const ann = JSON.parse(jsonStr);
+        if (!ann || !ann.text) return;
+        const dismissedId = localStorage.getItem('madar_dismissed_ann_id') || '';
+        if (dismissedId === String(ann.id)) return;
+        const banner = document.getElementById('madar-announcement-banner');
+        const txt = document.getElementById('madar-ann-text');
+        const lnk = document.getElementById('madar-ann-link');
+        if (txt) txt.textContent = ann.text;
+        if (lnk) {
+          if (ann.link && ann.link.startsWith('http')) {
+            lnk.href = ann.link;
+            lnk.classList.remove('hidden');
+          } else {
+            lnk.classList.add('hidden');
+          }
+        }
+        if (banner) {
+          banner.dataset.annId = String(ann.id);
+          banner.classList.remove('hidden');
+        }
+      } catch (_) {}
+    };
+
+    document.getElementById('btn-dismiss-ann')?.addEventListener('click', () => {
+      const banner = document.getElementById('madar-announcement-banner');
+      if (banner) {
+        localStorage.setItem('madar_dismissed_ann_id', banner.dataset.annId || '1');
+        banner.classList.add('hidden');
+      }
+    });
+
+    window.onOwnerVerified = (isOwner) => {
+      friendState.isOwner = Boolean(isOwner);
+      const badge = document.getElementById('profile-owner-badge');
+      const tabAdm = document.getElementById('tab-social-admin');
+      const tabsBar = document.getElementById('social-tabs-bar');
+      if (friendState.isOwner) {
+        badge?.classList.remove('hidden');
+        tabAdm?.classList.remove('hidden');
+        if (tabsBar) { tabsBar.classList.remove('grid-cols-3'); tabsBar.classList.add('grid-cols-4'); }
+      } else {
+        badge?.classList.add('hidden');
+        tabAdm?.classList.add('hidden');
+        if (tabsBar) { tabsBar.classList.remove('grid-cols-4'); tabsBar.classList.add('grid-cols-3'); }
+      }
+    };
+
+    document.getElementById('tab-social-admin')?.addEventListener('click', () => switchSocialTab('admin'));
+
+    function loadAdminDashboard(q) {
+      if (!friendState.isOwner || !friendState.user) return;
+      window.AndroidBleBridge?.fetchAdminDashboard(friendState.user.username, q || '');
+    }
+
+    document.getElementById('btn-adm-search')?.addEventListener('click', () => {
+      loadAdminDashboard(document.getElementById('adm-user-search')?.value || '');
+    });
+
+    document.getElementById('btn-adm-publish-ann')?.addEventListener('click', () => {
+      if (!friendState.isOwner || !friendState.user) return;
+      const txt = document.getElementById('adm-ann-text')?.value || '';
+      const lnk = document.getElementById('adm-ann-link')?.value || '';
+      const days = Number(document.getElementById('adm-ann-days')?.value || 7);
+      window.AndroidBleBridge?.adminPublishAnnouncement(friendState.user.username, txt, lnk, days);
+    });
+
+    window.onAdminDashboardLoaded = (jsonStr) => {
+      try {
+        const d = JSON.parse(jsonStr);
+        const elU = document.getElementById('adm-stat-users');
+        const elN = document.getElementById('adm-stat-new');
+        const elR = document.getElementById('adm-stat-rooms');
+        const elT = document.getElementById('adm-stat-totals');
+        if (elU) elU.textContent = String(d.totalUsers || 0);
+        if (elN) elN.textContent = `${d.newToday || 0} / ${d.newWeek || 0}`;
+        if (elR) elR.textContent = String(d.activeRoomsCount || 0);
+        if (elT) elT.textContent = `${d.sumRides || 0} رحلة • ${Number(d.sumKm || 0).toFixed(1)} كم`;
+
+        const uList = document.getElementById('adm-users-list');
+        if (uList) {
+          uList.innerHTML = (d.users || []).map(u => {
+            const dt = u.updatedAt ? new Date(u.updatedAt).toLocaleDateString('ar-SA') : '—';
+            const hideLbl = u.hiddenFromLeaderboard ? 'إظهار' : 'إخفاء';
+            const banLbl = u.banned ? 'فك الحظر' : 'حظر';
+            return `
+              <div class="bg-slate-900 border ${u.banned ? 'border-rose-500/50' : 'border-white/10'} rounded-xl p-2 text-[11px] flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="font-bold text-white truncate">${u.role === 'owner' ? '👑 ' : ''}${u.displayName} <span class="text-white/50 font-mono" dir="ltr">@${u.username}</span></div>
+                  <div class="text-[10px] text-white/50">${Number(u.totalKm || 0).toFixed(1)} كم • ${u.totalRides || 0} رحلة • ${dt}</div>
+                </div>
+                <div class="flex gap-1 shrink-0">
+                  <button onclick="admHideLb('${u.username}', ${!u.hiddenFromLeaderboard})" class="px-2 py-1 rounded bg-slate-800 text-sky-300 cursor-pointer">${hideLbl}</button>
+                  ${u.role !== 'owner' ? `<button onclick="admBanUser('${u.username}', ${!u.banned})" class="px-2 py-1 rounded ${u.banned ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'} cursor-pointer">${banLbl}</button>` : ''}
+                </div>
+              </div>`;
+          }).join('') || '<p class="text-center text-white/45 text-xs py-2">لا توجد نتائج.</p>';
+        }
+
+        const rList = document.getElementById('adm-rooms-list');
+        if (rList) {
+          rList.innerHTML = (d.rooms || []).map(rm => `
+            <div class="bg-slate-900 border border-white/10 rounded-lg px-2.5 py-1.5 text-[11px] flex items-center justify-between">
+              <span>غرفة <b class="font-mono text-amber-300">${rm.roomCode}</b> (${rm.hostName})</span>
+              <button onclick="admDelRoom('${rm.roomCode}')" class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 cursor-pointer">حذف</button>
+            </div>`).join('');
+        }
+
+        const lList = document.getElementById('adm-logs-list');
+        if (lList) {
+          lList.innerHTML = (d.logs || []).map(l => {
+            const tm = l.createdAt ? new Date(l.createdAt).toLocaleString('ar-SA') : '';
+            return `<div class="bg-slate-950/60 border border-white/5 rounded px-2 py-1">${l.action} → <b>${l.target}</b> (${tm})</div>`;
+          }).join('') || '<div>لا توجد سجلات بعد.</div>';
+        }
+      } catch (_) {}
+    };
+
+    window.admHideLb = (target, hide) => window.AndroidBleBridge?.adminToggleHideLeaderboard(friendState.user.username, target, hide);
+    window.admBanUser = (target, ban) => window.AndroidBleBridge?.adminToggleBanUser(friendState.user.username, target, ban);
+    window.admDelRoom = (code) => window.AndroidBleBridge?.adminDeleteRoom(friendState.user.username, code);
+    window.onAdminActionResult = (ok, msg) => {
+      showToast(msg, ok ? 'success' : 'error');
+      if (ok) loadAdminDashboard(document.getElementById('adm-user-search')?.value || '');
+    };
+
+    setTimeout(() => {
+      window.AndroidBleBridge?.checkAdminAndAnnouncement(friendState.user?.username || '');
+    }, 1500);
   </script>
 </body>
 </html>
