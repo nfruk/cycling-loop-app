@@ -30,6 +30,12 @@ import androidx.core.content.FileProvider
 import com.google.firebase.analytics.FirebaseAnalytics
 import com.google.firebase.firestore.FirebaseFirestore
 import com.google.firebase.firestore.ListenerRegistration
+import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.PhoneAuthCredential
+import com.google.firebase.auth.PhoneAuthOptions
+import com.google.firebase.auth.PhoneAuthProvider
+import com.google.firebase.FirebaseException
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -43,6 +49,9 @@ class MainActivity : AppCompatActivity() {
     private lateinit var webView: WebView
     private lateinit var firebaseAnalytics: FirebaseAnalytics
     private val firestore by lazy { FirebaseFirestore.getInstance() }
+    private val firebaseAuth by lazy { FirebaseAuth.getInstance() }
+    private var storedVerificationId: String? = null
+    private var pendingOtpPhone: String = ""
     private var ridersListener: ListenerRegistration? = null
     private var friendsListener: ListenerRegistration? = null
     private var invitesListener: ListenerRegistration? = null
@@ -77,6 +86,18 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+
+    private fun normalizePhone(raw: String): String {
+        val cleaned = raw.trim().replace(" ", "").replace("-", "")
+        return when {
+            cleaned.startsWith("+") -> cleaned
+            cleaned.startsWith("05") && cleaned.length == 10 -> "+966" + cleaned.substring(1)
+            cleaned.startsWith("5") && cleaned.length == 9 -> "+966" + cleaned
+            cleaned.startsWith("00") -> "+" + cleaned.substring(2)
+            else -> cleaned
+        }
+    }
+
     inner class AndroidBleBridge {
         @JavascriptInterface
         fun connectHeartRate() {
@@ -103,9 +124,16 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun registerOrLoginUser(usernameRaw: String, displayName: String, pin: String, recoveryContact: String) {
             val uname = usernameRaw.trim().lowercase().replace("@", "")
+            val email = recoveryContact.trim().lowercase()
             if (uname.length < 3) {
                 mainHandler.post {
                     webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("اسم المستخدم يجب أن يكون 3 أحرف على الأقل") + ", '');", null)
+                }
+                return
+            }
+            if (pin.length < 6) {
+                mainHandler.post {
+                    webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("كلمة المرور يجب أن تكون 6 أحرف أو أرقام على الأقل") + ", '');", null)
                 }
                 return
             }
@@ -113,48 +141,81 @@ class MainActivity : AppCompatActivity() {
             userRef.get()
                 .addOnSuccessListener { doc ->
                     if (doc != null && doc.exists()) {
-                        val savedPin = doc.getString("pin") ?: ""
-                        if (savedPin != pin) {
+                        val savedEmail = (doc.getString("recoveryContact") ?: "").trim().lowercase()
+                        val dName = doc.getString("displayName") ?: displayName
+                        val tKm = doc.getDouble("totalKm") ?: 0.0
+                        val tRides = doc.getLong("totalRides") ?: 0L
+                        if (savedEmail.contains("@")) {
+                            firebaseAuth.signInWithEmailAndPassword(savedEmail, pin)
+                                .addOnSuccessListener {
+                                    val profile = JSONObject().apply {
+                                        put("username", uname)
+                                        put("displayName", dName)
+                                        put("totalKm", tKm)
+                                        put("totalRides", tRides)
+                                        put("recoveryContact", savedEmail)
+                                    }
+                                    mainHandler.post {
+                                        webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم تسجيل الدخول بنجاح") + ", " + JSONObject.quote(profile.toString()) + ");", null)
+                                    }
+                                }
+                                .addOnFailureListener {
+                                    mainHandler.post {
+                                        webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("كلمة المرور غير صحيحة لهذا الحساب") + ", '');", null)
+                                    }
+                                }
+                        } else {
+                            val savedPin = doc.getString("pin") ?: ""
+                            if (savedPin != pin) {
+                                mainHandler.post {
+                                    webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("كلمة المرور غير صحيحة لهذا الحساب") + ", '');", null)
+                                }
+                                return@addOnSuccessListener
+                            }
+                            val profile = JSONObject().apply {
+                                put("username", uname)
+                                put("displayName", dName)
+                                put("totalKm", tKm)
+                                put("totalRides", tRides)
+                                put("recoveryContact", savedEmail)
+                            }
                             mainHandler.post {
-                                webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("الرمز السري غير صحيح لهذا الحساب") + ", '');", null)
+                                webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم تسجيل الدخول بنجاح") + ", " + JSONObject.quote(profile.toString()) + ");", null)
+                            }
+                        }
+                    } else {
+                        if (!email.contains("@") || !email.contains(".")) {
+                            mainHandler.post {
+                                webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("أدخل بريداً إلكترونياً صحيحاً لإنشاء الحساب واسترجاعه مجاناً") + ", '');", null)
                             }
                             return@addOnSuccessListener
                         }
-                        val profile = JSONObject().apply {
-                            put("username", uname)
-                            put("displayName", doc.getString("displayName") ?: displayName)
-                            put("totalKm", doc.getDouble("totalKm") ?: 0.0)
-                            put("totalRides", doc.getLong("totalRides") ?: 0L)
-                            put("recoveryContact", doc.getString("recoveryContact") ?: "")
-                        }
-                        mainHandler.post {
-                            webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم تسجيل الدخول بنجاح") + ", " + JSONObject.quote(profile.toString()) + ");", null)
-                        }
-                    } else {
-                        val newUser = hashMapOf(
-                            "username" to uname,
-                            "displayName" to displayName.ifBlank { uname },
-                            "pin" to pin,
-                            "recoveryContact" to recoveryContact.trim().lowercase(),
-                            "totalKm" to 0.0,
-                            "totalRides" to 0L,
-                            "createdAt" to System.currentTimeMillis()
-                        )
-                        userRef.set(newUser)
+                        firebaseAuth.createUserWithEmailAndPassword(email, pin)
                             .addOnSuccessListener {
-                                val profile = JSONObject().apply {
-                                    put("username", uname)
-                                    put("displayName", displayName.ifBlank { uname })
-                                    put("totalKm", 0.0)
-                                    put("totalRides", 0L)
-                                    put("recoveryContact", recoveryContact.trim().lowercase())
-                                }
-                                mainHandler.post {
-                                    webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم إنشاء حسابك بنجاح!") + ", " + JSONObject.quote(profile.toString()) + ");", null)
-                                }
+                                val newUser = hashMapOf(
+                                    "username" to uname,
+                                    "displayName" to displayName.ifBlank { uname },
+                                    "recoveryContact" to email,
+                                    "totalKm" to 0.0,
+                                    "totalRides" to 0L,
+                                    "createdAt" to System.currentTimeMillis()
+                                )
+                                userRef.set(newUser)
+                                    .addOnSuccessListener {
+                                        val profile = JSONObject().apply {
+                                            put("username", uname)
+                                            put("displayName", displayName.ifBlank { uname })
+                                            put("totalKm", 0.0)
+                                            put("totalRides", 0L)
+                                            put("recoveryContact", email)
+                                        }
+                                        mainHandler.post {
+                                            webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم إنشاء حسابك بنجاح!") + ", " + JSONObject.quote(profile.toString()) + ");", null)
+                                        }
+                                    }
                             }
                             .addOnFailureListener { e ->
-                                val msg = e.localizedMessage ?: "تعذر إنشاء الحساب"
+                                val msg = e.localizedMessage ?: "تعذر إنشاء الحساب، تأكد من تفعيل Email/Password في Firebase"
                                 mainHandler.post {
                                     webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote(msg) + ", '');", null)
                                 }
@@ -169,29 +230,142 @@ class MainActivity : AppCompatActivity() {
                 }
         }
 
+        @JavascriptInterface
+        fun sendFreeEmailRecovery(emailRaw: String) {
+            val email = emailRaw.trim().lowercase()
+            if (!email.contains("@") || !email.contains(".")) {
+                mainHandler.post {
+                    webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(false, " + JSONObject.quote("أدخل بريداً إلكترونياً صحيحاً") + ", '');", null)
+                }
+                return
+            }
+            firebaseAuth.sendPasswordResetEmail(email)
+                .addOnSuccessListener {
+                    firestore.collection("users")
+                        .whereEqualTo("recoveryContact", email)
+                        .limit(3)
+                        .get()
+                        .addOnSuccessListener { snap ->
+                            val names = if (snap != null && !snap.isEmpty) {
+                                snap.documents.mapNotNull { it.getString("username") }.joinToString(" , @", prefix = "@")
+                            } else ""
+                            mainHandler.post {
+                                webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(true, " + JSONObject.quote("تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني مجاناً!") + ", " + JSONObject.quote(names) + ");", null)
+                            }
+                        }
+                        .addOnFailureListener {
+                            mainHandler.post {
+                                webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(true, " + JSONObject.quote("تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني!") + ", '');", null)
+                            }
+                        }
+                }
+                .addOnFailureListener { e ->
+                    val msg = e.localizedMessage ?: "تعذر إرسال الإيميل، تأكد من تفعيل Email/Password في Firebase"
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(false, " + JSONObject.quote(msg) + ", '');", null)
+                    }
+                }
+        }
 
         @JavascriptInterface
-        fun updateRecoveryAndPin(usernameRaw: String, recoveryContact: String, newPin: String) {
-            val uname = usernameRaw.trim().lowercase().replace("@", "")
-            if (uname.isBlank()) return
-            val updates = hashMapOf<String, Any>(
-                "recoveryContact" to recoveryContact.trim().lowercase(),
-                "updatedAt" to System.currentTimeMillis()
-            )
-            if (newPin.trim().length >= 4) {
-                updates["pin"] = newPin.trim()
+        fun sendPhoneOtp(phoneRaw: String) {
+            val phone = normalizePhone(phoneRaw)
+            if (!phone.startsWith("+") || phone.length < 10) {
+                mainHandler.post {
+                    webView.evaluateJavascript("window.onOtpSent && window.onOtpSent(false, " + JSONObject.quote("أدخل رقم جوال صحيح مثل 05xxxxxxxx أو +9665xxxxxxxx") + ");", null)
+                }
+                return
             }
-            firestore.collection("users").document(uname)
-                .update(updates)
+            pendingOtpPhone = phone
+            mainHandler.post {
+                val callbacks = object : PhoneAuthProvider.OnVerificationStateChangedCallbacks() {
+                    override fun onVerificationCompleted(credential: PhoneAuthCredential) {
+                        firebaseAuth.signInWithCredential(credential)
+                            .addOnSuccessListener {
+                                webView.evaluateJavascript("window.onOtpAutoVerified && window.onOtpAutoVerified(" + JSONObject.quote(phone) + ");", null)
+                            }
+                    }
+
+                    override fun onVerificationFailed(e: FirebaseException) {
+                        val msg = e.localizedMessage ?: "تعذر إرسال كود التأكيد، تأكد من تفعيل Phone في Firebase Authentication"
+                        webView.evaluateJavascript("window.onOtpSent && window.onOtpSent(false, " + JSONObject.quote(msg) + ");", null)
+                    }
+
+                    override fun onCodeSent(verificationId: String, token: PhoneAuthProvider.ForceResendingToken) {
+                        storedVerificationId = verificationId
+                        webView.evaluateJavascript("window.onOtpSent && window.onOtpSent(true, " + JSONObject.quote(phone) + ");", null)
+                    }
+                }
+                val options = PhoneAuthOptions.newBuilder(firebaseAuth)
+                    .setPhoneNumber(phone)
+                    .setTimeout(60L, TimeUnit.SECONDS)
+                    .setActivity(this@MainActivity)
+                    .setCallbacks(callbacks)
+                    .build()
+                PhoneAuthProvider.verifyPhoneNumber(options)
+            }
+        }
+
+        @JavascriptInterface
+        fun verifyOtpAndRecover(codeRaw: String, newPinRaw: String) {
+            val vid = storedVerificationId
+            val code = codeRaw.trim()
+            if (vid.isNullOrBlank() || code.length < 4) {
+                mainHandler.post {
+                    webView.evaluateJavascript("window.onOtpRecoverResult && window.onOtpRecoverResult(false, " + JSONObject.quote("اطلب كود التأكيد أولاً ثم أدخل الرمز الصحيح") + ", '');", null)
+                }
+                return
+            }
+            val cred = PhoneAuthProvider.getCredential(vid, code)
+            firebaseAuth.signInWithCredential(cred)
                 .addOnSuccessListener {
+                    completePhoneRecovery(pendingOtpPhone, newPinRaw.trim())
+                }
+                .addOnFailureListener { e ->
+                    val msg = e.localizedMessage ?: "كود التأكيد غير صحيح أو منتهي الصلاحية"
                     mainHandler.post {
-                        webView.evaluateJavascript("window.onSecurityUpdated && window.onSecurityUpdated(true, " + JSONObject.quote("تم حفظ بيانات الأمان والاسترجاع بنجاح") + ", " + JSONObject.quote(recoveryContact.trim().lowercase()) + ");", null)
+                        webView.evaluateJavascript("window.onOtpRecoverResult && window.onOtpRecoverResult(false, " + JSONObject.quote(msg) + ", '');", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun completePhoneRecoveryDirect(phoneRaw: String, newPinRaw: String) {
+            completePhoneRecovery(normalizePhone(phoneRaw), newPinRaw.trim())
+        }
+
+        private fun completePhoneRecovery(phone: String, newPin: String) {
+            val pNorm = normalizePhone(phone).lowercase()
+            firestore.collection("users")
+                .whereEqualTo("recoveryContact", pNorm)
+                .limit(5)
+                .get()
+                .addOnSuccessListener { snap ->
+                    if (snap == null || snap.isEmpty) {
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onOtpRecoverResult && window.onOtpRecoverResult(false, " + JSONObject.quote("تم التحقق من الجوال لكن لا يوجد حساب مربوط بهذا الرقم") + ", '');", null)
+                        }
+                        return@addOnSuccessListener
+                    }
+                    val doc = snap.documents[0]
+                    val uname = doc.getString("username") ?: doc.id
+                    if (newPin.length >= 4) {
+                        doc.reference.update("pin", newPin, "updatedAt", System.currentTimeMillis())
+                            .addOnSuccessListener {
+                                mainHandler.post {
+                                    webView.evaluateJavascript("window.onOtpRecoverResult && window.onOtpRecoverResult(true, " + JSONObject.quote("تم التحقق وتحديث الرمز السري بنجاح! حسابك: @" + uname) + ", " + JSONObject.quote(uname) + ");", null)
+                                }
+                            }
+                    } else {
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onOtpRecoverResult && window.onOtpRecoverResult(true, " + JSONObject.quote("تم التحقق! حسابك هو: @" + uname) + ", " + JSONObject.quote(uname) + ");", null)
+                        }
                     }
                 }
                 .addOnFailureListener { e ->
-                    val msg = e.localizedMessage ?: "تعذر حفظ بيانات الاسترجاع"
+                    val msg = e.localizedMessage ?: "تعذر البحث عن الحساب"
                     mainHandler.post {
-                        webView.evaluateJavascript("window.onSecurityUpdated && window.onSecurityUpdated(false, " + JSONObject.quote(msg) + ", '');", null)
+                        webView.evaluateJavascript("window.onOtpRecoverResult && window.onOtpRecoverResult(false, " + JSONObject.quote(msg) + ", '');", null)
                     }
                 }
         }

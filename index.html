@@ -544,6 +544,82 @@
           <p class="text-slate-500">اختر المسافة المطلوبة ثم اضغط «توليد مسار دائري عشوائي» ثم «ابدأ الرحلة على الخريطة 3D».</p>
         </div>
       </div>
+
+      <!-- Weather, Level & Route Estimates Cards (v6.1) -->
+      <div id="pro-insights-cards" class="space-y-3">
+        <!-- Card 1: Weather & Ride Index -->
+        <div class="bg-slate-900/95 border border-slate-800 rounded-2xl p-4 shadow-lg space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span id="wx-condition" class="text-sm font-black text-white flex items-center gap-1.5">☀️ جاري التحميل...</span>
+            <span id="wx-temp" class="text-2xl font-mono font-black text-amber-400">--°</span>
+          </div>
+          <div class="flex items-center justify-between text-xs text-slate-300">
+            <span class="flex items-center gap-1.5 font-bold">💨 الرياح</span>
+            <span id="wx-wind" class="font-mono font-bold text-white">-- كم/س</span>
+          </div>
+          <div class="flex items-center justify-between text-xs text-slate-300">
+            <span class="flex items-center gap-1.5 font-bold">💧 الرطوبة</span>
+            <span id="wx-humidity" class="font-mono font-bold text-white">--%</span>
+          </div>
+          <div class="flex items-center justify-between text-xs text-slate-300 pt-0.5">
+            <span class="flex items-center gap-1.5 font-bold">🚴 مؤشر الركوب</span>
+            <span id="wx-score" class="font-mono font-black text-amber-400">--/100</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+            <div id="wx-score-bar" class="h-full rounded-full bg-gradient-to-l from-amber-400 via-emerald-400 to-cyan-400 transition-all duration-700" style="width: 0%"></div>
+          </div>
+          <div id="wx-advice" class="text-xs font-bold text-slate-400">جاري فحص حالة الطقس في موقعك...</div>
+        </div>
+
+        <!-- Card 2: Rider Level & Achievements -->
+        <div class="bg-slate-900/95 border border-slate-800 rounded-2xl p-4 shadow-lg space-y-2.5">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-300 font-bold flex items-center gap-1.5">🏅 مستواك</span>
+            <span id="lvl-name" class="text-sm font-black text-white">🌱 مبتدئ</span>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-300 font-bold flex items-center gap-1.5">📏 مجموع مسافاتك</span>
+            <span id="lvl-total-km" class="font-mono font-black text-white">0.0 كم</span>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-300 font-bold flex items-center gap-1.5">🎯 عدد الرحلات</span>
+            <span id="lvl-rides-count" class="font-mono font-black text-white">0</span>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-300 font-bold flex items-center gap-1.5">🏁 أطول رحلة</span>
+            <span id="lvl-longest-km" class="font-mono font-black text-white">0.0 كم</span>
+          </div>
+          <div class="w-full h-2.5 rounded-full bg-slate-800 overflow-hidden">
+            <div id="lvl-progress-bar" class="h-full rounded-full bg-gradient-to-l from-emerald-400 to-sky-400 transition-all duration-700" style="width: 0%"></div>
+          </div>
+          <div id="lvl-next-text" class="text-xs font-bold text-slate-400">باقي 50.0 كم لتصل إلى 🚴 هاوٍ</div>
+        </div>
+
+        <!-- Card 3: Route Estimates -->
+        <div id="route-estimates-card" class="bg-slate-900/95 border border-slate-800 rounded-2xl p-4 shadow-lg space-y-2">
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-300 font-bold flex items-center gap-1.5">🗺️ مسافة المسار</span>
+            <span id="est-dist" class="font-mono font-black text-white">—</span>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-300 font-bold flex items-center gap-1.5">🔥 سعرات تقديرية</span>
+            <span id="est-cal" class="font-mono font-black text-white">—</span>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-300 font-bold flex items-center gap-1.5">💧 ماء مقترح</span>
+            <span id="est-water" class="font-mono font-black text-white">—</span>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-300 font-bold flex items-center gap-1.5">⏱️ بمتوسط 20 كم/س</span>
+            <span id="est-t20" class="font-mono font-black text-white">—</span>
+          </div>
+          <div class="flex items-center justify-between text-xs">
+            <span class="text-slate-300 font-bold flex items-center gap-1.5">⏱️ بمتوسط 25 كم/س</span>
+            <span id="est-t25" class="font-mono font-black text-white">—</span>
+          </div>
+        </div>
+      </div>
+
     </section>
 
   </main>
@@ -655,8 +731,8 @@
         <div class="space-y-2">
           <input id="auth-username" type="text" placeholder="اسم المستخدم بالإنجليزي (مثلاً: ryan)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-400" />
           <input id="auth-displayname" type="text" placeholder="اسمك الظاهر للأصدقاء (مثلاً: ريان)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-400" />
-          <input id="auth-pin" type="password" inputmode="numeric" maxlength="8" placeholder="رمز سري (4 أرقام أو أكثر)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-400" />
-          <input id="auth-recovery" type="text" placeholder="إيميل أو جوال للاسترجاع (اختياري عند النسيان)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
+          <input id="auth-pin" type="password" inputmode="numeric" maxlength="8" placeholder="كلمة المرور (6 أحرف أو أرقام على الأقل)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-400" />
+          <input id="auth-recovery" type="text" placeholder="البريد الإلكتروني (لإنشاء الحساب واسترجاعه مجاناً)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
         </div>
         <button id="btn-auth-submit" type="button" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:brightness-110 text-slate-950 font-black text-sm cursor-pointer">
           دخول / إنشاء حساب
@@ -666,34 +742,28 @@
         </button>
       </div>
 
-      <!-- Account & Password Recovery Card -->
+      <!-- Account & Password Recovery Card (Free Unlimited Email) -->
       <div id="recovery-card" class="hidden space-y-3 bg-slate-950/65 border border-sky-400/35 rounded-2xl p-4">
         <div class="flex items-center justify-between">
           <span class="text-xs font-black text-sky-300 flex items-center gap-1.5">
-            <i data-lucide="key-round" class="w-4 h-4"></i>
-            <span>استرجاع الحساب وكلمة المرور</span>
+            <i data-lucide="mail-check" class="w-4 h-4"></i>
+            <span>استرجاع الحساب وكلمة المرور (مجاناً)</span>
           </span>
           <button id="btn-back-to-auth" type="button" class="text-[11px] text-white/70 hover:text-white px-2 py-0.5 rounded bg-white/10 cursor-pointer">رجوع</button>
         </div>
 
-        <div class="space-y-2 border-b border-white/10 pb-3">
-          <div class="text-[11px] font-bold text-white/80">1. نسيت اسم المستخدم (@username)؟</div>
-          <div class="flex items-center gap-2">
-            <input id="rec-find-contact" type="text" placeholder="أدخل الإيميل أو الجوال المسجل" dir="ltr" class="flex-1 bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
-            <button id="btn-rec-find-user" type="button" class="px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs cursor-pointer">بحث</button>
-          </div>
-          <div id="rec-find-result" class="hidden text-xs font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 rounded-xl px-3 py-2"></div>
-        </div>
+        <p class="text-[11px] text-white/75 leading-relaxed">
+          أدخل بريدك الإلكتروني المسجل، وراح يوصلك رابط رسمي مجاني لإعادة تعيين كلمة المرور مع عرض اسم حسابك فوراً.
+        </p>
 
         <div class="space-y-2">
-          <div class="text-[11px] font-bold text-white/80">2. إعادة تعيين الرمز السري:</div>
-          <input id="rec-reset-username" type="text" placeholder="اسم المستخدم (مثلاً: ryan)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400" />
-          <input id="rec-reset-contact" type="text" placeholder="الإيميل أو الجوال المسجل في الحساب" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400" />
-          <input id="rec-reset-newpin" type="password" inputmode="numeric" maxlength="8" placeholder="الرمز السري الجديد (4 أرقام أو أكثر)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400" />
-          <button id="btn-rec-reset-pin" type="button" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer">
-            تغيير الرمز السري الآن
+          <input id="rec-email-input" type="email" placeholder="name@gmail.com" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2.5 text-xs text-white focus:outline-none focus:border-sky-400" />
+          <button id="btn-send-email-rec" type="button" class="w-full py-2.5 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs cursor-pointer">
+            إرسال رابط الاستعادة ومعرفة اسم حسابي
           </button>
         </div>
+
+        <div id="rec-find-result" class="hidden text-xs font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 rounded-xl px-3 py-2"></div>
       </div>
 
       <!-- Social Dashboard (Shown when logged in) -->
@@ -719,7 +789,7 @@
             <span class="text-xs font-black text-sky-300">إعدادات استرجاع الحساب والرمز</span>
             <button id="btn-close-security" type="button" class="text-[11px] text-white/60 hover:text-white cursor-pointer">إخفاء</button>
           </div>
-          <input id="sec-recovery-input" type="text" placeholder="إيميل أو جوال للاسترجاع" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
+          <input id="sec-recovery-input" type="text" placeholder="رقم الجوال للاسترجاع (مثلاً 05xxxxxxxx)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
           <input id="sec-newpin-input" type="password" inputmode="numeric" maxlength="8" placeholder="رمز سري جديد (اختياري)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
           <button id="btn-save-security" type="button" class="w-full py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs cursor-pointer">حفظ بيانات الاسترجاع</button>
         </div>
@@ -3594,8 +3664,8 @@ ${trkpts}
         showToast('اسم المستخدم يجب أن يكون 3 أحرف إنجليزية على الأقل', 'error');
         return;
       }
-      if (pin.length < 4) {
-        showToast('أدخل رمزاً سرياً من 4 أرقام أو أكثر', 'error');
+      if (pin.length < 6) {
+        showToast('أدخل كلمة مرور من 6 أحرف أو أرقام على الأقل', 'error');
         return;
       }
       if (typeof window.AndroidBleBridge === 'undefined' || typeof window.AndroidBleBridge.registerOrLoginUser !== 'function') {
@@ -4108,7 +4178,7 @@ ${trkpts}
     }, 1200);
 
 
-    // Account & Password Recovery JS
+    // Account & Password Recovery JS (Free Unlimited Email)
     const elRecoveryCard = document.getElementById('recovery-card');
     const elRecFindResult = document.getElementById('rec-find-result');
     const elSecurityCard = document.getElementById('security-setup-card');
@@ -4126,40 +4196,28 @@ ${trkpts}
       elAuthCard?.classList.remove('hidden');
     });
 
-    document.getElementById('btn-rec-find-user')?.addEventListener('click', () => {
-      const contact = (document.getElementById('rec-find-contact')?.value || '').trim();
-      if (!contact) { showToast('أدخل الإيميل أو الجوال المسجل', 'error'); return; }
-      window.AndroidBleBridge?.recoverAccountByContact(contact);
-    });
-
-    window.onAccountRecovered = (found, msg) => {
-      if (!elRecFindResult) return;
-      elRecFindResult.classList.remove('hidden');
-      if (found) {
-        elRecFindResult.className = 'text-xs font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 rounded-xl px-3 py-2';
-        elRecFindResult.textContent = 'حسابك هو: ' + msg;
-      } else {
-        elRecFindResult.className = 'text-xs font-bold text-rose-300 bg-rose-500/15 border border-rose-400/30 rounded-xl px-3 py-2';
-        elRecFindResult.textContent = msg;
-      }
-    };
-
-    document.getElementById('btn-rec-reset-pin')?.addEventListener('click', () => {
-      const uname = (document.getElementById('rec-reset-username')?.value || '').trim();
-      const contact = (document.getElementById('rec-reset-contact')?.value || '').trim();
-      const newPin = (document.getElementById('rec-reset-newpin')?.value || '').trim();
-      if (!uname || !contact || newPin.length < 4) {
-        showToast('أدخل اسم المستخدم وبيانات الاسترجاع والرمز الجديد (4 أرقام+)', 'error');
+    document.getElementById('btn-send-email-rec')?.addEventListener('click', () => {
+      const email = (document.getElementById('rec-email-input')?.value || '').trim();
+      if (!email || !email.includes('@')) { showToast('أدخل بريداً إلكترونياً صحيحاً', 'error'); return; }
+      if (typeof window.AndroidBleBridge === 'undefined' || typeof window.AndroidBleBridge.sendFreeEmailRecovery !== 'function') {
+        showToast('استرجاع الحساب متاح داخل تطبيق الأندرويد APK', 'info');
         return;
       }
-      window.AndroidBleBridge?.resetPinWithRecovery(uname, contact, newPin);
+      showToast('جاري إرسال رابط الاستعادة...', 'info');
+      window.AndroidBleBridge.sendFreeEmailRecovery(email);
     });
 
-    window.onPinResetResult = (ok, msg) => {
+    window.onEmailRecoveryResult = (ok, msg, uname) => {
       showToast(msg, ok ? 'success' : 'error');
-      if (ok) {
-        elRecoveryCard?.classList.add('hidden');
-        elAuthCard?.classList.remove('hidden');
+      if (elRecFindResult) {
+        elRecFindResult.classList.remove('hidden');
+        elRecFindResult.className = ok
+          ? 'text-xs font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 rounded-xl px-3 py-2'
+          : 'text-xs font-bold text-rose-300 bg-rose-500/15 border border-rose-400/30 rounded-xl px-3 py-2';
+        elRecFindResult.textContent = uname ? `${msg} | اسم حسابك: ${uname}` : msg;
+      }
+      if (ok && uname && elAuthUsername) {
+        elAuthUsername.value = uname.split(',')[0].trim().replace(/^@/, '');
       }
     };
 
