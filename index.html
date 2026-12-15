@@ -656,10 +656,44 @@
           <input id="auth-username" type="text" placeholder="اسم المستخدم بالإنجليزي (مثلاً: ryan)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-400" />
           <input id="auth-displayname" type="text" placeholder="اسمك الظاهر للأصدقاء (مثلاً: ريان)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-400" />
           <input id="auth-pin" type="password" inputmode="numeric" maxlength="8" placeholder="رمز سري (4 أرقام أو أكثر)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-400" />
+          <input id="auth-recovery" type="text" placeholder="إيميل أو جوال للاسترجاع (اختياري عند النسيان)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
         </div>
         <button id="btn-auth-submit" type="button" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:brightness-110 text-slate-950 font-black text-sm cursor-pointer">
           دخول / إنشاء حساب
         </button>
+        <button id="btn-open-recovery" type="button" class="w-full text-center text-xs font-bold text-sky-300 hover:text-sky-200 underline underline-offset-4 pt-1 cursor-pointer">
+          نسيت كلمة المرور أو اسم المستخدم؟
+        </button>
+      </div>
+
+      <!-- Account & Password Recovery Card -->
+      <div id="recovery-card" class="hidden space-y-3 bg-slate-950/65 border border-sky-400/35 rounded-2xl p-4">
+        <div class="flex items-center justify-between">
+          <span class="text-xs font-black text-sky-300 flex items-center gap-1.5">
+            <i data-lucide="key-round" class="w-4 h-4"></i>
+            <span>استرجاع الحساب وكلمة المرور</span>
+          </span>
+          <button id="btn-back-to-auth" type="button" class="text-[11px] text-white/70 hover:text-white px-2 py-0.5 rounded bg-white/10 cursor-pointer">رجوع</button>
+        </div>
+
+        <div class="space-y-2 border-b border-white/10 pb-3">
+          <div class="text-[11px] font-bold text-white/80">1. نسيت اسم المستخدم (@username)؟</div>
+          <div class="flex items-center gap-2">
+            <input id="rec-find-contact" type="text" placeholder="أدخل الإيميل أو الجوال المسجل" dir="ltr" class="flex-1 bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
+            <button id="btn-rec-find-user" type="button" class="px-3 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs cursor-pointer">بحث</button>
+          </div>
+          <div id="rec-find-result" class="hidden text-xs font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 rounded-xl px-3 py-2"></div>
+        </div>
+
+        <div class="space-y-2">
+          <div class="text-[11px] font-bold text-white/80">2. إعادة تعيين الرمز السري:</div>
+          <input id="rec-reset-username" type="text" placeholder="اسم المستخدم (مثلاً: ryan)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400" />
+          <input id="rec-reset-contact" type="text" placeholder="الإيميل أو الجوال المسجل في الحساب" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400" />
+          <input id="rec-reset-newpin" type="password" inputmode="numeric" maxlength="8" placeholder="الرمز السري الجديد (4 أرقام أو أكثر)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-400" />
+          <button id="btn-rec-reset-pin" type="button" class="w-full py-2.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer">
+            تغيير الرمز السري الآن
+          </button>
+        </div>
       </div>
 
       <!-- Social Dashboard (Shown when logged in) -->
@@ -673,7 +707,21 @@
             </div>
             <div id="profile-stats" class="text-[11px] text-white/65 mt-0.5">0.0 كم • 0 رحلة</div>
           </div>
-          <button id="btn-auth-logout" type="button" class="text-[11px] px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border border-rose-400/30 cursor-pointer">خروج</button>
+          <div class="flex items-center gap-1.5">
+            <button id="btn-open-security" type="button" class="text-[11px] px-2.5 py-1 rounded-lg bg-sky-500/20 hover:bg-sky-500/35 text-sky-200 border border-sky-400/30 cursor-pointer">الاسترجاع</button>
+            <button id="btn-auth-logout" type="button" class="text-[11px] px-2.5 py-1 rounded-lg bg-rose-500/20 hover:bg-rose-500/35 text-rose-200 border border-rose-400/30 cursor-pointer">خروج</button>
+          </div>
+        </div>
+
+        <!-- Security / Recovery Setup Card (Inside Dashboard) -->
+        <div id="security-setup-card" class="hidden bg-slate-950/70 border border-sky-400/35 rounded-2xl p-3.5 space-y-2.5">
+          <div class="flex items-center justify-between">
+            <span class="text-xs font-black text-sky-300">إعدادات استرجاع الحساب والرمز</span>
+            <button id="btn-close-security" type="button" class="text-[11px] text-white/60 hover:text-white cursor-pointer">إخفاء</button>
+          </div>
+          <input id="sec-recovery-input" type="text" placeholder="إيميل أو جوال للاسترجاع" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
+          <input id="sec-newpin-input" type="password" inputmode="numeric" maxlength="8" placeholder="رمز سري جديد (اختياري)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
+          <button id="btn-save-security" type="button" class="w-full py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 font-black text-xs cursor-pointer">حفظ بيانات الاسترجاع</button>
         </div>
 
         <!-- Incoming Ride Invites -->
@@ -1813,6 +1861,7 @@
       state.targetKm = Number(elSlider.value);
       elDistVal.textContent = state.targetKm;
       updatePresetHighlight();
+      if (typeof updateWeatherCard === "function") updateWeatherCard(lat, lng);
     });
 
     function updatePresetHighlight() {
@@ -1830,6 +1879,7 @@
         elSlider.value = state.targetKm;
         elDistVal.textContent = state.targetKm;
         updatePresetHighlight();
+      if (typeof updateWeatherCard === "function") updateWeatherCard(lat, lng);
       });
     });
 
@@ -2855,6 +2905,7 @@
     elBtnCloseSummary.addEventListener('click', () => elSummaryCard.classList.add('hidden'));
 
     function renderHistory() {
+      if (typeof updateRiderLevelCard === "function") updateRiderLevelCard();
       if (!state.history.length) {
         elHistory.innerHTML = '<p class="text-slate-500 text-center py-2">لم يتم تسجيل رحلات بعد.</p>';
         return;
@@ -3552,7 +3603,8 @@ ${trkpts}
         return;
       }
       showToast('جاري التحقق من الحساب...', 'info');
-      window.AndroidBleBridge.registerOrLoginUser(uname, dname, pin);
+      const rec = (document.getElementById('auth-recovery')?.value || '').trim().toLowerCase();
+      window.AndroidBleBridge.registerOrLoginUser(uname, dname, pin, rec);
     });
 
     document.getElementById('btn-auth-logout')?.addEventListener('click', () => {
@@ -4054,6 +4106,232 @@ ${trkpts}
       }
       renderAuthOrDashboard();
     }, 1200);
+
+
+    // Account & Password Recovery JS
+    const elRecoveryCard = document.getElementById('recovery-card');
+    const elRecFindResult = document.getElementById('rec-find-result');
+    const elSecurityCard = document.getElementById('security-setup-card');
+    const elSecRecoveryInput = document.getElementById('sec-recovery-input');
+    const elSecNewPinInput = document.getElementById('sec-newpin-input');
+
+    document.getElementById('btn-open-recovery')?.addEventListener('click', () => {
+      elAuthCard?.classList.add('hidden');
+      elRecoveryCard?.classList.remove('hidden');
+      if (typeof lucide !== 'undefined') lucide.createIcons();
+    });
+
+    document.getElementById('btn-back-to-auth')?.addEventListener('click', () => {
+      elRecoveryCard?.classList.add('hidden');
+      elAuthCard?.classList.remove('hidden');
+    });
+
+    document.getElementById('btn-rec-find-user')?.addEventListener('click', () => {
+      const contact = (document.getElementById('rec-find-contact')?.value || '').trim();
+      if (!contact) { showToast('أدخل الإيميل أو الجوال المسجل', 'error'); return; }
+      window.AndroidBleBridge?.recoverAccountByContact(contact);
+    });
+
+    window.onAccountRecovered = (found, msg) => {
+      if (!elRecFindResult) return;
+      elRecFindResult.classList.remove('hidden');
+      if (found) {
+        elRecFindResult.className = 'text-xs font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 rounded-xl px-3 py-2';
+        elRecFindResult.textContent = 'حسابك هو: ' + msg;
+      } else {
+        elRecFindResult.className = 'text-xs font-bold text-rose-300 bg-rose-500/15 border border-rose-400/30 rounded-xl px-3 py-2';
+        elRecFindResult.textContent = msg;
+      }
+    };
+
+    document.getElementById('btn-rec-reset-pin')?.addEventListener('click', () => {
+      const uname = (document.getElementById('rec-reset-username')?.value || '').trim();
+      const contact = (document.getElementById('rec-reset-contact')?.value || '').trim();
+      const newPin = (document.getElementById('rec-reset-newpin')?.value || '').trim();
+      if (!uname || !contact || newPin.length < 4) {
+        showToast('أدخل اسم المستخدم وبيانات الاسترجاع والرمز الجديد (4 أرقام+)', 'error');
+        return;
+      }
+      window.AndroidBleBridge?.resetPinWithRecovery(uname, contact, newPin);
+    });
+
+    window.onPinResetResult = (ok, msg) => {
+      showToast(msg, ok ? 'success' : 'error');
+      if (ok) {
+        elRecoveryCard?.classList.add('hidden');
+        elAuthCard?.classList.remove('hidden');
+      }
+    };
+
+    document.getElementById('btn-open-security')?.addEventListener('click', () => {
+      if (elSecurityCard) {
+        elSecurityCard.classList.toggle('hidden');
+        if (elSecRecoveryInput && friendState.user) {
+          elSecRecoveryInput.value = friendState.user.recoveryContact || '';
+        }
+      }
+    });
+
+    document.getElementById('btn-close-security')?.addEventListener('click', () => {
+      elSecurityCard?.classList.add('hidden');
+    });
+
+    document.getElementById('btn-save-security')?.addEventListener('click', () => {
+      if (!friendState.user) return;
+      const rec = (elSecRecoveryInput?.value || '').trim();
+      const np = (elSecNewPinInput?.value || '').trim();
+      if (!rec && np.length < 4) {
+        showToast('أدخل إيميل/جوال الاسترجاع أو رمزاً جديداً', 'error');
+        return;
+      }
+      window.AndroidBleBridge?.updateRecoveryAndPin(friendState.user.username, rec, np);
+    });
+
+    window.onSecurityUpdated = (ok, msg, savedRec) => {
+      showToast(msg, ok ? 'success' : 'error');
+      if (ok && friendState.user) {
+        friendState.user.recoveryContact = savedRec;
+        localStorage.setItem('madar_user_profile', JSON.stringify(friendState.user));
+        if (elSecNewPinInput) elSecNewPinInput.value = '';
+        elSecurityCard?.classList.add('hidden');
+      }
+    };
+
+
+    // ==================== Weather, Level & Route Estimates Cards (v6.0) ====================
+    let lastWeatherFetchKey = '';
+    async function updateWeatherCard(lat, lng) {
+      const key = `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}`;
+      if (key === lastWeatherFetchKey) return;
+      lastWeatherFetchKey = key;
+      try {
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m`;
+        const res = await fetch(url);
+        const data = await res.json();
+        const cur = data && data.current;
+        if (!cur) return;
+
+        const temp = Math.round(cur.temperature_2m || 0);
+        const hum = Math.round(cur.relative_humidity_2m || 0);
+        const wind = Math.round(cur.wind_speed_10m || 0);
+        const gusts = Math.round(cur.wind_gusts_10m || wind);
+        const code = Number(cur.weather_code || 0);
+
+        let condText = '☀️ صافي';
+        let rainPenalty = 0;
+        if (code >= 1 && code <= 3) condText = '⛅ غائم جزئياً';
+        else if (code >= 45 && code <= 48) { condText = '🌫️ ضباب'; rainPenalty = 15; }
+        else if (code >= 51 && code <= 67) { condText = '🌧️ أمطار'; rainPenalty = 30; }
+        else if (code >= 71 && code <= 86) { condText = '🌦️ زخات مطر'; rainPenalty = 25; }
+        else if (code >= 95) { condText = '⛈️ عاصفة رعدية'; rainPenalty = 50; }
+
+        let score = 100 - rainPenalty;
+        if (temp > 35) score -= Math.min(35, (temp - 35) * 3);
+        else if (temp < 10) score -= Math.min(25, (10 - temp) * 2);
+        if (wind > 20) score -= Math.min(30, (wind - 20) * 1.5);
+        score = Math.max(10, Math.min(100, Math.round(score)));
+
+        let advice = 'وقت مثالي للركوب 🚴';
+        if (score < 45) advice = 'أجواء غير مناسبة للركوب حالياً ⚠️';
+        else if (score < 70) advice = 'أجواء مقبولة، انتبه للرياح والحرارة 🌬️';
+        else if (score < 88) advice = 'أجواء جيدة للركوب 👍';
+
+        const elCond = document.getElementById('wx-condition');
+        const elTemp = document.getElementById('wx-temp');
+        const elWind = document.getElementById('wx-wind');
+        const elHum = document.getElementById('wx-humidity');
+        const elScore = document.getElementById('wx-score');
+        const elBar = document.getElementById('wx-score-bar');
+        const elAdv = document.getElementById('wx-advice');
+
+        if (elCond) elCond.textContent = condText;
+        if (elTemp) elTemp.textContent = `${temp}°`;
+        if (elWind) elWind.textContent = `${wind} كم/س (هبات ${gusts})`;
+        if (elHum) elHum.textContent = `${hum}%`;
+        if (elScore) elScore.textContent = `${score}/100`;
+        if (elBar) elBar.style.width = `${score}%`;
+        if (elAdv) elAdv.textContent = advice;
+      } catch (e) {}
+    }
+
+    function updateRiderLevelCard() {
+      const hist = state.history || [];
+      let totalKm = 0;
+      let longestKm = 0;
+      hist.forEach(h => {
+        const k = Number(h.actualKm || 0);
+        totalKm += k;
+        if (k > longestKm) longestKm = k;
+      });
+      const ridesCount = hist.length;
+
+      const levels = [
+        { min: 0, name: '🌱 مبتدئ', nextMin: 50, nextName: '🚴 هاوٍ' },
+        { min: 50, name: '🚴 هاوٍ', nextMin: 150, nextName: '🔥 متمرس' },
+        { min: 150, name: '🔥 متمرس', nextMin: 400, nextName: '⚡ محترف' },
+        { min: 400, name: '⚡ محترف', nextMin: 1000, nextName: '🏆 أسطورة مدار' },
+        { min: 1000, name: '🏆 أسطورة مدار', nextMin: null, nextName: null }
+      ];
+      let curLvl = levels[0];
+      for (const l of levels) {
+        if (totalKm >= l.min) curLvl = l;
+      }
+
+      const elLvlName = document.getElementById('lvl-name');
+      const elTotalKm = document.getElementById('lvl-total-km');
+      const elRides = document.getElementById('lvl-rides-count');
+      const elLongest = document.getElementById('lvl-longest-km');
+      const elBar = document.getElementById('lvl-progress-bar');
+      const elNext = document.getElementById('lvl-next-text');
+
+      if (elLvlName) elLvlName.textContent = curLvl.name;
+      if (elTotalKm) elTotalKm.textContent = `${totalKm.toFixed(1)} كم`;
+      if (elRides) elRides.textContent = `${ridesCount}`;
+      if (elLongest) elLongest.textContent = `${longestKm.toFixed(1)} كم`;
+
+      if (curLvl.nextMin !== null) {
+        const span = curLvl.nextMin - curLvl.min;
+        const pct = Math.max(2, Math.min(100, ((totalKm - curLvl.min) / span) * 100));
+        const rem = Math.max(0, curLvl.nextMin - totalKm);
+        if (elBar) elBar.style.width = `${pct.toFixed(1)}%`;
+        if (elNext) elNext.textContent = `باقي ${rem.toFixed(1)} كم لتصل إلى ${curLvl.nextName}`;
+      } else {
+        if (elBar) elBar.style.width = '100%';
+        if (elNext) elNext.textContent = 'وصلت إلى أعلى مستوى في مدار! 🏆';
+      }
+    }
+
+    function updateRouteEstimatesCard(distKm) {
+      const km = Number(distKm || 0);
+      const cal = Math.round(km * 35);
+      const water = Math.round(km * 45);
+      const min20 = Math.round((km / 20) * 60);
+      const min25 = Math.round((km / 25) * 60);
+
+      const fmtMins = (m) => {
+        if (m < 60) return `${m} دقيقة`;
+        const h = Math.floor(m / 60);
+        const r = m % 60;
+        return r > 0 ? `${h} س و ${r} د` : `${h} ساعة`;
+      };
+
+      const elD = document.getElementById('est-dist');
+      const elC = document.getElementById('est-cal');
+      const elW = document.getElementById('est-water');
+      const el20 = document.getElementById('est-t20');
+      const el25 = document.getElementById('est-t25');
+
+      if (elD) elD.textContent = `${km.toFixed(1)} كم`;
+      if (elC) elC.textContent = `${cal} سعرة`;
+      if (elW) elW.textContent = `${water} مل`;
+      if (el20) el20.textContent = fmtMins(min20);
+      if (el25) el25.textContent = fmtMins(min25);
+    }
+
+    setTimeout(() => {
+      updateWeatherCard(state.startLat, state.startLng);
+      updateRiderLevelCard();
+    }, 600);
 
   </script>
 </body>

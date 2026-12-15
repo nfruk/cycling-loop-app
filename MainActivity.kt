@@ -101,7 +101,7 @@ class MainActivity : AppCompatActivity() {
 
 
         @JavascriptInterface
-        fun registerOrLoginUser(usernameRaw: String, displayName: String, pin: String) {
+        fun registerOrLoginUser(usernameRaw: String, displayName: String, pin: String, recoveryContact: String) {
             val uname = usernameRaw.trim().lowercase().replace("@", "")
             if (uname.length < 3) {
                 mainHandler.post {
@@ -125,6 +125,7 @@ class MainActivity : AppCompatActivity() {
                             put("displayName", doc.getString("displayName") ?: displayName)
                             put("totalKm", doc.getDouble("totalKm") ?: 0.0)
                             put("totalRides", doc.getLong("totalRides") ?: 0L)
+                            put("recoveryContact", doc.getString("recoveryContact") ?: "")
                         }
                         mainHandler.post {
                             webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم تسجيل الدخول بنجاح") + ", " + JSONObject.quote(profile.toString()) + ");", null)
@@ -134,6 +135,7 @@ class MainActivity : AppCompatActivity() {
                             "username" to uname,
                             "displayName" to displayName.ifBlank { uname },
                             "pin" to pin,
+                            "recoveryContact" to recoveryContact.trim().lowercase(),
                             "totalKm" to 0.0,
                             "totalRides" to 0L,
                             "createdAt" to System.currentTimeMillis()
@@ -145,6 +147,7 @@ class MainActivity : AppCompatActivity() {
                                     put("displayName", displayName.ifBlank { uname })
                                     put("totalKm", 0.0)
                                     put("totalRides", 0L)
+                                    put("recoveryContact", recoveryContact.trim().lowercase())
                                 }
                                 mainHandler.post {
                                     webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم إنشاء حسابك بنجاح!") + ", " + JSONObject.quote(profile.toString()) + ");", null)
@@ -166,6 +169,103 @@ class MainActivity : AppCompatActivity() {
                 }
         }
 
+
+        @JavascriptInterface
+        fun updateRecoveryAndPin(usernameRaw: String, recoveryContact: String, newPin: String) {
+            val uname = usernameRaw.trim().lowercase().replace("@", "")
+            if (uname.isBlank()) return
+            val updates = hashMapOf<String, Any>(
+                "recoveryContact" to recoveryContact.trim().lowercase(),
+                "updatedAt" to System.currentTimeMillis()
+            )
+            if (newPin.trim().length >= 4) {
+                updates["pin"] = newPin.trim()
+            }
+            firestore.collection("users").document(uname)
+                .update(updates)
+                .addOnSuccessListener {
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onSecurityUpdated && window.onSecurityUpdated(true, " + JSONObject.quote("تم حفظ بيانات الأمان والاسترجاع بنجاح") + ", " + JSONObject.quote(recoveryContact.trim().lowercase()) + ");", null)
+                    }
+                }
+                .addOnFailureListener { e ->
+                    val msg = e.localizedMessage ?: "تعذر حفظ بيانات الاسترجاع"
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onSecurityUpdated && window.onSecurityUpdated(false, " + JSONObject.quote(msg) + ", '');", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun recoverAccountByContact(contactRaw: String) {
+            val contact = contactRaw.trim().lowercase()
+            if (contact.isBlank()) return
+            firestore.collection("users")
+                .whereEqualTo("recoveryContact", contact)
+                .limit(5)
+                .get()
+                .addOnSuccessListener { snap ->
+                    if (snap != null && !snap.isEmpty) {
+                        val names = snap.documents.mapNotNull { it.getString("username") }.joinToString(" , @", prefix = "@")
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onAccountRecovered && window.onAccountRecovered(true, " + JSONObject.quote(names) + ");", null)
+                        }
+                    } else {
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onAccountRecovered && window.onAccountRecovered(false, " + JSONObject.quote("لم يتم العثور على حساب مرتبط بهذه البيانات") + ");", null)
+                        }
+                    }
+                }
+                .addOnFailureListener { e ->
+                    val msg = e.localizedMessage ?: "تعذر البحث عن الحساب"
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onAccountRecovered && window.onAccountRecovered(false, " + JSONObject.quote(msg) + ");", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun resetPinWithRecovery(usernameRaw: String, contactRaw: String, newPinRaw: String) {
+            val uname = usernameRaw.trim().lowercase().replace("@", "")
+            val contact = contactRaw.trim().lowercase()
+            val newPin = newPinRaw.trim()
+            if (uname.isBlank() || contact.isBlank() || newPin.length < 4) {
+                mainHandler.post {
+                    webView.evaluateJavascript("window.onPinResetResult && window.onPinResetResult(false, " + JSONObject.quote("تأكد من إدخال جميع الحقول والرمز الجديد (4 أرقام+)") + ");", null)
+                }
+                return
+            }
+            val ref = firestore.collection("users").document(uname)
+            ref.get()
+                .addOnSuccessListener { doc ->
+                    if (doc == null || !doc.exists()) {
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onPinResetResult && window.onPinResetResult(false, " + JSONObject.quote("اسم المستخدم غير موجود") + ");", null)
+                        }
+                        return@addOnSuccessListener
+                    }
+                    val savedContact = (doc.getString("recoveryContact") ?: "").trim().lowercase()
+                    if (savedContact.isBlank() || savedContact != contact) {
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onPinResetResult && window.onPinResetResult(false, " + JSONObject.quote("بيانات الاسترجاع غير مطابقة لهذا الحساب") + ");", null)
+                        }
+                        return@addOnSuccessListener
+                    }
+                    ref.update("pin", newPin, "updatedAt", System.currentTimeMillis())
+                        .addOnSuccessListener {
+                            mainHandler.post {
+                                webView.evaluateJavascript("window.onPinResetResult && window.onPinResetResult(true, " + JSONObject.quote("تم تغيير الرمز السري بنجاح! يمكنك تسجيل الدخول الآن") + ");", null)
+                            }
+                        }
+                        .addOnFailureListener { e ->
+                            val msg = e.localizedMessage ?: "تعذر تحديث الرمز السري"
+                            mainHandler.post {
+                                webView.evaluateJavascript("window.onPinResetResult && window.onPinResetResult(false, " + JSONObject.quote(msg) + ");", null)
+                            }
+                        }
+                }
+        }
+
         @JavascriptInterface
         fun searchUserByUsername(queryRaw: String) {
             val uname = queryRaw.trim().lowercase().replace("@", "")
@@ -179,6 +279,7 @@ class MainActivity : AppCompatActivity() {
                             put("displayName", doc.getString("displayName") ?: uname)
                             put("totalKm", doc.getDouble("totalKm") ?: 0.0)
                             put("totalRides", doc.getLong("totalRides") ?: 0L)
+                            put("recoveryContact", doc.getString("recoveryContact") ?: "")
                         }
                         mainHandler.post {
                             webView.evaluateJavascript("window.onUserSearchResult && window.onUserSearchResult(" + JSONObject.quote(res.toString()) + ");", null)
