@@ -28,7 +28,9 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.google.firebase.analytics.FirebaseAnalytics
+import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.SetOptions
 import com.google.firebase.firestore.ListenerRegistration
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.PhoneAuthCredential
@@ -87,6 +89,17 @@ class MainActivity : AppCompatActivity() {
         }
 
 
+    private fun ensureAuthSession(onReady: (String) -> Unit) {
+        val cur = firebaseAuth.currentUser
+        if (cur != null) {
+            onReady(cur.uid)
+            return
+        }
+        firebaseAuth.signInAnonymously()
+            .addOnSuccessListener { res -> onReady(res.user?.uid ?: "") }
+            .addOnFailureListener { onReady("") }
+    }
+
     private fun normalizePhone(raw: String): String {
         val cleaned = raw.trim().replace(" ", "").replace("-", "")
         return when {
@@ -137,117 +150,173 @@ class MainActivity : AppCompatActivity() {
                 }
                 return
             }
-            val userRef = firestore.collection("users").document(uname)
-            userRef.get()
-                .addOnSuccessListener { doc ->
-                    if (doc != null && doc.exists()) {
-                        val savedEmail = (doc.getString("recoveryContact") ?: "").trim().lowercase()
-                        val dName = doc.getString("displayName") ?: displayName
-                        val tKm = doc.getDouble("totalKm") ?: 0.0
-                        val tRides = doc.getLong("totalRides") ?: 0L
-                        val savedPin = doc.getString("pin") ?: ""
-                        if (savedEmail.contains("@")) {
-                            firebaseAuth.signInWithEmailAndPassword(savedEmail, pin)
-                                .addOnSuccessListener {
-                                    userRef.update("pin", pin)
-                                    val profile = JSONObject().apply {
-                                        put("username", uname)
-                                        put("displayName", dName)
-                                        put("totalKm", tKm)
-                                        put("totalRides", tRides)
-                                        put("recoveryContact", savedEmail)
-                                    }
-                                    mainHandler.post {
-                                        webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم تسجيل الدخول بنجاح") + ", " + JSONObject.quote(profile.toString()) + ");", null)
-                                    }
+            ensureAuthSession { sessionUid ->
+                val userRef = firestore.collection("users").document(uname)
+                userRef.get()
+                    .addOnSuccessListener { doc ->
+                        if (doc != null && doc.exists()) {
+                            val legacyEmail = (doc.getString("recoveryContact") ?: "").trim().lowercase()
+                            val dName = doc.getString("displayName") ?: displayName
+                            val tKm = doc.getDouble("totalKm") ?: 0.0
+                            val tRides = doc.getLong("totalRides") ?: 0L
+                            val savedPin = doc.getString("pin") ?: ""
+
+                            val finishLogin = { uid: String, finalEmail: String ->
+                                val pubUpdates = hashMapOf<String, Any>(
+                                    "authUid" to uid,
+                                    "pin" to FieldValue.delete(),
+                                    "recoveryContact" to FieldValue.delete()
+                                )
+                                userRef.update(pubUpdates)
+                                if (finalEmail.contains("@")) {
+                                    userRef.collection("private").document("info")
+                                        .set(hashMapOf("recoveryContact" to finalEmail, "authUid" to uid), SetOptions.merge())
                                 }
-                                .addOnFailureListener {
-                                    if (savedPin.isNotEmpty() && savedPin == pin) {
-                                        val profile = JSONObject().apply {
-                                            put("username", uname)
-                                            put("displayName", dName)
-                                            put("totalKm", tKm)
-                                            put("totalRides", tRides)
-                                            put("recoveryContact", savedEmail)
-                                        }
-                                        mainHandler.post {
-                                            webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم تسجيل الدخول بنجاح") + ", " + JSONObject.quote(profile.toString()) + ");", null)
-                                        }
-                                    } else {
-                                        mainHandler.post {
-                                            webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("كلمة المرور غير صحيحة لهذا الحساب") + ", '');", null)
-                                        }
-                                    }
+                                val profile = JSONObject().apply {
+                                    put("username", uname)
+                                    put("displayName", dName)
+                                    put("totalKm", tKm)
+                                    put("totalRides", tRides)
+                                    put("recoveryContact", finalEmail)
                                 }
-                        } else {
-                            if (savedPin != pin) {
                                 mainHandler.post {
-                                    webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("كلمة المرور غير صحيحة لهذا الحساب") + ", '');", null)
+                                    webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم تسجيل الدخول بنجاح") + ", " + JSONObject.quote(profile.toString()) + ");", null)
+                                }
+                            }
+
+                            val attemptEmailLogin = { targetEmail: String ->
+                                firebaseAuth.signInWithEmailAndPassword(targetEmail, pin)
+                                    .addOnSuccessListener { authRes ->
+                                        val uid = authRes.user?.uid ?: firebaseAuth.currentUser?.uid ?: sessionUid
+                                        finishLogin(uid, targetEmail)
+                                    }
+                                    .addOnFailureListener {
+                                        if (savedPin.isNotEmpty() && savedPin == pin) {
+                                            // Legacy migration: create Firebase Auth user with existing pin, then delete pin from Firestore
+                                            firebaseAuth.createUserWithEmailAndPassword(targetEmail, pin)
+                                                .addOnSuccessListener { authRes ->
+                                                    val uid = authRes.user?.uid ?: firebaseAuth.currentUser?.uid ?: sessionUid
+                                                    finishLogin(uid, targetEmail)
+                                                }
+                                                .addOnFailureListener {
+                                                    finishLogin(sessionUid, targetEmail)
+                                                }
+                                        } else {
+                                            mainHandler.post {
+                                                webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("كلمة المرور أو البريد الإلكتروني غير صحيح لهذا الحساب") + ", '');", null)
+                                            }
+                                        }
+                                    }
+                            }
+
+                            val loginEmail = legacyEmail.ifBlank { email }
+                            if (loginEmail.contains("@")) {
+                                attemptEmailLogin(loginEmail)
+                            } else {
+                                // Check private/info if already owner, otherwise check legacy pin
+                                userRef.collection("private").document("info").get()
+                                    .addOnSuccessListener { privDoc ->
+                                        val privEmail = (privDoc.getString("recoveryContact") ?: "").trim().lowercase()
+                                        if (privEmail.contains("@")) {
+                                            attemptEmailLogin(privEmail)
+                                        } else if (savedPin.isNotEmpty() && savedPin == pin) {
+                                            userRef.update("authUid", sessionUid)
+                                            val profile = JSONObject().apply {
+                                                put("username", uname)
+                                                put("displayName", dName)
+                                                put("totalKm", tKm)
+                                                put("totalRides", tRides)
+                                                put("recoveryContact", "")
+                                            }
+                                            mainHandler.post {
+                                                webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم تسجيل الدخول بنجاح") + ", " + JSONObject.quote(profile.toString()) + ");", null)
+                                            }
+                                        } else {
+                                            mainHandler.post {
+                                                webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("أدخل بريدك الإلكتروني المسجل في خانة الإيميل لإتمام الدخول") + ", '');", null)
+                                            }
+                                        }
+                                    }
+                                    .addOnFailureListener {
+                                        if (savedPin.isNotEmpty() && savedPin == pin) {
+                                            userRef.update("authUid", sessionUid)
+                                            val profile = JSONObject().apply {
+                                                put("username", uname)
+                                                put("displayName", dName)
+                                                put("totalKm", tKm)
+                                                put("totalRides", tRides)
+                                                put("recoveryContact", "")
+                                            }
+                                            mainHandler.post {
+                                                webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم تسجيل الدخول بنجاح") + ", " + JSONObject.quote(profile.toString()) + ");", null)
+                                            }
+                                        } else {
+                                            mainHandler.post {
+                                                webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("أدخل بريدك الإلكتروني المسجل في خانة الإيميل لإتمام الدخول") + ", '');", null)
+                                            }
+                                        }
+                                    }
+                            }
+                        } else {
+                            if (!email.contains("@") || !email.contains(".")) {
+                                mainHandler.post {
+                                    webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("أدخل بريداً إلكترونياً صحيحاً لإنشاء الحساب واسترجاعه مجاناً") + ", '');", null)
                                 }
                                 return@addOnSuccessListener
                             }
-                            val profile = JSONObject().apply {
-                                put("username", uname)
-                                put("displayName", dName)
-                                put("totalKm", tKm)
-                                put("totalRides", tRides)
-                                put("recoveryContact", savedEmail)
-                            }
-                            mainHandler.post {
-                                webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم تسجيل الدخول بنجاح") + ", " + JSONObject.quote(profile.toString()) + ");", null)
-                            }
-                        }
-                    } else {
-                        if (!email.contains("@") || !email.contains(".")) {
-                            mainHandler.post {
-                                webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("أدخل بريداً إلكترونياً صحيحاً لإنشاء الحساب واسترجاعه مجاناً") + ", '');", null)
-                            }
-                            return@addOnSuccessListener
-                        }
-                        firebaseAuth.createUserWithEmailAndPassword(email, pin)
-                            .addOnSuccessListener {
-                                val newUser = hashMapOf(
-                                    "username" to uname,
-                                    "displayName" to displayName.ifBlank { uname },
-                                    "recoveryContact" to email,
-                                    "pin" to pin,
-                                    "totalKm" to 0.0,
-                                    "totalRides" to 0L,
-                                    "createdAt" to System.currentTimeMillis()
-                                )
-                                userRef.set(newUser)
-                                    .addOnSuccessListener {
-                                        val profile = JSONObject().apply {
-                                            put("username", uname)
-                                            put("displayName", displayName.ifBlank { uname })
-                                            put("totalKm", 0.0)
-                                            put("totalRides", 0L)
-                                            put("recoveryContact", email)
+                            firebaseAuth.createUserWithEmailAndPassword(email, pin)
+                                .addOnSuccessListener { authRes ->
+                                    val uid = authRes.user?.uid ?: firebaseAuth.currentUser?.uid ?: sessionUid
+                                    val newUser = hashMapOf(
+                                        "username" to uname,
+                                        "displayName" to displayName.ifBlank { uname },
+                                        "authUid" to uid,
+                                        "totalKm" to 0.0,
+                                        "totalRides" to 0L,
+                                        "createdAt" to System.currentTimeMillis()
+                                    )
+                                    userRef.set(newUser)
+                                        .addOnSuccessListener {
+                                            userRef.collection("private").document("info")
+                                                .set(hashMapOf("recoveryContact" to email, "authUid" to uid), SetOptions.merge())
+                                            val profile = JSONObject().apply {
+                                                put("username", uname)
+                                                put("displayName", displayName.ifBlank { uname })
+                                                put("totalKm", 0.0)
+                                                put("totalRides", 0L)
+                                                put("recoveryContact", email)
+                                            }
+                                            mainHandler.post {
+                                                webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم إنشاء حسابك بنجاح!") + ", " + JSONObject.quote(profile.toString()) + ");", null)
+                                            }
                                         }
-                                        mainHandler.post {
-                                            webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم إنشاء حسابك بنجاح!") + ", " + JSONObject.quote(profile.toString()) + ");", null)
+                                        .addOnFailureListener { e ->
+                                            val msg = e.localizedMessage ?: "تعذر حفظ بيانات الحساب"
+                                            mainHandler.post {
+                                                webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote(msg) + ", '');", null)
+                                            }
                                         }
+                                }
+                                .addOnFailureListener { e ->
+                                    val raw = e.message ?: ""
+                                    val msg = if (raw.contains("CONFIGURATION_NOT_FOUND", true) || raw.contains("OPERATION_NOT_ALLOWED", true) || raw.contains("not allowed", true)) {
+                                        "خيار Email/Password غير مفعّل في Firebase Authentication! فعّله من Firebase Console ثم أعد المحاولة"
+                                    } else {
+                                        e.localizedMessage ?: "تعذر إنشاء الحساب، تأكد من تفعيل Email/Password في Firebase"
                                     }
-                            }
-                            .addOnFailureListener { e ->
-                                val raw = e.message ?: ""
-                                val msg = if (raw.contains("CONFIGURATION_NOT_FOUND", true) || raw.contains("OPERATION_NOT_ALLOWED", true) || raw.contains("not allowed", true)) {
-                                    "خيار Email/Password غير مفعّل في Firebase Authentication! فعّله من Firebase Console ثم أعد المحاولة"
-                                } else {
-                                    e.localizedMessage ?: "تعذر إنشاء الحساب، تأكد من تفعيل Email/Password في Firebase"
+                                    mainHandler.post {
+                                        webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote(msg) + ", '');", null)
+                                    }
                                 }
-                                mainHandler.post {
-                                    webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote(msg) + ", '');", null)
-                                }
-                            }
+                        }
                     }
-                }
-                .addOnFailureListener { e ->
-                    val msg = e.localizedMessage ?: "تعذر الاتصال بقاعدة البيانات"
-                    mainHandler.post {
-                        webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote(msg) + ", '');", null)
+                    .addOnFailureListener { e ->
+                        val msg = e.localizedMessage ?: "تعذر الاتصال بقاعدة البيانات"
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote(msg) + ", '');", null)
+                        }
                     }
-                }
+            }
         }
 
         @JavascriptInterface
@@ -259,65 +328,19 @@ class MainActivity : AppCompatActivity() {
                 }
                 return
             }
-            firestore.collection("users")
-                .whereEqualTo("recoveryContact", email)
-                .limit(3)
-                .get()
-                .addOnSuccessListener { snap ->
-                    if (snap == null || snap.isEmpty) {
-                        mainHandler.post {
-                            webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(false, " + JSONObject.quote("لا يوجد حساب مربوط بهذا الإيميل. تأكد من ربط الإيميل من داخل الحساب أولاً أو إنشاء حساب به") + ", '');", null)
-                        }
-                        return@addOnSuccessListener
+            firebaseAuth.sendPasswordResetEmail(email)
+                .addOnSuccessListener {
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(true, " + JSONObject.quote("تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني (تأكد من البريد الوارد أو Spam)") + ", '');", null)
                     }
-                    val names = snap.documents.mapNotNull { it.getString("username") }.joinToString(" , @", prefix = "@")
-                    val firstDoc = snap.documents.first()
-                    val firstUname = firstDoc.getString("username") ?: "user"
-                    val firstPin = firstDoc.getString("pin") ?: ""
-                    val fallbackPass = if (firstPin.length >= 6) firstPin else "Madar@${firstUname}2026"
-                    firebaseAuth.sendPasswordResetEmail(email)
-                        .addOnSuccessListener {
-                            mainHandler.post {
-                                webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(true, " + JSONObject.quote("تم إرسال رابط استعادة كلمة المرور إلى بريدك (تأكد من البريد الوارد أو Spam)") + ", " + JSONObject.quote(names) + ");", null)
-                            }
-                        }
-                        .addOnFailureListener { e ->
-                            val raw = e.message ?: ""
-                            if (raw.contains("USER_NOT_FOUND", true) || raw.contains("no user record", true)) {
-                                firebaseAuth.createUserWithEmailAndPassword(email, fallbackPass)
-                                    .addOnSuccessListener {
-                                        firebaseAuth.sendPasswordResetEmail(email)
-                                            .addOnSuccessListener {
-                                                mainHandler.post {
-                                                    webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(true, " + JSONObject.quote("تم إرسال رابط استعادة كلمة المرور إلى بريدك (تأكد من البريد الوارد أو Spam)") + ", " + JSONObject.quote(names) + ");", null)
-                                                }
-                                            }
-                                    }
-                                    .addOnFailureListener { e2 ->
-                                        val r2 = e2.message ?: ""
-                                        val msg = if (r2.contains("CONFIGURATION_NOT_FOUND", true) || r2.contains("OPERATION_NOT_ALLOWED", true) || r2.contains("not allowed", true)) {
-                                            "خيار Email/Password غير مفعّل في Firebase Console! افتح Authentication -> Sign-in method وفعّل Email/Password"
-                                        } else {
-                                            e2.localizedMessage ?: "تعذر إرسال رابط الاستعادة"
-                                        }
-                                        mainHandler.post {
-                                            webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(false, " + JSONObject.quote(msg) + ", " + JSONObject.quote(names) + ");", null)
-                                        }
-                                    }
-                            } else {
-                                val msg = if (raw.contains("CONFIGURATION_NOT_FOUND", true) || raw.contains("OPERATION_NOT_ALLOWED", true) || raw.contains("not allowed", true)) {
-                                    "خيار Email/Password غير مفعّل في Firebase Console! افتح Authentication -> Sign-in method وفعّل Email/Password"
-                                } else {
-                                    e.localizedMessage ?: "تعذر إرسال الإيميل، تأكد من تفعيل Email/Password في Firebase Authentication"
-                                }
-                                mainHandler.post {
-                                    webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(false, " + JSONObject.quote(msg) + ", " + JSONObject.quote(names) + ");", null)
-                                }
-                            }
-                        }
                 }
                 .addOnFailureListener { e ->
-                    val msg = e.localizedMessage ?: "تعذر الاتصال بقاعدة البيانات"
+                    val raw = e.message ?: ""
+                    val msg = if (raw.contains("CONFIGURATION_NOT_FOUND", true) || raw.contains("OPERATION_NOT_ALLOWED", true) || raw.contains("not allowed", true)) {
+                        "خيار Email/Password غير مفعّل في Firebase Console! افتح Authentication -> Sign-in method وفعّل Email/Password"
+                    } else {
+                        e.localizedMessage ?: "تعذر إرسال الإيميل، تأكد من صحة البريد وتفعيل Email/Password"
+                    }
                     mainHandler.post {
                         webView.evaluateJavascript("window.onEmailRecoveryResult && window.onEmailRecoveryResult(false, " + JSONObject.quote(msg) + ", '');", null)
                     }
@@ -347,59 +370,62 @@ class MainActivity : AppCompatActivity() {
                 }
                 return
             }
-            val userRef = firestore.collection("users").document(uname)
-            userRef.get()
-                .addOnSuccessListener { doc ->
-                    val existingPin = doc.getString("pin") ?: ""
-                    val finalPass = if (newPin.length >= 6) newPin else if (existingPin.length >= 6) existingPin else "Madar@${uname}2026"
-                    val updates = hashMapOf<String, Any>("recoveryContact" to email)
-                    if (newPin.length >= 6) {
-                        updates["pin"] = newPin
-                    }
-                    // Always save recoveryContact to Firestore first so recovery lookup never misses it
-                    userRef.update(updates)
-                        .addOnSuccessListener {
-                            firebaseAuth.createUserWithEmailAndPassword(email, finalPass)
+            ensureAuthSession { sessionUid ->
+                val userRef = firestore.collection("users").document(uname)
+                userRef.get()
+                    .addOnSuccessListener { doc ->
+                        val existingPin = doc.getString("pin") ?: ""
+                        val finalPass = if (newPin.length >= 6) newPin else if (existingPin.length >= 6) existingPin else "Madar@${uname}2026"
+
+                        val savePrivateAndCleanPublic = { uid: String, toastMsg: String ->
+                            val pubUpdates = hashMapOf<String, Any>(
+                                "authUid" to uid,
+                                "pin" to FieldValue.delete(),
+                                "recoveryContact" to FieldValue.delete()
+                            )
+                            userRef.update(pubUpdates)
+                            userRef.collection("private").document("info")
+                                .set(hashMapOf("recoveryContact" to email, "authUid" to uid), SetOptions.merge())
                                 .addOnSuccessListener {
                                     mainHandler.post {
-                                        webView.evaluateJavascript("window.onSecurityUpdated && window.onSecurityUpdated(true, " + JSONObject.quote("تم ربط البريد الإلكتروني بحسابك بنجاح") + ", " + JSONObject.quote(email) + ");", null)
+                                        webView.evaluateJavascript("window.onSecurityUpdated && window.onSecurityUpdated(true, " + JSONObject.quote(toastMsg) + ", " + JSONObject.quote(email) + ");", null)
                                     }
                                 }
                                 .addOnFailureListener { e ->
-                                    val raw = e.message ?: ""
-                                    val isCollision = e.javaClass.simpleName == "FirebaseAuthUserCollisionException" || raw.contains("already in use", ignoreCase = true)
-                                    val isConfigDisabled = raw.contains("CONFIGURATION_NOT_FOUND", true) || raw.contains("OPERATION_NOT_ALLOWED", true) || raw.contains("not allowed", true)
-                                    if (isCollision) {
-                                        if (newPin.length >= 6 && firebaseAuth.currentUser?.email?.equals(email, ignoreCase = true) == true) {
-                                            firebaseAuth.currentUser?.updatePassword(newPin)
-                                        }
-                                        mainHandler.post {
-                                            webView.evaluateJavascript("window.onSecurityUpdated && window.onSecurityUpdated(true, " + JSONObject.quote("تم حفظ وتحديث البريد الإلكتروني المرتبط بحسابك بنجاح") + ", " + JSONObject.quote(email) + ");", null)
-                                        }
-                                    } else if (isConfigDisabled) {
-                                        mainHandler.post {
-                                            webView.evaluateJavascript("window.onSecurityUpdated && window.onSecurityUpdated(true, " + JSONObject.quote("تم حفظ الإيميل، لكن فعّل Email/Password في Firebase Console ليعمل الاسترجاع") + ", " + JSONObject.quote(email) + ");", null)
-                                        }
-                                    } else {
-                                        mainHandler.post {
-                                            webView.evaluateJavascript("window.onSecurityUpdated && window.onSecurityUpdated(true, " + JSONObject.quote("تم حفظ البريد الإلكتروني في حسابك") + ", " + JSONObject.quote(email) + ");", null)
-                                        }
+                                    val msg = e.localizedMessage ?: "تعذر حفظ البريد الإلكتروني في الملف الخاص"
+                                    mainHandler.post {
+                                        webView.evaluateJavascript("window.onSecurityUpdated && window.onSecurityUpdated(false, " + JSONObject.quote(msg) + ", '');", null)
                                     }
                                 }
                         }
-                        .addOnFailureListener { e ->
-                            val msg = e.localizedMessage ?: "تعذر حفظ البريد الإلكتروني في قاعدة البيانات"
-                            mainHandler.post {
-                                webView.evaluateJavascript("window.onSecurityUpdated && window.onSecurityUpdated(false, " + JSONObject.quote(msg) + ", '');", null)
+
+                        firebaseAuth.createUserWithEmailAndPassword(email, finalPass)
+                            .addOnSuccessListener { authRes ->
+                                val uid = authRes.user?.uid ?: firebaseAuth.currentUser?.uid ?: sessionUid
+                                savePrivateAndCleanPublic(uid, "تم ربط البريد الإلكتروني بحسابك بنجاح")
                             }
-                        }
-                }
-                .addOnFailureListener { e ->
-                    val msg = e.localizedMessage ?: "تعذر الاتصال بقاعدة البيانات"
-                    mainHandler.post {
-                        webView.evaluateJavascript("window.onSecurityUpdated && window.onSecurityUpdated(false, " + JSONObject.quote(msg) + ", '');", null)
+                            .addOnFailureListener { e ->
+                                val raw = e.message ?: ""
+                                val isCollision = e.javaClass.simpleName == "FirebaseAuthUserCollisionException" || raw.contains("already in use", ignoreCase = true)
+                                if (isCollision) {
+                                    if (newPin.length >= 6 && firebaseAuth.currentUser?.email?.equals(email, ignoreCase = true) == true) {
+                                        firebaseAuth.currentUser?.updatePassword(newPin)
+                                    }
+                                    val curUid = firebaseAuth.currentUser?.uid ?: sessionUid
+                                    savePrivateAndCleanPublic(curUid, "تم حفظ وتحديث البريد الإلكتروني المرتبط بحسابك بنجاح")
+                                } else {
+                                    val curUid = firebaseAuth.currentUser?.uid ?: sessionUid
+                                    savePrivateAndCleanPublic(curUid, "تم حفظ البريد الإلكتروني في حسابك")
+                                }
+                            }
                     }
-                }
+                    .addOnFailureListener { e ->
+                        val msg = e.localizedMessage ?: "تعذر الاتصال بقاعدة البيانات"
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onSecurityUpdated && window.onSecurityUpdated(false, " + JSONObject.quote(msg) + ", '');", null)
+                        }
+                    }
+            }
         }
 
         @JavascriptInterface
@@ -872,6 +898,9 @@ class MainActivity : AppCompatActivity() {
             putString("app_version", try { packageManager.getPackageInfo(packageName, 0).versionName ?: "5.6" } catch (_: Exception) { "5.6" })
         }
         firebaseAnalytics.logEvent("madar_app_open", openBundle)
+        if (firebaseAuth.currentUser == null) {
+            firebaseAuth.signInAnonymously()
+        }
 
         webView = WebView(this)
         webView.setLayerType(android.view.View.LAYER_TYPE_HARDWARE, null)
