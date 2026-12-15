@@ -551,7 +551,7 @@
         <!-- Card 1: Weather & Ride Index -->
         <div class="bg-slate-900/95 border border-slate-800 rounded-2xl p-4 shadow-lg space-y-2.5">
           <div class="flex items-center justify-between">
-            <div class="flex items-center gap-2"><span id="wx-condition" class="text-sm font-black text-white flex items-center gap-1.5">☀️ جاري التحميل...</span><button id="btn-refresh-wx" type="button" onclick="updateWeatherCard(state.startLat, state.startLng, true)" class="text-[11px] px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 cursor-pointer">تحديث</button></div>
+            <div class="flex items-center gap-2"><span id="wx-condition" class="text-sm font-black text-white flex items-center gap-1.5">☀️ جاري التحميل...</span><button id="btn-refresh-wx" type="button" onclick="const p = (state.ride && state.ride.lastPos) || [state.startLat, state.startLng]; updateWeatherCard(p[0], p[1], true);" class="text-[11px] px-2 py-0.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-sky-300 cursor-pointer">تحديث</button></div>
             <span id="wx-temp" class="text-2xl font-mono font-black text-amber-400">--°</span>
           </div>
           <div class="flex items-center justify-between text-xs text-slate-300">
@@ -1913,6 +1913,7 @@
       if (mbStartMarker) mbStartMarker.setLngLat([state.startLng, state.startLat]);
       if (mbMap && isVector3DActive() && !state.ride.active) mbMap.easeTo({ center: [state.startLng, state.startLat], duration: 400 });
       elStartCoords.textContent = `${state.startLat.toFixed(5)}, ${state.startLng.toFixed(5)}`;
+      if (typeof updateWeatherCard === 'function') updateWeatherCard(state.startLat, state.startLng);
       elStartLabel.textContent = label || 'موقع مخصص على الخريطة';
     }
 
@@ -1932,7 +1933,7 @@
       state.targetKm = Number(elSlider.value);
       elDistVal.textContent = state.targetKm;
       updatePresetHighlight();
-      if (typeof updateWeatherCard === "function") updateWeatherCard(lat, lng);
+      if (typeof updateRouteEstimatesCard === 'function') updateRouteEstimatesCard(state.targetKm);
     });
 
     function updatePresetHighlight() {
@@ -1950,7 +1951,6 @@
         elSlider.value = state.targetKm;
         elDistVal.textContent = state.targetKm;
         updatePresetHighlight();
-      if (typeof updateWeatherCard === "function") updateWeatherCard(lat, lng);
       });
     });
 
@@ -2399,6 +2399,7 @@
 
       const distanceKm = routeData.distance / 1000;
       updateStatsDisplay(distanceKm);
+      if (typeof updateRouteEstimatesCard === 'function') updateRouteEstimatesCard(distanceKm);
 
       const steps = [];
       if (routeData.legs) {
@@ -4268,13 +4269,20 @@ ${trkpts}
 
     // ==================== Weather, Level & Route Estimates Cards (v6.0) ====================
     let lastWeatherFetchKey = '';
+    let lastWeatherFetchTime = 0;
     async function updateWeatherCard(lat, lng, force = false) {
+      if (!Number.isFinite(Number(lat)) || !Number.isFinite(Number(lng))) return;
       const key = `${Number(lat).toFixed(2)},${Number(lng).toFixed(2)}`;
-      if (!force && key === lastWeatherFetchKey) return;
+      const now = Date.now();
+      if (!force && key === lastWeatherFetchKey && (now - lastWeatherFetchTime) < 10 * 60 * 1000) return;
       lastWeatherFetchKey = key;
+      lastWeatherFetchTime = now;
+      const btn = document.getElementById('btn-refresh-wx');
+      if (force && btn) btn.textContent = '...';
       try {
-        const url = `https://api.open-meteo.com/v1/forecast?latitude=${lat}&longitude=${lng}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m&timezone=auto&wind_speed_unit=kmh`;
-        const res = await fetch(url);
+        const url = `https://api.open-meteo.com/v1/forecast?latitude=${Number(lat).toFixed(4)}&longitude=${Number(lng).toFixed(4)}&current=temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,wind_gusts_10m&timezone=auto&wind_speed_unit=kmh&_t=${now}`;
+        const res = await fetch(url, { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
         const data = await res.json();
         const cur = data && data.current;
         if (!cur) return;
@@ -4318,9 +4326,19 @@ ${trkpts}
         if (elHum) elHum.textContent = `${hum}%`;
         if (elScore) elScore.textContent = `${score}/100`;
         if (elBar) elBar.style.width = `${score}%`;
-        if (elAdv) elAdv.textContent = advice;
-      } catch (e) {}
+        const timeStr = new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' });
+        if (elAdv) elAdv.textContent = `${advice} • آخر تحديث ${timeStr}`;
+        if (force && typeof showToast === 'function') showToast(`تم تحديث الطقس (${temp}°) ☀️`, 'success');
+      } catch (e) {
+        if (force && typeof showToast === 'function') showToast('تعذر تحديث الطقس، تأكد من الاتصال بالإنترنت', 'error');
+      } finally {
+        if (btn) btn.textContent = 'تحديث';
+      }
     }
+    setInterval(() => {
+      const p = (state.ride && state.ride.lastPos) || [state.startLat, state.startLng];
+      updateWeatherCard(p[0], p[1], false);
+    }, 10 * 60 * 1000);
 
     function updateRiderLevelCard() {
       const hist = state.history || [];
@@ -4399,6 +4417,7 @@ ${trkpts}
     setTimeout(() => {
       updateWeatherCard(state.startLat, state.startLng);
       updateRiderLevelCard();
+      updateRouteEstimatesCard((state.currentRoute && state.currentRoute.distanceKm) || state.targetKm || 10);
     }, 600);
 
   </script>
