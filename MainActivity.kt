@@ -44,6 +44,8 @@ class MainActivity : AppCompatActivity() {
     private lateinit var firebaseAnalytics: FirebaseAnalytics
     private val firestore by lazy { FirebaseFirestore.getInstance() }
     private var ridersListener: ListenerRegistration? = null
+    private var friendsListener: ListenerRegistration? = null
+    private var invitesListener: ListenerRegistration? = null
     private var pendingGeoCallback: GeolocationPermissions.Callback? = null
     private var pendingGeoOrigin: String? = null
     private var bluetoothGatt: BluetoothGatt? = null
@@ -96,6 +98,236 @@ class MainActivity : AppCompatActivity() {
             downloadApkAndInstall(apkUrl)
         }
 
+
+
+        @JavascriptInterface
+        fun registerOrLoginUser(usernameRaw: String, displayName: String, pin: String) {
+            val uname = usernameRaw.trim().lowercase().replace("@", "")
+            if (uname.length < 3) {
+                mainHandler.post {
+                    webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("اسم المستخدم يجب أن يكون 3 أحرف على الأقل") + ", '');", null)
+                }
+                return
+            }
+            val userRef = firestore.collection("users").document(uname)
+            userRef.get()
+                .addOnSuccessListener { doc ->
+                    if (doc != null && doc.exists()) {
+                        val savedPin = doc.getString("pin") ?: ""
+                        if (savedPin != pin) {
+                            mainHandler.post {
+                                webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("الرمز السري غير صحيح لهذا الحساب") + ", '');", null)
+                            }
+                            return@addOnSuccessListener
+                        }
+                        val profile = JSONObject().apply {
+                            put("username", uname)
+                            put("displayName", doc.getString("displayName") ?: displayName)
+                            put("totalKm", doc.getDouble("totalKm") ?: 0.0)
+                            put("totalRides", doc.getLong("totalRides") ?: 0L)
+                        }
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم تسجيل الدخول بنجاح") + ", " + JSONObject.quote(profile.toString()) + ");", null)
+                        }
+                    } else {
+                        val newUser = hashMapOf(
+                            "username" to uname,
+                            "displayName" to displayName.ifBlank { uname },
+                            "pin" to pin,
+                            "totalKm" to 0.0,
+                            "totalRides" to 0L,
+                            "createdAt" to System.currentTimeMillis()
+                        )
+                        userRef.set(newUser)
+                            .addOnSuccessListener {
+                                val profile = JSONObject().apply {
+                                    put("username", uname)
+                                    put("displayName", displayName.ifBlank { uname })
+                                    put("totalKm", 0.0)
+                                    put("totalRides", 0L)
+                                }
+                                mainHandler.post {
+                                    webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم إنشاء حسابك بنجاح!") + ", " + JSONObject.quote(profile.toString()) + ");", null)
+                                }
+                            }
+                            .addOnFailureListener { e ->
+                                val msg = e.localizedMessage ?: "تعذر إنشاء الحساب"
+                                mainHandler.post {
+                                    webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote(msg) + ", '');", null)
+                                }
+                            }
+                    }
+                }
+                .addOnFailureListener { e ->
+                    val msg = e.localizedMessage ?: "تعذر الاتصال بقاعدة البيانات"
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote(msg) + ", '');", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun searchUserByUsername(queryRaw: String) {
+            val uname = queryRaw.trim().lowercase().replace("@", "")
+            if (uname.isBlank()) return
+            firestore.collection("users").document(uname).get()
+                .addOnSuccessListener { doc ->
+                    if (doc != null && doc.exists()) {
+                        val res = JSONObject().apply {
+                            put("found", true)
+                            put("username", uname)
+                            put("displayName", doc.getString("displayName") ?: uname)
+                            put("totalKm", doc.getDouble("totalKm") ?: 0.0)
+                            put("totalRides", doc.getLong("totalRides") ?: 0L)
+                        }
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onUserSearchResult && window.onUserSearchResult(" + JSONObject.quote(res.toString()) + ");", null)
+                        }
+                    } else {
+                        val res = JSONObject().apply { put("found", false); put("username", uname) }
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onUserSearchResult && window.onUserSearchResult(" + JSONObject.quote(res.toString()) + ");", null)
+                        }
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun sendFriendRequest(myUsernameRaw: String, myDisplayName: String, targetUsernameRaw: String) {
+            val me = myUsernameRaw.trim().lowercase().replace("@", "")
+            val target = targetUsernameRaw.trim().lowercase().replace("@", "")
+            if (me.isBlank() || target.isBlank() || me == target) return
+            firestore.collection("users").document(target).get()
+                .addOnSuccessListener { doc ->
+                    if (doc == null || !doc.exists()) {
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.onRideRoomError && window.onRideRoomError(" + JSONObject.quote("المستخدم غير موجود") + ");", null)
+                        }
+                        return@addOnSuccessListener
+                    }
+                    val targetName = doc.getString("displayName") ?: target
+                    val targetKm = doc.getDouble("totalKm") ?: 0.0
+                    val now = System.currentTimeMillis()
+                    val myEntry = hashMapOf(
+                        "username" to target,
+                        "displayName" to targetName,
+                        "totalKm" to targetKm,
+                        "status" to "pending_sent",
+                        "updatedAt" to now
+                    )
+                    val targetEntry = hashMapOf(
+                        "username" to me,
+                        "displayName" to myDisplayName,
+                        "totalKm" to 0.0,
+                        "status" to "pending_received",
+                        "updatedAt" to now
+                    )
+                    firestore.collection("users").document(me).collection("friends").document(target).set(myEntry)
+                    firestore.collection("users").document(target).collection("friends").document(me).set(targetEntry)
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.showToast && window.showToast(" + JSONObject.quote("تم إرسال طلب الصداقة إلى @" + target) + ", 'success');", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun respondFriendRequest(myUsernameRaw: String, friendUsernameRaw: String, accept: Boolean) {
+            val me = myUsernameRaw.trim().lowercase().replace("@", "")
+            val friend = friendUsernameRaw.trim().lowercase().replace("@", "")
+            if (me.isBlank() || friend.isBlank()) return
+            val myDoc = firestore.collection("users").document(me).collection("friends").document(friend)
+            val friendDoc = firestore.collection("users").document(friend).collection("friends").document(me)
+            if (accept) {
+                myDoc.update("status", "accepted", "updatedAt", System.currentTimeMillis())
+                friendDoc.update("status", "accepted", "updatedAt", System.currentTimeMillis())
+            } else {
+                myDoc.delete()
+                friendDoc.delete()
+            }
+        }
+
+        @JavascriptInterface
+        fun listenToMySocial(myUsernameRaw: String) {
+            friendsListener?.remove()
+            invitesListener?.remove()
+            val me = myUsernameRaw.trim().lowercase().replace("@", "")
+            if (me.isBlank()) return
+            friendsListener = firestore.collection("users").document(me).collection("friends")
+                .addSnapshotListener { snap, err ->
+                    if (err != null || snap == null) return@addSnapshotListener
+                    val arr = JSONArray()
+                    for (doc in snap.documents) {
+                        val obj = JSONObject().apply {
+                            put("username", doc.getString("username") ?: doc.id)
+                            put("displayName", doc.getString("displayName") ?: doc.id)
+                            put("totalKm", doc.getDouble("totalKm") ?: 0.0)
+                            put("status", doc.getString("status") ?: "accepted")
+                        }
+                        arr.put(obj)
+                    }
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onFriendsListUpdate && window.onFriendsListUpdate(" + JSONObject.quote(arr.toString()) + ");", null)
+                    }
+                }
+            invitesListener = firestore.collection("users").document(me).collection("invites")
+                .addSnapshotListener { snap, err ->
+                    if (err != null || snap == null) return@addSnapshotListener
+                    val arr = JSONArray()
+                    val now = System.currentTimeMillis()
+                    for (doc in snap.documents) {
+                        val createdAt = doc.getLong("createdAt") ?: 0L
+                        if (now - createdAt > 6 * 3600 * 1000L) continue
+                        val obj = JSONObject().apply {
+                            put("inviteId", doc.id)
+                            put("fromUsername", doc.getString("fromUsername") ?: "")
+                            put("fromName", doc.getString("fromName") ?: "")
+                            put("roomCode", doc.getString("roomCode") ?: "")
+                            put("distKm", doc.getDouble("distKm") ?: 0.0)
+                            put("createdAt", createdAt)
+                        }
+                        arr.put(obj)
+                    }
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onRideInvitesUpdate && window.onRideInvitesUpdate(" + JSONObject.quote(arr.toString()) + ");", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun inviteFriendToRide(myUsernameRaw: String, myDisplayName: String, friendUsernameRaw: String, roomCode: String, distKm: Double) {
+            val me = myUsernameRaw.trim().lowercase().replace("@", "")
+            val friend = friendUsernameRaw.trim().lowercase().replace("@", "")
+            if (me.isBlank() || friend.isBlank() || roomCode.isBlank()) return
+            val invite = hashMapOf(
+                "fromUsername" to me,
+                "fromName" to myDisplayName,
+                "roomCode" to roomCode,
+                "distKm" to distKm,
+                "createdAt" to System.currentTimeMillis()
+            )
+            firestore.collection("users").document(friend).collection("invites").document(me + "_" + roomCode)
+                .set(invite)
+                .addOnSuccessListener {
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.showToast && window.showToast(" + JSONObject.quote("تم إرسال دعوة الرحلة إلى @" + friend) + ", 'success');", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun clearRideInvite(myUsernameRaw: String, inviteId: String) {
+            val me = myUsernameRaw.trim().lowercase().replace("@", "")
+            if (me.isBlank() || inviteId.isBlank()) return
+            firestore.collection("users").document(me).collection("invites").document(inviteId).delete()
+        }
+
+        @JavascriptInterface
+        fun updateUserStats(myUsernameRaw: String, totalKm: Double, totalRides: Long) {
+            val me = myUsernameRaw.trim().lowercase().replace("@", "")
+            if (me.isBlank()) return
+            firestore.collection("users").document(me)
+                .update("totalKm", totalKm, "totalRides", totalRides, "updatedAt", System.currentTimeMillis())
+        }
 
         @JavascriptInterface
         fun createRideRoom(roomCode: String, hostName: String, routeJson: String) {
@@ -171,6 +403,8 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun listenToRoomRiders(roomCode: String) {
             ridersListener?.remove()
+        friendsListener?.remove()
+        invitesListener?.remove()
             if (roomCode.isBlank()) return
             ridersListener = firestore.collection("rooms").document(roomCode)
                 .collection("riders")
@@ -198,6 +432,8 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun leaveRideRoom(roomCode: String, riderId: String) {
             ridersListener?.remove()
+        friendsListener?.remove()
+        invitesListener?.remove()
             ridersListener = null
             if (roomCode.isNotBlank() && riderId.isNotBlank()) {
                 firestore.collection("rooms").document(roomCode)
@@ -592,6 +828,8 @@ class MainActivity : AppCompatActivity() {
 
     override fun onDestroy() {
         ridersListener?.remove()
+        friendsListener?.remove()
+        invitesListener?.remove()
         try { bluetoothGatt?.close() } catch (_: Exception) {}
         super.onDestroy()
     }
