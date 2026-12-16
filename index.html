@@ -547,11 +547,18 @@
         </div>
 
         <!-- Loading Overlay -->
-        <div id="map-loading" class="hidden absolute inset-0 bg-slate-950/75 backdrop-blur-sm z-30 flex flex-col items-center justify-center gap-3">
+        <div id="map-loading" class="hidden absolute inset-0 bg-slate-950/80 backdrop-blur-sm z-30 flex flex-col items-center justify-center gap-3 px-4 text-center">
           <div class="w-10 h-10 border-4 border-emerald-500/30 border-t-emerald-400 rounded-full animate-spin"></div>
-          <p class="text-sm font-bold text-emerald-300">جاري رسم المسار الدائري على الطرق...</p>
+          <p id="map-loading-text" class="text-sm font-bold text-emerald-300">جاري البحث عن أفضل مسار...</p>
+          <button id="btn-cancel-generate" type="button" class="px-4 py-1.5 rounded-xl bg-rose-500/20 hover:bg-rose-500/35 border border-rose-400/40 text-rose-200 text-xs font-bold cursor-pointer">إلغاء البحث</button>
         </div>
 
+      </div>
+
+      <!-- Approximate Distance Warning & Direction Retry Banner (v7.6) -->
+      <div id="route-approx-banner" class="hidden bg-amber-500/15 border border-amber-400/45 rounded-2xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs">
+        <span id="route-approx-text" class="text-amber-200 font-bold leading-relaxed"></span>
+        <button id="btn-try-other-dir" type="button" class="shrink-0 px-3 py-1.5 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer">جرّب اتجاهاً آخر</button>
       </div>
 
       <!-- Turn-by-turn / Route Info -->
@@ -1129,6 +1136,11 @@
       </div>
 
       <!-- AI Chat Log -->
+      <div id="ai-personal-suggestion" class="hidden bg-emerald-500/15 border border-emerald-400/35 rounded-2xl px-3 py-2 flex items-center justify-between gap-2 text-xs">
+        <span id="ai-personal-text" class="text-emerald-200 font-bold"></span>
+        <button id="btn-apply-personal-pref" type="button" class="shrink-0 px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-[11px] cursor-pointer">تطبيق</button>
+      </div>
+      <div id="ai-route-reason" class="hidden bg-sky-500/10 border border-sky-400/30 rounded-2xl px-3 py-2 text-[11px] text-sky-200 leading-relaxed"></div>
       <div id="ai-chat-log" class="flex-1 min-h-[140px] max-h-[220px] overflow-y-auto space-y-2 bg-slate-950/60 border border-slate-800 rounded-2xl p-3 text-xs">
         <div class="bg-indigo-950/60 border border-indigo-500/30 text-slate-200 rounded-xl p-2.5 leading-relaxed">
           أهلاً بك! أنا مساعد <b>مدار</b> الذكي. أقدر أحلل مسارك الحالي، أقلل الالتفافات والتقاطعات الخطرة، أو أعدّل المسافة ونوع الشوارع تلقائياً. اختر أمراً جاهزاً أو اكتب طلبك بالأسفل.
@@ -2218,19 +2230,30 @@
       return [lat2 * 180 / Math.PI, lng2 * 180 / Math.PI];
     }
 
-    function generateLoopWaypoints(centerLat, centerLng, targetKm, count, scaleFactor = 1.0, angleOffsetRad = null) {
+    function mulberry32(seed) {
+      let a = (seed >>> 0) || 1;
+      return function() {
+        a |= 0; a = (a + 0x6D2B79F5) | 0;
+        let t = Math.imul(a ^ (a >>> 15), 1 | a);
+        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+      };
+    }
+
+    function generateLoopWaypoints(centerLat, centerLng, targetKm, count, scaleFactor = 1.0, angleOffsetRad = null, seed = null) {
+      const rng = (seed !== null && seed !== undefined) ? mulberry32(seed) : Math.random;
       const effectiveRadiusKm = ((targetKm / 1.85) / (2 * Math.PI)) * scaleFactor;
-      const startAngle = (angleOffsetRad !== null) ? angleOffsetRad : (Math.random() * 2 * Math.PI);
+      const startAngle = (angleOffsetRad !== null) ? angleOffsetRad : (rng() * 2 * Math.PI);
       const loopCenter = destinationPoint(centerLat, centerLng, effectiveRadiusKm, startAngle);
-      const direction = state.allowReverseTraffic ? 1 : (Math.random() > 0.5 ? 1 : -1);
+      const direction = state.allowReverseTraffic ? 1 : (rng() > 0.5 ? 1 : -1);
       const baseBearing = (startAngle + Math.PI) % (2 * Math.PI);
       const ptsCount = state.noOverlapLoop ? Math.max(count, 6) : count;
       const waypoints = [];
 
       for (let i = 1; i <= ptsCount; i++) {
         const fraction = i / (ptsCount + 1);
-        const angleJitter = state.noOverlapLoop ? (Math.random() - 0.5) * 0.14 : (Math.random() - 0.5) * 0.35;
-        const radiusJitter = state.noOverlapLoop ? (0.90 + Math.random() * 0.20) : (0.8 + Math.random() * 0.4);
+        const angleJitter = state.noOverlapLoop ? (rng() - 0.5) * 0.14 : (rng() - 0.5) * 0.35;
+        const radiusJitter = state.noOverlapLoop ? (0.90 + rng() * 0.20) : (0.8 + rng() * 0.4);
         const angle = baseBearing + direction * (fraction * 2 * Math.PI) + angleJitter;
         waypoints.push(destinationPoint(loopCenter[0], loopCenter[1], effectiveRadiusKm * radiusJitter, angle));
       }
@@ -2619,71 +2642,261 @@
       }
     }
 
-    async function handleGenerate() {
+    let genAbortFlag = false;
+    let lastGenBaseAngle = null;
+    let lastRouteReasonText = '';
+
+    function getMadarFeedbackZones() {
+      try {
+        return JSON.parse(localStorage.getItem('madar_feedback_zones_v1') || '[]');
+      } catch (_) { return []; }
+    }
+
+    function recordMadarFeedbackZone(coords, overallRating, safetyRating) {
+      try {
+        if (!Array.isArray(coords) || coords.length < 4) return;
+        const mid = coords[Math.floor(coords.length / 2)];
+        const zones = getMadarFeedbackZones();
+        zones.unshift({
+          lat: Number(mid[0]),
+          lng: Number(mid[1]),
+          overall: Number(overallRating || 5),
+          safety: Number(safetyRating || 0),
+          ts: Date.now()
+        });
+        localStorage.setItem('madar_feedback_zones_v1', JSON.stringify(zones.slice(0, 40)));
+      } catch (_) {}
+    }
+
+    function getMadarPersonalPrefs() {
+      try {
+        return JSON.parse(localStorage.getItem('madar_ai_prefs_v1') || '{}');
+      } catch (_) { return {}; }
+    }
+
+    function saveMadarPersonalPrefs(patch) {
+      try {
+        const cur = getMadarPersonalPrefs();
+        const next = Object.assign({}, cur, patch, { updatedAt: Date.now() });
+        localStorage.setItem('madar_ai_prefs_v1', JSON.stringify(next));
+      } catch (_) {}
+    }
+
+    function scoreMadarRouteCandidate(route, targetKm) {
+      if (!route || !route.distance) return { totalScore: Infinity, distKm: 0, errRatio: 1, uturns: 0, overlap: 0, fbAdjust: 0 };
+      const distKm = route.distance / 1000;
+      const errRatio = targetKm > 0 ? Math.abs(distKm - targetKm) / targetKm : 0;
+      const overlap = state.noOverlapLoop ? computeRouteOverlapScore(route) : 0;
+
+      let uturns = 0;
+      let serviceSteps = 0;
+      let majorSteps = 0;
+      const legs = route.legs || [];
+      for (const leg of legs) {
+        for (const s of (leg.steps || [])) {
+          const mod = (s.maneuver && s.maneuver.modifier ? s.maneuver.modifier : '').toLowerCase();
+          if (mod === 'uturn') uturns++;
+          const ref = (s.ref || '').toString();
+          const name = (s.name || '').toString();
+          if (state.preferServiceRoads && (name.includes('خدمة') || name.toLowerCase().includes('service') || s.driving_side)) {
+            serviceSteps++;
+          }
+          if (ref && !state.preferServiceRoads) majorSteps++;
+        }
+      }
+
+      // Learn from past rideFeedback zones
+      let fbAdjust = 0;
+      const zones = getMadarFeedbackZones();
+      const coords = (route.geometry && route.geometry.coordinates) || [];
+      if (zones.length > 0 && coords.length > 4) {
+        const step = Math.max(1, Math.floor(coords.length / 12));
+        for (let i = 0; i < coords.length; i += step) {
+          const ptLat = coords[i][1];
+          const ptLng = coords[i][0];
+          for (const z of zones) {
+            const d = haversineKm(ptLat, ptLng, z.lat, z.lng);
+            if (d <= 0.35) {
+              if ((z.safety > 0 && z.safety <= 2) || z.overall <= 2) fbAdjust += 18;
+              else if (z.overall >= 4) fbAdjust -= 4;
+            }
+          }
+        }
+      }
+
+      // Diversity check against most recent ride
+      let diversityPenalty = 0;
+      if (state.history && state.history[0] && Array.isArray(state.history[0].coords) && state.history[0].coords.length > 4 && coords.length > 4) {
+        const hMid = state.history[0].coords[Math.floor(state.history[0].coords.length / 2)];
+        const cMid = coords[Math.floor(coords.length / 2)];
+        if (haversineKm(hMid[0], hMid[1], cMid[1], cMid[0]) < 0.25) diversityPenalty = 5;
+      }
+
+      const distPenalty = errRatio * 140;
+      const overlapPenalty = overlap * 1.6;
+      const uturnPenalty = uturns * 6;
+      const serviceBonus = Math.min(8, serviceSteps * 0.5);
+      const totalScore = distPenalty + overlapPenalty + uturnPenalty + fbAdjust + diversityPenalty - serviceBonus;
+      return { totalScore, distKm, errRatio, uturns, overlap, fbAdjust };
+    }
+
+    function setGenProgress(msg) {
+      const elTxt = document.getElementById('map-loading-text');
+      if (elTxt) elTxt.textContent = msg;
+    }
+
+    document.getElementById('btn-cancel-generate')?.addEventListener('click', () => {
+      genAbortFlag = true;
+      elLoading.classList.add('hidden');
+      elBtnGenerate.disabled = false;
+      showToast('تم إلغاء البحث عن المسار', 'info');
+    });
+
+    document.getElementById('btn-try-other-dir')?.addEventListener('click', () => {
+      const nextAngle = ((lastGenBaseAngle !== null ? lastGenBaseAngle : Math.random() * 2 * Math.PI) + (Math.PI / 3)) % (2 * Math.PI);
+      handleGenerate(nextAngle);
+    });
+
+    async function handleGenerate(forcedBaseAngle = null) {
+      genAbortFlag = false;
+      const approxBanner = document.getElementById('route-approx-banner');
+      if (approxBanner) approxBanner.classList.add('hidden');
+
       elLoading.classList.remove('hidden');
       elBtnGenerate.disabled = true;
       elSummaryCard.classList.add('hidden');
+      const startMs = Date.now();
+      const BUDGET_MS = 9200;
 
       try {
-        const baseAngle = Math.random() * 2 * Math.PI;
-        const attempts = state.noOverlapLoop ? 3 : 1;
-        let bestRoute = null;
-        let bestWps = null;
-        let bestScore = Infinity;
+        const baseAngle = (typeof forcedBaseAngle === 'number') ? forcedBaseAngle : Math.random() * 2 * Math.PI;
+        lastGenBaseAngle = baseAngle;
+        const dirCount = 5;
+        setGenProgress(`أبحث عن مسار ${state.targetKm} كم… فحص الاتجاهات`);
 
-        for (let a = 0; a < attempts; a++) {
-          let wps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, 1.0, baseAngle + a * ((2 * Math.PI) / 3));
-          wps = await snapWaypointsToServiceRoads(wps);
-          const candidate = await fetchOsrmLoop(wps);
-          const score = state.noOverlapLoop ? computeRouteOverlapScore(candidate) : 0;
-          if (score < bestScore) {
-            bestScore = score;
-            bestRoute = candidate;
-            bestWps = wps;
+        // Step 1: Generate 5 seeded directional candidates
+        const candidates = [];
+        const baseSeed = Math.floor(Math.random() * 1000000) + 1;
+        for (let a = 0; a < dirCount; a++) {
+          const ang = baseAngle + a * ((2 * Math.PI) / dirCount);
+          const seed = baseSeed + a * 9973;
+          let wps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, 1.0, ang, seed);
+          if (a === 0 && (state.preferServiceRoads || state.avoidUnpaved)) {
+            wps = await snapWaypointsToServiceRoads(wps);
           }
-          if (bestScore <= 1) break;
+          candidates.push({ ang, seed, wps, scale: 1.0 });
         }
+        if (genAbortFlag) return;
 
-        let waypoints = bestWps;
-        let route = bestRoute;
-        let distKm = route.distance / 1000;
-        let currentScale = 1.0;
+        // Fetch initial 5 candidates in parallel
+        const initialResults = await Promise.allSettled(
+          candidates.map(c => fetchOsrmLoop(c.wps).then(r => ({ ...c, route: r })))
+        );
+        if (genAbortFlag) return;
 
-        // Iterative distance calibration (up to 3 quick passes to hit within ±12% of targetKm)
-        for (let pass = 0; pass < 3; pass++) {
-          const errRatio = Math.abs(distKm - state.targetKm) / state.targetKm;
-          if (errRatio <= 0.12 || distKm <= 0) break;
-          currentScale = Math.min(2.5, Math.max(0.25, currentScale * (state.targetKm / distKm)));
-          let tunedWps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, currentScale, baseAngle);
-          tunedWps = await snapWaypointsToServiceRoads(tunedWps);
-          try {
-            const tunedRoute = await fetchOsrmLoop(tunedWps);
-            const tunedKm = tunedRoute.distance / 1000;
-            if (Math.abs(tunedKm - state.targetKm) < Math.abs(distKm - state.targetKm)) {
-              waypoints = tunedWps;
-              route = tunedRoute;
-              distKm = tunedKm;
+        const scored = [];
+        for (const res of initialResults) {
+          if (res.status === 'fulfilled' && res.value && res.value.route) {
+            const sc = scoreMadarRouteCandidate(res.value.route, state.targetKm);
+            scored.push({ ...res.value, sc });
+          }
+        }
+        if (scored.length === 0) throw new Error('No routes from OSRM');
+        scored.sort((a, b) => a.sc.totalScore - b.sc.totalScore);
+
+        let best = scored[0];
+        let attemptCounter = 1;
+
+        // Step 2: Deterministic Seeded Bisection Calibration (up to 7 passes on best candidate, then #2 if needed)
+        const toCalibrate = scored.slice(0, 2);
+        for (const cand of toCalibrate) {
+          if (genAbortFlag || (Date.now() - startMs) > BUDGET_MS) break;
+          if (best.sc.errRatio <= 0.03) break;
+
+          let curScale = 1.0;
+          let lowScale = 0.25;
+          let highScale = 2.8;
+          let curDist = cand.sc.distKm;
+
+          for (let pass = 1; pass <= 7; pass++) {
+            if (genAbortFlag || (Date.now() - startMs) > BUDGET_MS) break;
+            const errRatio = Math.abs(curDist - state.targetKm) / state.targetKm;
+            if (errRatio <= 0.03 || (errRatio <= 0.05 && pass >= 2)) break;
+
+            attemptCounter++;
+            setGenProgress(`أبحث عن مسار ${state.targetKm} كم… المحاولة ${attemptCounter}`);
+
+            if (curDist > state.targetKm) {
+              highScale = Math.min(highScale, curScale);
+            } else {
+              lowScale = Math.max(lowScale, curScale);
             }
-          } catch (e) {
-            break;
+            const ratioScale = curDist > 0 ? curScale * (state.targetKm / curDist) : curScale;
+            const midScale = (lowScale + highScale) / 2;
+            const nextScale = Math.min(highScale * 0.99, Math.max(lowScale * 1.01, (ratioScale * 0.65 + midScale * 0.35)));
+            curScale = Math.min(2.8, Math.max(0.25, nextScale));
+
+            let tunedWps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, curScale, cand.ang, cand.seed);
+            if (pass === 2 && (state.preferServiceRoads || state.avoidUnpaved) && (Date.now() - startMs) < BUDGET_MS - 3000) {
+              tunedWps = await snapWaypointsToServiceRoads(tunedWps);
+            }
+            try {
+              const tunedRoute = await fetchOsrmLoop(tunedWps);
+              if (genAbortFlag) return;
+              const tunedSc = scoreMadarRouteCandidate(tunedRoute, state.targetKm);
+              curDist = tunedSc.distKm;
+              if (tunedSc.totalScore < best.sc.totalScore || (Math.abs(tunedSc.distKm - state.targetKm) < Math.abs(best.sc.distKm - state.targetKm) && tunedSc.errRatio < best.sc.errRatio)) {
+                best = { ...cand, wps: tunedWps, route: tunedRoute, sc: tunedSc, scale: curScale };
+              }
+              if (best.sc.errRatio <= 0.03) break;
+            } catch (_) {
+              break;
+            }
           }
+          if (best.sc.errRatio <= 0.05) break;
         }
 
-        renderRoute(route, waypoints, false);
-        showToast(`تم تجهيز المسار الدائري (${(route.distance / 1000).toFixed(1)} كم)`, 'success');
+        if (genAbortFlag) return;
+        const finalKm = best.sc.distKm;
+        const finalErr = best.sc.errRatio;
+        renderRoute(best.route, best.wps, false);
+
+        // Save personal preference & build AI explanation
+        saveMadarPersonalPrefs({
+          usualKm: state.targetKm,
+          preferServiceRoads: state.preferServiceRoads,
+          avoidUnpaved: state.avoidUnpaved,
+          noOverlapLoop: state.noOverlapLoop
+        });
+
+        const reasonParts = [`الأقرب لـ${state.targetKm} كم (${finalKm.toFixed(1)} كم)`];
+        if (state.preferServiceRoads) reasonParts.push('بشوارع خدمة وهادئة');
+        if (best.sc.uturns === 0) reasonParts.push('بدون التفافات مزعجة');
+        if (best.sc.fbAdjust < 0) reasonParts.push('ومفضل حسب تقييماتك السابقة');
+        lastRouteReasonText = `اخترت هذا المسار لأنه ${reasonParts.join('، ')}.`;
+
+        if (finalErr > 0.10) {
+          const elApproxTxt = document.getElementById('route-approx-text');
+          if (elApproxTxt) elApproxTxt.textContent = `أقرب مسار متاح ${finalKm.toFixed(1)} كم بدل ${state.targetKm} كم (الطرق في هذه الجهة محدودة)`;
+          if (approxBanner) approxBanner.classList.remove('hidden');
+          showToast(`أقرب مسار متاح ${finalKm.toFixed(1)} كم`, 'info');
+        } else {
+          showToast(`تم تجهيز المسار (${finalKm.toFixed(1)} كم — دقة ${Math.round((1 - finalErr) * 100)}%)`, 'success');
+        }
       } catch (err) {
+        if (genAbortFlag) return;
         const fallbackWps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, 1.0);
         const loopPts = [[state.startLat, state.startLng], ...fallbackWps, [state.startLat, state.startLng]];
         const coords = loopPts.map(p => [p[1], p[0]]);
         renderRoute({ geometry: { coordinates: coords }, distance: state.targetKm * 1000, legs: [] }, fallbackWps, true);
-        showToast('تم رسم مسار دائري تقديري', 'error');
+        showToast('تعذر الاتصال بخادم الطرق، تم رسم مسار تقديري', 'error');
       } finally {
         elLoading.classList.add('hidden');
         elBtnGenerate.disabled = false;
       }
     }
 
-    elBtnGenerate.addEventListener('click', handleGenerate);
+    elBtnGenerate.addEventListener('click', () => handleGenerate(null));
 
     // --- PRO FULL-SCREEN 3D NAVIGATION MODE ---
     function trimCoordsAhead(coords, lat, lng, isLngLat) {
@@ -3611,9 +3824,43 @@ ${trkpts}
       }
     }
 
+    function refreshAiPersonalAndReason() {
+      const prefs = getMadarPersonalPrefs();
+      const sugEl = document.getElementById('ai-personal-suggestion');
+      const sugTxt = document.getElementById('ai-personal-text');
+      const sugBtn = document.getElementById('btn-apply-personal-pref');
+      if (sugEl && sugTxt && prefs.usualKm) {
+        const styleLbl = prefs.preferServiceRoads ? 'هادئ' : 'متنوع';
+        sugTxt.textContent = `مسارك المعتاد ${prefs.usualKm} كم ${styleLbl}؟`;
+        sugEl.classList.remove('hidden');
+        if (sugBtn) {
+          sugBtn.onclick = async () => {
+            state.targetKm = Number(prefs.usualKm);
+            state.preferServiceRoads = Boolean(prefs.preferServiceRoads);
+            elDistSlider.value = String(state.targetKm);
+            elDistVal.textContent = String(state.targetKm);
+            const c1 = document.getElementById('opt-service-roads');
+            if (c1) c1.checked = state.preferServiceRoads;
+            if (elAiModal) elAiModal.classList.add('hidden');
+            await handleGenerate(null);
+          };
+        }
+      }
+      const rsnEl = document.getElementById('ai-route-reason');
+      if (rsnEl) {
+        if (lastRouteReasonText && state.currentRoute) {
+          rsnEl.textContent = lastRouteReasonText;
+          rsnEl.classList.remove('hidden');
+        } else {
+          rsnEl.classList.add('hidden');
+        }
+      }
+    }
+
     if (elBtnOpenAi) {
       elBtnOpenAi.addEventListener('click', () => {
         refreshAiScoreCard();
+        refreshAiPersonalAndReason();
         if (elAiModal) elAiModal.classList.remove('hidden');
       });
     }
@@ -3646,25 +3893,52 @@ ${trkpts}
         elAiChatInput.value = '';
         appendAiMsg(q, true);
 
-        const numMatch = q.match(/(\d+)/);
-        if (numMatch && (q.includes('كم') || q.includes('كيلو') || q.includes('مساف') || q.includes('طول') || q.includes('قصر'))) {
-          const newKm = Math.max(3, Math.min(100, parseInt(numMatch[1], 10)));
+        if (q.includes('حلل') || q.includes('تحليل') || q.includes('تقييم')) {
+          document.getElementById('ai-act-analyze')?.click();
+          return;
+        }
+
+        // Local NLU parser for multi-constraint Arabic requests
+        const changes = [];
+        const kmMatch = q.match(/(\d+(?:\.\d+)?)\s*(?:كم|كيلو|km)/i) || q.match(/(\d+)/);
+        if (kmMatch) {
+          const newKm = Math.max(3, Math.min(100, Math.round(parseFloat(kmMatch[1]))));
           state.targetKm = newKm;
           elDistSlider.value = String(newKm);
           elDistVal.textContent = String(newKm);
-          appendAiMsg(`تم ضبط المسافة المستهدفة إلى <b>${newKm} كم</b>، جاري بناء أفضل مسار...`);
-          await runAiRouteOptimization('balanced');
-          return;
+          changes.push(`المسافة ${newKm} كم`);
         }
-        if (q.includes('التفاف') || q.includes('يوتيرن') || q.includes('منعطف')) {
-          await runAiRouteOptimization('nouturn');
-        } else if (q.includes('هادئ') || q.includes('خدم') || q.includes('امان') || q.includes('أمان') || q.includes('سريع')) {
-          await runAiRouteOptimization('calm');
-        } else if (q.includes('حلل') || q.includes('تحليل') || q.includes('تقييم')) {
-          document.getElementById('ai-act-analyze')?.click();
-        } else {
-          await runAiRouteOptimization('balanced');
+        if (q.includes('هادئ') || q.includes('خدم') || q.includes('امان') || q.includes('أمان') || q.includes('زحم')) {
+          state.preferServiceRoads = true;
+          const c1 = document.getElementById('opt-service-roads');
+          if (c1) c1.checked = true;
+          changes.push('شوارع هادئة/خدمة');
         }
+        if (q.includes('بدون طلعات') || q.includes('مسطح') || q.includes('سهل') || q.includes('مبتدئ')) {
+          state.avoidUnpaved = true;
+          const c2 = document.getElementById('opt-avoid-unpaved');
+          if (c2) c2.checked = true;
+          changes.push('طرق معبدة وسلسة');
+        }
+        if (q.includes('التفاف') || q.includes('يوتيرن') || q.includes('منعطف') || q.includes('تداخل') || q.includes('مستقيم')) {
+          state.noOverlapLoop = true;
+          const c4 = document.getElementById('opt-no-overlap');
+          if (c4) c4.checked = true;
+          changes.push('تقليل الالتفافات');
+        }
+        if (q.includes('قبل المغرب') || q.includes('سريع') || q.includes('وقت')) {
+          state.speedKmh = Math.max(state.speedKmh || 20, 24);
+          if (elSpeed) elSpeed.value = String(state.speedKmh);
+          if (elSpeedVal) elSpeedVal.textContent = String(state.speedKmh);
+          changes.push('وتيرة أسرع للعودة بالوقت');
+        }
+
+        const summaryTxt = changes.length ? `فهمت طلبك (${changes.join(' • ')}). جاري توليد أدق مسار...` : 'جاري تحسين وبناء أفضل مسار مناسب لك...';
+        appendAiMsg(summaryTxt);
+        await handleGenerate(null);
+        refreshAiScoreCard();
+        refreshAiPersonalAndReason();
+        if (lastRouteReasonText) appendAiMsg(lastRouteReasonText);
       });
     }
 
@@ -5530,6 +5804,7 @@ ${trkpts}
         allowRouteImprovement: document.getElementById('fb-allow-improve')?.checked !== false
       };
       localStorage.setItem('madar_fb_skip_streak', '0');
+      recordMadarFeedbackZone(currentFeedbackRide.coords || [], payload.overallRating, payload.safetyRating);
       window.AndroidBleBridge?.submitRideFeedback?.(JSON.stringify(payload));
     });
 
