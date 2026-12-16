@@ -12,42 +12,852 @@
   <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/nfruk/cycling-loop-app/main/ic_launcher.png" />
   <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/nfruk/cycling-loop-app/main/ic_launcher.png" />
   <script>
-  // Madar Web/PWA shim (web copy only; Android app unchanged)
-  window.__MADAR_WEB__ = true;
-  (function(){
-    function toastLater(msg){ try{ if(typeof showToast==='function') showToast(msg,'info'); }catch(e){} }
-    var webMsg='هذه الميزة متاحة حالياً في تطبيق أندرويد. نسخة الويب تعمل كضيف: توليد المسار والخريطة والملاحة.';
-    window.AndroidBleBridge = {
-      getAppVersion:function(){return '7.9.1-web';},
-      checkAppUpdate:function(){}, checkAppUpdateSilent:function(){}, downloadAndInstallUpdate:function(){},
-      connectHeartRate:function(){toastLater('ربط ساعة نبض القلب غير متاح في نسخة الويب على آيفون.');},
-      shareText:function(text){ if(navigator.share){navigator.share({text:String(text||'')}).catch(function(){});} else if(navigator.clipboard){navigator.clipboard.writeText(String(text||'')); toastLater('تم نسخ النص للمشاركة');} },
-      shareAchievementImage:function(){toastLater(webMsg);},
-      registerOrLoginUser:function(){toastLater(webMsg);},
-      sendFreeEmailRecovery:function(){toastLater(webMsg);},
-      updateRecoveryAndPin:function(){toastLater(webMsg);},
-      searchUserByUsername:function(){toastLater(webMsg);},
-      sendFriendRequest:function(){toastLater(webMsg);},
-      respondFriendRequest:function(){toastLater(webMsg);},
-      createRideRoom:function(){toastLater(webMsg);},
-      joinRideRoom:function(){toastLater(webMsg);},
-      leaveRideRoom:function(){}, updateMyRiderLocation:function(){}, updateUserStatsEx:function(){},
-      listenToMySocial:function(){}, listenToRoomRiders:function(){},
-      fetchPublicLeaderboard:function(){toastLater(webMsg);},
-      checkAdminAndAnnouncement:function(){}
-    };
-    document.addEventListener('DOMContentLoaded',function(){
-      ['btn-watch-connect','btn-check-update','app-update-banner'].forEach(function(id){var el=document.getElementById(id); if(el) el.style.display='none';});
-      var auth=document.getElementById('auth-card');
-      if(auth && !document.getElementById('madar-web-note')){
-        var note=document.createElement('div'); note.id='madar-web-note';
-        note.style.cssText='margin:10px 0;padding:12px;border-radius:14px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.35);font-size:14px;line-height:1.8';
-        note.textContent='نسخة الويب لآيفون تعمل كضيف: ولّد مسارك وابدأ الملاحة مباشرة. الحساب والأصدقاء وغرف الركوب والمتصدرون متاحة حالياً في تطبيق أندرويد.';
-        auth.parentNode.insertBefore(note,auth);
+  window.MADAR_WEB_FIREBASE_CONFIG = {"apiKey": "AIzaSyA3LqNX37veqpj-Bf4zVXceS1tTGMWVE_Y", "authDomain": "madar-ebb8d.firebaseapp.com", "projectId": "madar-ebb8d", "storageBucket": "madar-ebb8d.firebasestorage.app", "messagingSenderId": "263222755107", "appId": "1:263222755107:web:0be9f91dfa075ee8389696", "measurementId": "G-Q6QS6BH41H"};
+// Madar Web/PWA Firebase shim (web copy only; Android app unchanged).
+// Implements the same window.AndroidBleBridge interface the shared UI uses,
+// backed by Firebase Web SDK (compat) instead of the native Android bridge.
+// MADAR_WEB_FIREBASE_CONFIG is injected at publish time from the Firebase
+// Console Web app registration (project madar-ebb8d). If it is null, the web
+// copy stays in guest mode exactly as before.
+window.__MADAR_WEB__ = true;
+(function () {
+  'use strict';
+  var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
+  var APP_VERSION = '7.9.1-web';
+  var auth = null, db = null, readyPromise = null;
+  var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
+  var isVerifiedOwner = false;
+  var knownFeedbackIds = {}, initialFeedbackDone = false;
+
+  function toast(msg, kind) { try { if (typeof showToast === 'function') showToast(msg, kind || 'info'); } catch (e) {} }
+  function call(name) {
+    var args = Array.prototype.slice.call(arguments, 1);
+    try { if (typeof window[name] === 'function') window[name].apply(null, args); } catch (e) {}
+  }
+  function unameOf(raw) { return String(raw || '').trim().toLowerCase().replace(/@/g, ''); }
+  function num(v, d) { var n = Number(v); return isFinite(n) ? n : (d || 0); }
+
+  function loadSdk() {
+    if (!CONFIG) return Promise.reject(new Error('no-web-config'));
+    if (readyPromise) return readyPromise;
+    readyPromise = new Promise(function (resolve, reject) {
+      var base = 'https://www.gstatic.com/firebasejs/10.14.1/';
+      var files = ['firebase-app-compat.js', 'firebase-auth-compat.js', 'firebase-firestore-compat.js'];
+      var i = 0;
+      function next() {
+        if (i >= files.length) {
+          try {
+            if (!window.firebase.apps.length) window.firebase.initializeApp(CONFIG);
+            auth = window.firebase.auth();
+            db = window.firebase.firestore();
+            auth.setPersistence(window.firebase.auth.Auth.Persistence.LOCAL).catch(function () {});
+            resolve();
+          } catch (e) { reject(e); }
+          return;
+        }
+        var s = document.createElement('script');
+        s.src = base + files[i++];
+        s.onload = next;
+        s.onerror = function () { reject(new Error('sdk-load-failed')); };
+        document.head.appendChild(s);
       }
-      if('serviceWorker' in navigator){ navigator.serviceWorker.register('./sw.js').catch(function(){}); }
+      next();
     });
-  })();
+    return readyPromise;
+  }
+
+  // Equivalent of native ensureAuthSession: reuse current user (email or
+  // anonymous) or sign in anonymously. Resolves uid or '' on failure.
+  function ensureAuthSession() {
+    return loadSdk().then(function () {
+      return new Promise(function (resolve) {
+        var done = false;
+        var unsub = auth.onAuthStateChanged(function (user) {
+          if (done) return;
+          if (user) { done = true; unsub(); resolve(user.uid); return; }
+          auth.signInAnonymously().then(function (res) {
+            if (!done) { done = true; unsub(); resolve(res.user ? res.user.uid : ''); }
+          }).catch(function () { if (!done) { done = true; unsub(); resolve(''); } });
+        });
+      });
+    }).catch(function () { return ''; });
+  }
+
+  function guestMsg() {
+    toast('الحساب غير مفعّل بعد في نسخة الويب. ولّد مسارك وابدأ الملاحة كضيف، أو استخدم تطبيق أندرويد للحساب والمجتمع.');
+  }
+  function errMsg(e, fallback) {
+    var code = (e && e.code) || '';
+    if (code.indexOf('permission-denied') >= 0) return 'غير مصرح بهذا الإجراء';
+    if (code.indexOf('network') >= 0) return 'تعذر الاتصال، تحقق من الإنترنت';
+    return fallback || 'حدث خطأ، حاول مرة أخرى';
+  }
+
+  function profileJson(uname, doc, email, uid) {
+    var d = doc || {};
+    return JSON.stringify({
+      username: uname,
+      displayName: d.displayName || uname,
+      totalKm: num(d.totalKm), totalRides: num(d.totalRides),
+      recoveryContact: email || '',
+      role: d.role || 'user', authUid: uid,
+      longestKm: num(d.longestKm), weekKm: num(d.weekKm), monthKm: num(d.monthKm),
+      weekKey: d.weekKey || '', monthKey: d.monthKey || '',
+      showInLeaderboard: d.showInLeaderboard !== false
+    });
+  }
+
+  function finishLogin(uname, docData, uid, email) {
+    var ref = db.collection('users').doc(uname);
+    ref.update({
+      authUid: uid,
+      pin: window.firebase.firestore.FieldValue.delete(),
+      recoveryContact: window.firebase.firestore.FieldValue.delete()
+    }).catch(function () {});
+    if (email && email.indexOf('@') > 0) {
+      ref.collection('private').doc('info')
+        .set({ recoveryContact: email, authUid: uid }, { merge: true }).catch(function () {});
+    }
+    call('onAuthResult', true, 'تم تسجيل الدخول بنجاح', profileJson(uname, docData, email, uid));
+  }
+
+  var bridge = {
+    getAppVersion: function () { return APP_VERSION; },
+    checkAppUpdate: function () {}, checkAppUpdateSilent: function () {}, downloadAndInstallUpdate: function () {},
+    connectHeartRate: function () { toast('ربط ساعة نبض القلب غير متاح في نسخة الويب على آيفون.'); },
+    logJsError: function () {},
+    shareText: function (title, text) {
+      var payload = { title: String(title || 'مدار'), text: String(text || title || '') };
+      if (navigator.share) { navigator.share(payload).catch(function () {}); }
+      else if (navigator.clipboard) { navigator.clipboard.writeText(payload.text); toast('تم نسخ النص للمشاركة', 'success'); }
+    },
+    shareAchievementImage: function (base64Png, caption) {
+      try {
+        var clean = String(base64Png || '').split('base64,').pop();
+        var bytes = atob(clean), arr = new Uint8Array(bytes.length);
+        for (var i = 0; i < bytes.length; i++) arr[i] = bytes.charCodeAt(i);
+        var file = new File([arr], 'madar_achievement.png', { type: 'image/png' });
+        if (navigator.canShare && navigator.canShare({ files: [file] })) {
+          navigator.share({ files: [file], text: String(caption || '') }).catch(function () {});
+          return;
+        }
+        var a = document.createElement('a');
+        a.href = URL.createObjectURL(file); a.download = 'madar_achievement.png'; a.click();
+        toast('تم تنزيل صورة الإنجاز', 'success');
+      } catch (e) { bridge.shareText('إنجازي في مدار', caption); }
+    },
+
+    registerOrLoginUser: function (usernameRaw, displayName, pin, recoveryContact) {
+      var uname = unameOf(usernameRaw);
+      var email = String(recoveryContact || '').trim().toLowerCase();
+      if (uname.length < 3) { call('onAuthResult', false, 'اسم المستخدم يجب أن يكون 3 أحرف على الأقل', ''); return; }
+      if (String(pin || '').length < 6) { call('onAuthResult', false, 'كلمة المرور يجب أن تكون 6 أحرف أو أرقام على الأقل', ''); return; }
+      if (!CONFIG) { guestMsg(); call('onAuthResult', false, 'الحساب غير مفعّل بعد في نسخة الويب', ''); return; }
+      ensureAuthSession().then(function () {
+        var ref = db.collection('users').doc(uname);
+        return ref.get().then(function (doc) {
+          if (doc.exists) {
+            var d = doc.data() || {};
+            if (d.banned) { call('onAuthResult', false, 'تم حظر هذا الحساب من قِبل الإدارة', ''); return; }
+            var loginEmail = String(d.recoveryContact || '').trim().toLowerCase() || email;
+            if (loginEmail.indexOf('@') < 0) {
+              call('onAuthResult', false, 'أدخل بريدك الإلكتروني المسجل في خانة الإيميل لإتمام الدخول', '');
+              return;
+            }
+            return auth.signInWithEmailAndPassword(loginEmail, pin).then(function (res) {
+              finishLogin(uname, d, res.user.uid, loginEmail);
+            }).catch(function () {
+              call('onAuthResult', false, 'كلمة المرور أو البريد الإلكتروني غير صحيح لهذا الحساب', '');
+            });
+          }
+          if (email.indexOf('@') < 0 || email.indexOf('.') < 0) {
+            call('onAuthResult', false, 'أدخل بريداً إلكترونياً صحيحاً لإنشاء الحساب واسترجاعه مجاناً', '');
+            return;
+          }
+          return auth.createUserWithEmailAndPassword(email, pin).then(function (res) {
+            var uid = res.user.uid;
+            var newUser = {
+              username: uname, displayName: displayName || uname, authUid: uid,
+              role: 'user', totalKm: 0, totalRides: 0, createdAt: Date.now()
+            };
+            return ref.set(newUser).then(function () {
+              return ref.collection('private').doc('info')
+                .set({ recoveryContact: email, authUid: uid }, { merge: true }).catch(function () {});
+            }).then(function () {
+              call('onAuthResult', true, 'تم إنشاء حسابك بنجاح!', profileJson(uname, newUser, email, uid));
+            });
+          }).catch(function (e) {
+            var code = (e && e.code) || '';
+            var msg = code.indexOf('email-already-in-use') >= 0
+              ? 'هذا البريد مسجل مسبقاً، جرّب تسجيل الدخول'
+              : errMsg(e, 'تعذر إنشاء الحساب، تأكد من البريد وكلمة المرور');
+            call('onAuthResult', false, msg, '');
+          });
+        });
+      }).catch(function (e) {
+        call('onAuthResult', false, errMsg(e, 'تعذر الاتصال بقاعدة البيانات'), '');
+      });
+    },
+
+    sendFreeEmailRecovery: function (emailRaw) {
+      var email = String(emailRaw || '').trim().toLowerCase();
+      if (email.indexOf('@') < 0 || email.indexOf('.') < 0) {
+        call('onEmailRecoveryResult', false, 'أدخل بريداً إلكترونياً صحيحاً', ''); return;
+      }
+      if (!CONFIG) { guestMsg(); return; }
+      loadSdk().then(function () { return auth.sendPasswordResetEmail(email); })
+        .then(function () {
+          call('onEmailRecoveryResult', true, 'تم إرسال رابط استعادة كلمة المرور إلى بريدك الإلكتروني (تأكد من البريد الوارد أو Spam)', '');
+        })
+        .catch(function (e) { call('onEmailRecoveryResult', false, errMsg(e, 'تعذر إرسال الإيميل، تأكد من صحة البريد'), ''); });
+    },
+
+    updateRecoveryAndPin: function (usernameRaw, recoveryRaw, newPinRaw) {
+      var uname = unameOf(usernameRaw);
+      var email = String(recoveryRaw || '').trim().toLowerCase();
+      var newPin = String(newPinRaw || '').trim();
+      if (uname.length < 3) { call('onSecurityUpdated', false, 'اسم المستخدم غير صالح', ''); return; }
+      if (email.indexOf('@') < 0 || email.indexOf('.') < 0) { call('onSecurityUpdated', false, 'أدخل بريداً إلكترونياً صحيحاً', ''); return; }
+      if (newPin && newPin.length < 6) { call('onSecurityUpdated', false, 'كلمة المرور يجب أن تكون 6 أحرف أو أرقام على الأقل', ''); return; }
+      if (!CONFIG) { guestMsg(); return; }
+      ensureAuthSession().then(function (uid) {
+        var user = auth.currentUser;
+        var ops = [];
+        if (user && !user.isAnonymous && user.email === email && newPin.length >= 6) {
+          ops.push(user.updatePassword(newPin).catch(function () {}));
+        }
+        return Promise.all(ops).then(function () {
+          var ref = db.collection('users').doc(uname);
+          return ref.update({
+            authUid: uid,
+            pin: window.firebase.firestore.FieldValue.delete(),
+            recoveryContact: window.firebase.firestore.FieldValue.delete()
+          }).catch(function () {}).then(function () {
+            return ref.collection('private').doc('info')
+              .set({ recoveryContact: email, authUid: uid }, { merge: true });
+          });
+        });
+      }).then(function () {
+        call('onSecurityUpdated', true, 'تم حفظ وتحديث البريد الإلكتروني المرتبط بحسابك بنجاح', email);
+      }).catch(function (e) {
+        call('onSecurityUpdated', false, errMsg(e, 'تعذر حفظ البريد الإلكتروني في الملف الخاص'), '');
+      });
+    },
+
+    searchUserByUsername: function (queryRaw) {
+      var uname = unameOf(queryRaw);
+      if (!uname || !CONFIG) { if (!CONFIG) guestMsg(); return; }
+      ensureAuthSession().then(function () {
+        return db.collection('users').doc(uname).get();
+      }).then(function (doc) {
+        if (doc.exists) {
+          var d = doc.data() || {};
+          call('onUserSearchResult', JSON.stringify({
+            found: true, username: uname, displayName: d.displayName || uname,
+            totalKm: num(d.totalKm), totalRides: num(d.totalRides), role: d.role || 'user'
+          }));
+        } else {
+          call('onUserSearchResult', JSON.stringify({ found: false, username: uname }));
+        }
+      }).catch(function () {
+        call('onUserSearchResult', JSON.stringify({ found: false, username: uname }));
+      });
+    },
+
+    sendFriendRequest: function (myUsernameRaw, myDisplayName, targetUsernameRaw) {
+      var me = unameOf(myUsernameRaw), target = unameOf(targetUsernameRaw);
+      if (!me || !target || me === target || !CONFIG) { if (!CONFIG) guestMsg(); return; }
+      ensureAuthSession().then(function () {
+        return db.collection('users').doc(target).get();
+      }).then(function (doc) {
+        if (!doc.exists) { call('onRideRoomError', 'المستخدم غير موجود'); return; }
+        var d = doc.data() || {}, now = Date.now();
+        return Promise.all([
+          db.collection('users').doc(me).collection('friends').doc(target).set({
+            username: target, displayName: d.displayName || target,
+            totalKm: num(d.totalKm), status: 'pending_sent', updatedAt: now
+          }),
+          db.collection('users').doc(target).collection('friends').doc(me).set({
+            username: me, displayName: myDisplayName || me,
+            totalKm: 0, status: 'pending_received', updatedAt: now
+          })
+        ]).then(function () { toast('تم إرسال طلب الصداقة إلى @' + target, 'success'); });
+      }).catch(function (e) { toast(errMsg(e, 'تعذر إرسال طلب الصداقة')); });
+    },
+
+    respondFriendRequest: function (myUsernameRaw, friendUsernameRaw, accept) {
+      var me = unameOf(myUsernameRaw), friend = unameOf(friendUsernameRaw);
+      if (!me || !friend || !CONFIG) return;
+      ensureAuthSession().then(function () {
+        var myDoc = db.collection('users').doc(me).collection('friends').doc(friend);
+        var friendDoc = db.collection('users').doc(friend).collection('friends').doc(me);
+        if (accept) {
+          var now = Date.now();
+          return Promise.all([
+            myDoc.update({ status: 'accepted', updatedAt: now }),
+            friendDoc.update({ status: 'accepted', updatedAt: now })
+          ]);
+        }
+        return Promise.all([myDoc.delete(), friendDoc.delete()]);
+      }).catch(function () {});
+    },
+
+    listenToMySocial: function (myUsernameRaw) {
+      if (friendsUnsub) { friendsUnsub(); friendsUnsub = null; }
+      if (invitesUnsub) { invitesUnsub(); invitesUnsub = null; }
+      var me = unameOf(myUsernameRaw);
+      if (!me || !CONFIG) return;
+      ensureAuthSession().then(function () {
+        friendsUnsub = db.collection('users').doc(me).collection('friends')
+          .onSnapshot(function (snap) {
+            var arr = [];
+            snap.forEach(function (doc) {
+              var d = doc.data() || {};
+              arr.push({
+                username: d.username || doc.id, displayName: d.displayName || doc.id,
+                totalKm: num(d.totalKm), status: d.status || 'accepted',
+                challengeTargetKm: num(d.challengeTargetKm), challengeWeekKey: d.challengeWeekKey || '',
+                challengeStatus: d.challengeStatus || '', challengeFrom: d.challengeFrom || '',
+                challengeMyKm: num(d.challengeMyKm), challengeFriendKm: num(d.challengeFriendKm)
+              });
+            });
+            call('onFriendsListUpdate', JSON.stringify(arr));
+          }, function () {});
+        invitesUnsub = db.collection('users').doc(me).collection('invites')
+          .onSnapshot(function (snap) {
+            var arr = [], now = Date.now();
+            snap.forEach(function (doc) {
+              var d = doc.data() || {};
+              if (now - num(d.createdAt) > 6 * 3600 * 1000) return;
+              arr.push({
+                inviteId: doc.id, fromUsername: d.fromUsername || '', fromName: d.fromName || '',
+                roomCode: d.roomCode || '', distKm: num(d.distKm), createdAt: num(d.createdAt)
+              });
+            });
+            call('onRideInvitesUpdate', JSON.stringify(arr));
+          }, function () {});
+      });
+    },
+
+    inviteFriendToRide: function (myUsernameRaw, myDisplayName, friendUsernameRaw, roomCode, distKm) {
+      var me = unameOf(myUsernameRaw), friend = unameOf(friendUsernameRaw);
+      if (!me || !friend || !roomCode || !CONFIG) return;
+      ensureAuthSession().then(function () {
+        return db.collection('users').doc(friend).collection('invites').doc(me + '_' + roomCode).set({
+          fromUsername: me, fromName: myDisplayName || me, roomCode: roomCode,
+          distKm: num(distKm), createdAt: Date.now()
+        });
+      }).then(function () { toast('تم إرسال دعوة الرحلة إلى @' + friend, 'success'); }).catch(function () {});
+    },
+
+    clearRideInvite: function (myUsernameRaw, inviteId) {
+      var me = unameOf(myUsernameRaw);
+      if (!me || !inviteId || !CONFIG) return;
+      ensureAuthSession().then(function () {
+        return db.collection('users').doc(me).collection('invites').doc(inviteId).delete();
+      }).catch(function () {});
+    },
+
+    updateUserStats: function (myUsernameRaw, totalKm, totalRides) {
+      var me = unameOf(myUsernameRaw);
+      if (!me || !CONFIG) return;
+      ensureAuthSession().then(function () {
+        return db.collection('users').doc(me).update({
+          totalKm: num(totalKm), totalRides: num(totalRides), updatedAt: Date.now()
+        });
+      }).catch(function () {});
+    },
+
+    updateUserStatsEx: function (myUsernameRaw, totalKm, totalRides, weekKm, monthKm, longestKm, weekKey, monthKey, showInLeaderboard) {
+      var me = unameOf(myUsernameRaw);
+      if (!me || !CONFIG) return;
+      ensureAuthSession().then(function () {
+        return db.collection('users').doc(me).update({
+          totalKm: num(totalKm), totalRides: num(totalRides), weekKm: num(weekKm),
+          monthKm: num(monthKm), longestKm: num(longestKm), weekKey: weekKey || '',
+          monthKey: monthKey || '', showInLeaderboard: !!showInLeaderboard, updatedAt: Date.now()
+        });
+      }).catch(function () {});
+    },
+
+    setLeaderboardVisibility: function (myUsernameRaw, visible) {
+      var me = unameOf(myUsernameRaw);
+      if (!me || !CONFIG) { if (!CONFIG) guestMsg(); return; }
+      ensureAuthSession().then(function () {
+        return db.collection('users').doc(me).update({ showInLeaderboard: !!visible, updatedAt: Date.now() });
+      }).then(function () {
+        call('onLeaderboardVisibilitySaved', true,
+          visible ? 'تم تفعيل ظهورك في المتصدرين العامين' : 'تم إخفاء ظهورك من المتصدرين العامين');
+      }).catch(function () {
+        call('onLeaderboardVisibilitySaved', false, 'تعذر حفظ إعداد الخصوصية');
+      });
+    },
+
+    createRideRoom: function (roomCode, hostName, routeJson) {
+      if (!CONFIG) { guestMsg(); return; }
+      ensureAuthSession().then(function () {
+        return db.collection('rooms').doc(roomCode).set({
+          roomCode: roomCode, hostName: hostName, routeJson: routeJson, createdAt: Date.now()
+        });
+      }).then(function () { call('onRideRoomCreated', roomCode); })
+        .catch(function (e) { call('onRideRoomError', errMsg(e, 'تعذر إنشاء الغرفة')); });
+    },
+
+    joinRideRoom: function (roomCode) {
+      if (!CONFIG) { guestMsg(); return; }
+      ensureAuthSession().then(function () {
+        return db.collection('rooms').doc(roomCode).get();
+      }).then(function (doc) {
+        if (doc.exists) {
+          var d = doc.data() || {};
+          call('onRideRoomJoined', roomCode, d.hostName || 'صديق', d.routeJson || '');
+        } else {
+          call('onRideRoomError', 'لم يتم العثور على رحلة بهذا الكود');
+        }
+      }).catch(function (e) { call('onRideRoomError', errMsg(e, 'تعذر الانضمام للرحلة')); });
+    },
+
+    updateMyRiderLocation: function (roomCode, riderId, riderName, lat, lng, bearing, speedKmh) {
+      if (!roomCode || !riderId || !CONFIG) return;
+      ensureAuthSession().then(function () {
+        return db.collection('rooms').doc(roomCode).collection('riders').doc(riderId).set({
+          riderId: riderId, name: riderName, lat: num(lat), lng: num(lng),
+          bearing: num(bearing), speedKmh: num(speedKmh), updatedAt: Date.now()
+        });
+      }).catch(function () {});
+    },
+
+    listenToRoomRiders: function (roomCode) {
+      if (ridersUnsub) { ridersUnsub(); ridersUnsub = null; }
+      if (!roomCode || !CONFIG) return;
+      ensureAuthSession().then(function () {
+        ridersUnsub = db.collection('rooms').doc(roomCode).collection('riders')
+          .onSnapshot(function (snap) {
+            var arr = [];
+            snap.forEach(function (doc) {
+              var d = doc.data() || {};
+              arr.push({
+                riderId: d.riderId || doc.id, name: d.name || 'صديق',
+                lat: num(d.lat), lng: num(d.lng), bearing: num(d.bearing),
+                speedKmh: num(d.speedKmh), updatedAt: num(d.updatedAt)
+              });
+            });
+            call('onFriendRidersUpdate', JSON.stringify(arr));
+          }, function () {});
+      });
+    },
+
+    leaveRideRoom: function (roomCode, riderId) {
+      if (ridersUnsub) { ridersUnsub(); ridersUnsub = null; }
+      if (!roomCode || !riderId || !CONFIG) return;
+      ensureAuthSession().then(function () {
+        return db.collection('rooms').doc(roomCode).collection('riders').doc(riderId).delete();
+      }).catch(function () {});
+    },
+
+    fetchPublicLeaderboard: function (myUsernameRaw, period, metric, curWeekKey, curMonthKey) {
+      var me = unameOf(myUsernameRaw);
+      if (!CONFIG) { guestMsg(); call('onLeaderboardError', 'المتصدرون غير مفعّلين بعد في نسخة الويب'); return; }
+      ensureAuthSession().then(function () {
+        return db.collection('users').limit(200).get();
+      }).then(function (snap) {
+        var rows = [], myRow = null;
+        snap.forEach(function (doc) {
+          var d = doc.data() || {};
+          var uname = String(d.username || doc.id).toLowerCase();
+          if (d.banned) return;
+          var show = d.showInLeaderboard !== false && !d.hiddenFromLeaderboard;
+          var isMe = uname === me;
+          if (!show && !isMe) return;
+          var tKm = num(d.totalKm), tRides = num(d.totalRides), lKm = num(d.longestKm);
+          var wKm = d.weekKey === curWeekKey ? num(d.weekKm) : 0;
+          var mKm = d.monthKey === curMonthKey ? num(d.monthKm) : 0;
+          var displayKm = period === 'week' ? wKm : (period === 'month' ? mKm : tKm);
+          var score = metric === 'rides' ? tRides : (metric === 'longest' ? lKm : displayKm);
+          var obj = {
+            username: uname, displayName: d.displayName || uname, totalKm: tKm,
+            weekKm: wKm, monthKm: mKm, displayKm: displayKm, totalRides: tRides,
+            longestKm: lKm, isMe: isMe, role: d.role || 'user', hiddenPublic: !show
+          };
+          if (show) rows.push({ score: score, obj: obj });
+          if (isMe) myRow = obj;
+        });
+        rows.sort(function (a, b) { return b.score - a.score; });
+        var top = [], myRank = -1;
+        rows.forEach(function (r, idx) {
+          r.obj.rank = idx + 1;
+          if (r.obj.isMe) myRank = idx + 1;
+          if (idx < 50) top.push(r.obj);
+        });
+        var result = { top: top, myRank: myRank, totalCount: rows.length };
+        if (myRow) { myRow.rank = myRank; result.me = myRow; }
+        call('onLeaderboardLoaded', JSON.stringify(result));
+      }).catch(function (e) {
+        call('onLeaderboardError', errMsg(e, 'تعذر تحميل المتصدرين'));
+      });
+    },
+
+    sendFriendChallenge: function (myUsernameRaw, myDisplayName, targetUsernameRaw, targetKm, weekKey, myWeekKm) {
+      var me = unameOf(myUsernameRaw), target = unameOf(targetUsernameRaw);
+      if (!me || !target || me === target || !CONFIG) { if (!CONFIG) guestMsg(); return; }
+      ensureAuthSession().then(function () {
+        var now = Date.now();
+        return Promise.all([
+          db.collection('users').doc(me).collection('friends').doc(target).set({
+            challengeTargetKm: num(targetKm), challengeWeekKey: weekKey, challengeStatus: 'sent',
+            challengeFrom: me, challengeMyKm: num(myWeekKm), challengeUpdatedAt: now
+          }, { merge: true }),
+          db.collection('users').doc(target).collection('friends').doc(me).set({
+            challengeTargetKm: num(targetKm), challengeWeekKey: weekKey, challengeStatus: 'pending',
+            challengeFrom: me, challengeFriendKm: num(myWeekKm), challengeUpdatedAt: now
+          }, { merge: true })
+        ]);
+      }).then(function () {
+        call('onChallengeActionDone', true, 'تم إرسال تحدي ' + Math.trunc(num(targetKm)) + ' كم إلى @' + target + '!');
+      }).catch(function (e) { call('onChallengeActionDone', false, errMsg(e, 'تعذر إرسال التحدي')); });
+    },
+
+    respondFriendChallenge: function (myUsernameRaw, friendUsernameRaw, accept, myWeekKm) {
+      var me = unameOf(myUsernameRaw), friend = unameOf(friendUsernameRaw);
+      if (!me || !friend || !CONFIG) return;
+      ensureAuthSession().then(function () {
+        var status = accept ? 'active' : 'declined', now = Date.now();
+        return Promise.all([
+          db.collection('users').doc(me).collection('friends').doc(friend).set({
+            challengeStatus: status, challengeMyKm: num(myWeekKm), challengeUpdatedAt: now
+          }, { merge: true }),
+          db.collection('users').doc(friend).collection('friends').doc(me).set({
+            challengeStatus: status, challengeFriendKm: num(myWeekKm), challengeUpdatedAt: now
+          }, { merge: true })
+        ]);
+      }).then(function () {
+        call('onChallengeActionDone', true, accept ? 'تم قبول التحدي! بالتوفيق 🚴' : 'تم رفض التحدي');
+      }).catch(function (e) { call('onChallengeActionDone', false, errMsg(e, 'تعذر الرد على التحدي')); });
+    },
+
+    checkAdminAndAnnouncement: function (myUsernameRaw) {
+      var uname = unameOf(myUsernameRaw);
+      if (!CONFIG) { call('onOwnerVerified', false); return; }
+      ensureAuthSession().then(function (uid) {
+        db.collection('announcements').doc('current').get().then(function (ann) {
+          if (ann.exists) {
+            var d = ann.data() || {};
+            var exp = num(d.expiresAt);
+            if (d.active === true && (exp === 0 || Date.now() < exp)) {
+              call('onAnnouncementLoaded', JSON.stringify({
+                id: d.id || String(d.updatedAt || '1'), text: d.text || '', link: d.link || ''
+              }));
+            }
+          }
+        }).catch(function () {});
+        if (!uid || !uname) { call('onOwnerVerified', false); return; }
+        return db.collection('config').doc('admins').get().then(function (cfg) {
+          var d = cfg.exists ? (cfg.data() || {}) : {};
+          var uids = Array.isArray(d.uids) ? d.uids.map(String) : [];
+          isVerifiedOwner = uids.indexOf(uid) >= 0 || d[uid] === true;
+          try { localStorage.setItem('madar_is_owner', isVerifiedOwner ? '1' : '0'); } catch (e) {}
+          if (isVerifiedOwner) {
+            db.collection('users').doc(uname).update({ role: 'owner', authUid: uid }).catch(function () {});
+            startOwnerFeedbackListener();
+          } else {
+            stopOwnerFeedbackListener();
+          }
+          call('onOwnerVerified', isVerifiedOwner);
+        }).catch(function () { call('onOwnerVerified', false); });
+      });
+    },
+
+    fetchAdminDashboard: function (adminUsernameRaw, searchQueryRaw) {
+      var adminUname = unameOf(adminUsernameRaw);
+      var q = unameOf(searchQueryRaw);
+      if (!CONFIG) return;
+      ensureAuthSession().then(function () {
+        return db.collection('users').limit(300).get();
+      }).then(function (snap) {
+        var now = Date.now(), dayAgo = now - 24 * 3600 * 1000, weekAgo = now - 7 * 24 * 3600 * 1000;
+        var totalUsers = 0, newToday = 0, newWeek = 0, sumRides = 0, sumKm = 0, items = [];
+        snap.forEach(function (doc) {
+          var d = doc.data() || {};
+          totalUsers++;
+          var cAt = num(d.createdAt), uAt = num(d.updatedAt) || cAt;
+          if (cAt >= dayAgo) newToday++;
+          if (cAt >= weekAgo) newWeek++;
+          sumRides += num(d.totalRides); sumKm += num(d.totalKm);
+          var uname = String(d.username || doc.id).toLowerCase();
+          var dname = d.displayName || uname;
+          if (q && uname.indexOf(q) < 0 && dname.toLowerCase().indexOf(q) < 0) return;
+          items.push({ uAt: uAt, obj: {
+            username: uname, displayName: dname, role: d.role || 'user',
+            totalKm: num(d.totalKm), totalRides: num(d.totalRides),
+            createdAt: cAt, updatedAt: uAt, banned: !!d.banned,
+            hiddenFromLeaderboard: !!d.hiddenFromLeaderboard
+          }});
+        });
+        items.sort(function (a, b) { return b.uAt - a.uAt; });
+        var users = items.slice(0, 40).map(function (i) { return i.obj; });
+        return db.collection('rooms').limit(30).get().then(function (roomsSnap) {
+          var rooms = [];
+          roomsSnap.forEach(function (r) {
+            var rd = r.data() || {};
+            rooms.push({ roomCode: r.id, hostName: rd.hostName || '', createdAt: num(rd.createdAt) });
+          });
+          return db.collection('adminLogs').limit(50).get().then(function (logsSnap) {
+            var logs = [];
+            logsSnap.forEach(function (l) {
+              var ld = l.data() || {};
+              logs.push({
+                action: ld.action || '', target: ld.target || '', details: ld.details || '',
+                adminUsername: ld.adminUsername || adminUname, createdAt: num(ld.createdAt)
+              });
+            });
+            logs.sort(function (a, b) { return b.createdAt - a.createdAt; });
+            call('onAdminDashboardLoaded', JSON.stringify({
+              totalUsers: totalUsers, newToday: newToday, newWeek: newWeek,
+              sumRides: sumRides, sumKm: sumKm, activeRoomsCount: roomsSnap.size,
+              users: users, rooms: rooms, logs: logs.slice(0, 15)
+            }));
+          });
+        });
+      }).catch(function (e) {
+        call('onAdminActionResult', false, errMsg(e, 'تعذر تحميل لوحة الإدارة'));
+      });
+    },
+
+    adminToggleHideLeaderboard: function (adminUsernameRaw, targetUsernameRaw, hide) {
+      adminUpdate(adminUsernameRaw, targetUsernameRaw, { hiddenFromLeaderboard: !!hide },
+        hide ? 'hide_leaderboard' : 'unhide_leaderboard',
+        hide ? 'إخفاء من المتصدرين' : 'إظهار في المتصدرين',
+        (hide ? 'تم إخفاء @' : 'تم إظهار @') + unameOf(targetUsernameRaw) + (hide ? ' من المتصدرين' : ' في المتصدرين'));
+    },
+    adminToggleBanUser: function (adminUsernameRaw, targetUsernameRaw, ban) {
+      if (unameOf(targetUsernameRaw) === unameOf(adminUsernameRaw)) return;
+      adminUpdate(adminUsernameRaw, targetUsernameRaw, { banned: !!ban },
+        ban ? 'ban_user' : 'unban_user', ban ? 'حظر الحساب' : 'فك حظر الحساب',
+        (ban ? 'تم حظر @' : 'تم فك الحظر عن @') + unameOf(targetUsernameRaw));
+    },
+    adminDeleteRoom: function (adminUsernameRaw, roomCode) {
+      if (!roomCode || !CONFIG) return;
+      ensureAuthSession().then(function () {
+        return db.collection('rooms').doc(roomCode).delete();
+      }).then(function () {
+        writeAdminLog(unameOf(adminUsernameRaw), 'delete_room', roomCode, 'حذف غرفة رحلة');
+        call('onAdminActionResult', true, 'تم حذف الغرفة ' + roomCode);
+      }).catch(function (e) { call('onAdminActionResult', false, errMsg(e, 'غير مصرح')); });
+    },
+    adminPublishAnnouncement: function (adminUsernameRaw, text, link, daysValid) {
+      if (!CONFIG) return;
+      var admin = unameOf(adminUsernameRaw), cleanText = String(text || '').trim(), now = Date.now();
+      var exp = num(daysValid) > 0 ? now + num(daysValid) * 24 * 3600 * 1000 : 0;
+      var active = cleanText.length > 0;
+      ensureAuthSession().then(function () {
+        return db.collection('announcements').doc('current').set({
+          id: String(now), text: cleanText, link: String(link || '').trim(),
+          active: active, expiresAt: exp, updatedAt: now, updatedBy: admin
+        });
+      }).then(function () {
+        writeAdminLog(admin, active ? 'publish_announcement' : 'clear_announcement',
+          'announcements/current', cleanText.slice(0, 80));
+        call('onAdminActionResult', true, active ? 'تم نشر الإعلان العام لجميع المستخدمين' : 'تم إيقاف الإعلان العام');
+      }).catch(function (e) { call('onAdminActionResult', false, errMsg(e, 'غير مصرح بنشر الإعلان')); });
+    },
+
+    submitRideFeedback: function (payloadJson) {
+      if (!CONFIG) { guestMsg(); return; }
+      ensureAuthSession().then(function (uid) {
+        var j;
+        try { j = JSON.parse(payloadJson); } catch (e) { call('onRideFeedbackSaved', false, 'بيانات غير صالحة'); return; }
+        var rideId = String(j.rideId || '').trim();
+        if (!rideId) return;
+        var uname = unameOf(j.username) || ('guest_' + uid);
+        var tags = (Array.isArray(j.quickTags) ? j.quickTags : []).slice(0, 10)
+          .map(function (t) { return String(t).trim(); }).filter(Boolean);
+        var note = String(j.note || '').trim().replace(/https?:\/\/\S+/g, '[رابط محذوف]').slice(0, 500);
+        var clamp = function (v, lo, hi, dflt) { var n = Math.trunc(num(v, dflt)); return Math.max(lo, Math.min(hi, n)); };
+        return db.collection('users').doc(uname).collection('rideFeedback').doc(rideId).set({
+          rideId: rideId, username: uname, authUid: uid, createdAt: Date.now(),
+          requestedDistanceKm: num(j.requestedDistanceKm), actualDistanceKm: num(j.actualDistanceKm),
+          durationSec: Math.trunc(num(j.durationSec)), avgSpeedKmh: num(j.avgSpeedKmh),
+          maxSpeedKmh: num(j.maxSpeedKmh), overallRating: clamp(j.overallRating, 1, 5, 5),
+          safetyRating: clamp(j.safetyRating, 0, 5, 0),
+          distanceAccuracyRating: clamp(j.distanceAccuracyRating, 0, 5, 0),
+          sceneryRating: clamp(j.sceneryRating, 0, 5, 0),
+          difficulty: String(j.difficulty || ''), quickTags: tags, note: note,
+          allowRouteImprovement: j.allowRouteImprovement !== false,
+          appVersion: APP_VERSION, reviewed: false
+        }).then(function () { call('onRideFeedbackSaved', true, rideId); });
+      }).catch(function (e) {
+        call('onRideFeedbackSaved', false, errMsg(e, 'تعذر حفظ التقييم'));
+      });
+    },
+
+    fetchAdminFeedbacks: function () {
+      if (!CONFIG) return;
+      ensureAuthSession().then(function () {
+        return db.collectionGroup('rideFeedback').limit(200).get();
+      }).then(function (snap) {
+        var count = 0, sumOverall = 0, sumSafety = 0, cntSafety = 0, sumDist = 0, cntDist = 0, notesCount = 0;
+        var posTags = {}, negTags = {}, items = [];
+        var negSet = ['شارع مزدحم', 'طريق غير آمن', 'مسافة غير دقيقة', 'منعطفات كثيرة', 'طريق مغلق أو غير مناسب', 'إرشادات غير واضحة'];
+        snap.forEach(function (doc) {
+          var d = doc.data() || {};
+          count++;
+          var ov = Math.trunc(num(d.overallRating, 5)), sf = Math.trunc(num(d.safetyRating)), da = Math.trunc(num(d.distanceAccuracyRating));
+          sumOverall += ov;
+          if (sf > 0) { sumSafety += sf; cntSafety++; }
+          if (da > 0) { sumDist += da; cntDist++; }
+          var note = d.note || '';
+          if (note.trim()) notesCount++;
+          var tags = Array.isArray(d.quickTags) ? d.quickTags.map(String) : [];
+          tags.forEach(function (t) {
+            if (negSet.indexOf(t) >= 0) negTags[t] = (negTags[t] || 0) + 1;
+            else posTags[t] = (posTags[t] || 0) + 1;
+          });
+          items.push({
+            rideId: doc.id, username: d.username || '', actualDistanceKm: num(d.actualDistanceKm),
+            overallRating: ov, safetyRating: sf, note: note, quickTags: tags,
+            reviewed: !!d.reviewed, createdAt: num(d.createdAt), docPath: doc.ref.path
+          });
+        });
+        items.sort(function (a, b) { return b.createdAt - a.createdAt; });
+        var top = function (m) {
+          return Object.keys(m).sort(function (a, b) { return m[b] - m[a]; })
+            .slice(0, 4).map(function (k) { return k + ' (' + m[k] + ')'; });
+        };
+        call('onAdminFeedbacksLoaded', JSON.stringify({
+          count: count, notesCount: notesCount,
+          avgOverall: count ? sumOverall / count : 0,
+          avgSafety: cntSafety ? sumSafety / cntSafety : 0,
+          avgDistAcc: cntDist ? sumDist / cntDist : 0,
+          topPos: top(posTags), topNeg: top(negTags), items: items.slice(0, 30)
+        }));
+      }).catch(function () {});
+    },
+
+    adminMarkFeedbackReviewed: function (adminUsernameRaw, docPath) {
+      if (!docPath || !CONFIG) return;
+      ensureAuthSession().then(function () {
+        return db.doc(docPath).update({ reviewed: true, reviewedAt: Date.now() });
+      }).then(function () {
+        writeAdminLog(unameOf(adminUsernameRaw), 'review_feedback', docPath, 'تمت مراجعة تقييم رحلة');
+        call('onAdminActionResult', true, 'تم وضع علامة تمت المراجعة ✅');
+      }).catch(function () {});
+    },
+
+    getOwnerNotifSettings: function () {
+      var notify = true, snippet = true;
+      try {
+        notify = localStorage.getItem('madar_notify_new_feedback') !== '0';
+        snippet = localStorage.getItem('madar_notify_show_snippet') !== '0';
+      } catch (e) {}
+      return JSON.stringify({ notifyNewFeedback: notify, notifyShowNoteSnippet: snippet });
+    },
+    saveOwnerNotifSettings: function (notifyNew, showSnippet) {
+      try {
+        localStorage.setItem('madar_notify_new_feedback', notifyNew ? '1' : '0');
+        localStorage.setItem('madar_notify_show_snippet', showSnippet ? '1' : '0');
+      } catch (e) {}
+    },
+    sendTestOwnerFeedbackNotification: function () {
+      if (!isVerifiedOwner) return;
+      call('onNewRideFeedbackAlert', JSON.stringify({
+        rideId: 'test_ride', username: 'darrag_test', overallRating: 5, safetyRating: 5,
+        noteSnippet: 'إشعار تجريبي للتأكد من عمل تنبيهات تقييمات مدار بنجاح', isTest: true
+      }));
+    },
+    logoutOwnerCleanup: function () {
+      isVerifiedOwner = false;
+      try { localStorage.setItem('madar_is_owner', '0'); } catch (e) {}
+      stopOwnerFeedbackListener();
+      if (auth && auth.currentUser && !auth.currentUser.isAnonymous) {
+        auth.signOut().catch(function () {});
+      }
+    }
+  };
+
+  function writeAdminLog(adminUsername, action, target, details) {
+    if (!db) return;
+    db.collection('adminLogs').add({
+      adminUid: auth && auth.currentUser ? auth.currentUser.uid : '',
+      adminUsername: adminUsername, action: action, target: target,
+      details: details, createdAt: Date.now()
+    }).catch(function () {});
+  }
+  function adminUpdate(adminRaw, targetRaw, fields, action, details, okMsg) {
+    var admin = unameOf(adminRaw), target = unameOf(targetRaw);
+    if (!target || !CONFIG) return;
+    ensureAuthSession().then(function () {
+      return db.collection('users').doc(target).update(fields);
+    }).then(function () {
+      writeAdminLog(admin, action, target, details);
+      call('onAdminActionResult', true, okMsg);
+    }).catch(function (e) { call('onAdminActionResult', false, errMsg(e, 'غير مصرح')); });
+  }
+  function startOwnerFeedbackListener() {
+    if (feedbackUnsub || !db) return;
+    initialFeedbackDone = false;
+    knownFeedbackIds = {};
+    feedbackUnsub = db.collectionGroup('rideFeedback').onSnapshot(function (snap) {
+      var unreviewed = 0;
+      snap.forEach(function (doc) { if ((doc.data() || {}).reviewed !== true) unreviewed++; });
+      call('onOwnerFeedbackBadgeUpdate', unreviewed);
+      if (!initialFeedbackDone) {
+        snap.forEach(function (doc) { knownFeedbackIds[doc.id] = true; });
+        initialFeedbackDone = true;
+        return;
+      }
+      var notify = true, snippetOn = true;
+      try {
+        notify = localStorage.getItem('madar_notify_new_feedback') !== '0';
+        snippetOn = localStorage.getItem('madar_notify_show_snippet') !== '0';
+      } catch (e) {}
+      snap.docChanges().forEach(function (change) {
+        if (change.type !== 'added') return;
+        var doc = change.doc, d = doc.data() || {};
+        if (knownFeedbackIds[doc.id]) return;
+        knownFeedbackIds[doc.id] = true;
+        if (d.reviewed === true || !notify) return;
+        var note = String(d.note || '').trim();
+        call('onNewRideFeedbackAlert', JSON.stringify({
+          rideId: doc.id, username: d.username || 'user',
+          overallRating: Math.trunc(num(d.overallRating, 5)),
+          safetyRating: Math.trunc(num(d.safetyRating)),
+          noteSnippet: snippetOn && note ? note.slice(0, 80) : '',
+          docPath: doc.ref.path
+        }));
+      });
+    }, function () {});
+  }
+  function stopOwnerFeedbackListener() {
+    if (feedbackUnsub) { feedbackUnsub(); feedbackUnsub = null; }
+  }
+
+  window.AndroidBleBridge = bridge;
+  window.__MADAR_WEB_ACCOUNTS__ = !!CONFIG;
+
+  document.addEventListener('DOMContentLoaded', function () {
+    ['btn-watch-connect', 'btn-check-update', 'app-update-banner'].forEach(function (id) {
+      var el = document.getElementById(id);
+      if (el) el.style.display = 'none';
+    });
+    if (!CONFIG) {
+      var authCard = document.getElementById('auth-card');
+      if (authCard && !document.getElementById('madar-web-note')) {
+        var note = document.createElement('div');
+        note.id = 'madar-web-note';
+        note.style.cssText = 'margin:10px 0;padding:12px;border-radius:14px;background:rgba(56,189,248,.12);border:1px solid rgba(56,189,248,.35);font-size:14px;line-height:1.8';
+        note.textContent = 'نسخة الويب لآيفون تعمل كضيف: ولّد مسارك وابدأ الملاحة مباشرة. الحساب والأصدقاء وغرف الركوب والمتصدرون متاحة حالياً في تطبيق أندرويد.';
+        authCard.parentNode.insertBefore(note, authCard);
+      }
+    } else {
+      // Warm the anonymous session so leaderboard/community read immediately.
+      ensureAuthSession();
+    }
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('./sw.js').catch(function () {});
+    }
+  });
+})();
+
   </script>
 
   <title>مدار — ملاحة الدراجات 3D</title>
