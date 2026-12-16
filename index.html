@@ -160,6 +160,104 @@
     .gps-pulse {
       animation: pulseRing 1.8s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
     }
+  
+    /* UI v2 Redesign (v7.7) */
+    body.ui-v2 {
+      padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+    }
+    body.ride-fullscreen.ui-v2 {
+      padding-bottom: 0 !important;
+    }
+    body.ride-fullscreen #bottom-nav,
+    body.ride-fullscreen #adv-options-sheet,
+    body.ride-fullscreen #wx-detail-modal,
+    body.ride-fullscreen #home-bottom-card,
+    body.ride-fullscreen #route-approx-banner {
+      display: none !important;
+    }
+    body.ride-fullscreen #view-home {
+      padding: 0 !important;
+      margin: 0 !important;
+      height: 100vh !important;
+      height: 100dvh !important;
+    }
+    body.ride-fullscreen #view-home #map-wrapper,
+    body.ride-fullscreen #map-wrapper {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      height: 100dvh !important;
+      min-height: 100vh !important;
+      max-height: none !important;
+      border-radius: 0 !important;
+      border: none !important;
+      margin: 0 !important;
+      z-index: 40 !important;
+    }
+    body.ride-fullscreen #view-home #map-stage,
+    body.ride-fullscreen #map-stage,
+    body.ride-fullscreen #mapbox-container {
+      width: 100% !important;
+      height: 100% !important;
+      min-height: 100vh !important;
+    }
+    body.ride-fullscreen #view-home #map {
+      width: 210vmax !important;
+      height: 210vmax !important;
+    }
+    #bottom-nav .nav-tab-btn { pointer-events: auto !important; touch-action: manipulation; }
+    body.ui-v2 .hidden {
+      display: none !important;
+    }
+    #bottom-nav {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      z-index: 20000;
+      pointer-events: auto;
+      background: rgba(15, 23, 42, 0.96);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border-top: 1px solid rgba(255, 255, 255, 0.1);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    .nav-tab-btn {
+      min-height: 54px;
+      color: #94a3b8;
+      transition: color 0.15s ease, background 0.15s ease;
+    }
+    .nav-tab-btn.active {
+      color: #34d399;
+      background: rgba(16, 185, 129, 0.1);
+    }
+    .nav-tab-btn.active .nav-dot {
+      opacity: 1;
+    }
+    .nav-dot {
+      width: 4px;
+      height: 4px;
+      border-radius: 9999px;
+      background: #34d399;
+      opacity: 0;
+    }
+    #view-home #map-wrapper {
+      height: 54vh;
+      min-height: 280px;
+      max-height: 450px;
+    }
+    #view-home #map-stage,
+    #view-home #map {
+      height: 100% !important;
+    }
+    .ui-view-section {
+      animation: fadeSlideIn 0.16s ease-out;
+    }
+    @keyframes fadeSlideIn {
+      from { opacity: 0.65; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
   </style>
 </head>
   <!-- Public Announcement Banner (v7.2) -->
@@ -175,49 +273,55 @@
   </div>
 <body class="bg-slate-950 text-slate-100 min-h-screen flex flex-col mode-3d">
 
-  <!-- Header -->
-  <header id="main-header" class="bg-slate-900/95 border-b border-slate-800 sticky top-0 z-30 backdrop-blur">
-    <div class="max-w-6xl w-full mx-auto px-3 py-2.5 flex flex-wrap items-center justify-between gap-2">
-      <div class="flex items-center gap-3">
-        <div class="w-10 h-10 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
-          <i data-lucide="bike" class="w-6 h-6"></i>
+  <!-- Slim Top Bar (UI v2) -->
+  <header id="main-header" class="bg-slate-900/95 border-b border-slate-800/80 sticky top-0 z-30 backdrop-blur">
+    <div class="max-w-3xl w-full mx-auto px-3 py-2 flex items-center justify-between gap-2">
+      <div class="flex items-center gap-2.5">
+        <div class="w-9 h-9 rounded-xl bg-emerald-500/15 border border-emerald-500/30 flex items-center justify-center text-emerald-400">
+          <i data-lucide="bike" class="w-5 h-5"></i>
         </div>
-        <div>
-          <h1 class="text-base sm:text-xl font-extrabold text-white leading-tight flex items-center gap-2">
-            <span>مدار</span>
-            <span class="text-[10px] font-black px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">3D</span>
-          </h1>
-          <p class="text-[11px] sm:text-xs text-slate-400">خريطة ثلاثية الأبعاد وملاحة احترافية داخل التطبيق</p>
+        <div class="flex items-center gap-1.5">
+          <h1 class="text-base font-black text-white">مدار</h1>
+          <span class="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">3D</span>
         </div>
       </div>
-      <div class="flex flex-wrap items-center gap-1.5 w-full sm:w-auto justify-end">
-        <button id="btn-watch-connect" type="button" title="ربط ساعة هواوي عبر البلوتوث" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-xs font-extrabold text-rose-300 transition cursor-pointer">
-          <i data-lucide="heart-pulse" class="w-4 h-4"></i>
-          <span id="label-watch-btn">ربط الساعة</span>
+      <div class="flex items-center gap-2">
+        <button id="home-wx-chip" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-slate-700/80 text-xs font-bold text-slate-200 min-h-[38px] cursor-pointer">
+          <span id="home-wx-icon" class="text-amber-400">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
+          </span>
+          <span id="home-wx-temp" class="font-mono font-black text-amber-300">--°</span>
+          <span id="home-wx-text" class="text-[11px] text-slate-300 max-w-[82px] truncate">الطقس</span>
         </button>
-        <button id="btn-ofm-toggle" type="button" title="خريطة OpenFreeMap 3D المجانية (مباني ثلاثية الأبعاد)" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-extrabold text-emerald-300 transition cursor-pointer">
-          <i data-lucide="building-2" class="w-4 h-4"></i>
-          <span class="hidden sm:inline">3D مجاني</span>
-        </button>
-        <button id="btn-map-style" type="button" title="تغيير نمط الخريطة" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-sky-300 transition cursor-pointer">
-          <i data-lucide="layers" class="w-4 h-4"></i>
-          <span id="label-map-style" class="hidden sm:inline">تفصيلية</span>
-        </button>
-        <button id="btn-night-toggle" type="button" title="الوضع الليلي للخريطة (توفير البطارية)" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-amber-300 transition cursor-pointer">
-          <i id="icon-night-hdr" data-lucide="moon" class="w-4 h-4"></i>
-          <span id="label-night-hdr" class="hidden sm:inline">ليلي</span>
-        </button>
-        <button id="btn-3d-toggle" type="button" class="inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-extrabold text-emerald-300 transition cursor-pointer">
-          <i data-lucide="box" class="w-4 h-4"></i>
-          <span id="label-3d-toggle">3D</span>
-        </button>
-        <button id="btn-gps" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs sm:text-sm font-semibold text-emerald-400 transition cursor-pointer">
+        <button id="btn-gps" type="button" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-emerald-400 min-h-[38px] cursor-pointer">
           <i data-lucide="locate-fixed" class="w-4 h-4"></i>
           <span>موقعي</span>
         </button>
       </div>
     </div>
   </header>
+  <div id="settings-preload-btns" class="hidden">
+    <button id="btn-watch-connect" type="button" title="ربط ساعة هواوي أو جهاز دقات القلب عبر البلوتوث" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-xs font-extrabold text-rose-300 transition cursor-pointer min-h-[40px]">
+      <i data-lucide="heart-pulse" class="w-4 h-4"></i>
+      <span id="label-watch-btn">ربط جهاز دقات القلب</span>
+    </button>
+    <button id="btn-ofm-toggle" type="button" title="خريطة OpenFreeMap 3D المجانية" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-extrabold text-emerald-300 transition cursor-pointer min-h-[40px]">
+      <i data-lucide="building-2" class="w-4 h-4"></i>
+      <span>3D مجاني</span>
+    </button>
+    <button id="btn-map-style" type="button" title="تغيير نمط الخريطة" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-sky-300 transition cursor-pointer min-h-[40px]">
+      <i data-lucide="layers" class="w-4 h-4"></i>
+      <span id="label-map-style">تفصيلية</span>
+    </button>
+    <button id="btn-night-toggle" type="button" title="الوضع الليلي للخريطة" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-extrabold text-amber-300 transition cursor-pointer min-h-[40px]">
+      <i id="icon-night-hdr" data-lucide="moon" class="w-4 h-4"></i>
+      <span id="label-night-hdr">ليلي</span>
+    </button>
+    <button id="btn-3d-toggle" type="button" class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/40 text-xs font-extrabold text-emerald-300 transition cursor-pointer min-h-[40px]">
+      <i data-lucide="box" class="w-4 h-4"></i>
+      <span id="label-3d-toggle">3D</span>
+    </button>
+  </div>
 
   <!-- Toast Banner -->
   <div id="toast" class="hidden fixed top-20 left-1/2 -translate-x-1/2 z-[60] px-4 py-2.5 rounded-xl shadow-xl border text-sm font-semibold transition-all max-w-md text-center"></div>
@@ -355,11 +459,13 @@
             <span class="text-lg font-extrabold text-emerald-400"><span id="distance-value">15</span> كم</span>
           </div>
           <input id="distance-slider" type="range" min="3" max="100" step="1" value="15" class="w-full h-2 bg-slate-800 rounded-lg cursor-pointer" />
-          <div class="flex items-center justify-between gap-1.5 mt-3">
-            <button type="button" data-dist="5" class="preset-dist flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700 transition cursor-pointer">5 كم</button>
-            <button type="button" data-dist="15" class="preset-dist flex-1 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition cursor-pointer">15 كم</button>
-            <button type="button" data-dist="30" class="preset-dist flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700 transition cursor-pointer">30 كم</button>
-            <button type="button" data-dist="50" class="preset-dist flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700 transition cursor-pointer">50 كم</button>
+          <div class="grid grid-cols-6 gap-1.5 mt-2.5">
+            <button type="button" data-dist="5" class="preset-dist py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700 transition cursor-pointer min-h-[40px]">5</button>
+            <button type="button" data-dist="10" class="preset-dist py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700 transition cursor-pointer min-h-[40px]">10</button>
+            <button type="button" data-dist="15" class="preset-dist py-2 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition cursor-pointer min-h-[40px]">15</button>
+            <button type="button" data-dist="20" class="preset-dist py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700 transition cursor-pointer min-h-[40px]">20</button>
+            <button type="button" data-dist="30" class="preset-dist py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700 transition cursor-pointer min-h-[40px]">30</button>
+            <button type="button" data-dist="50" class="preset-dist py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700 transition cursor-pointer min-h-[40px]">50</button>
           </div>
         </div>
 
@@ -2000,13 +2106,13 @@
       updateMapTiles();
       showToast(`نمط الخريطة: ${MAP_STYLES[next].name}`, 'info');
     }
-    document.getElementById('btn-map-style').addEventListener('click', cycleMapStyle);
-    document.getElementById('btn-map-style-fs').addEventListener('click', cycleMapStyle);
-    elBtnNightHdr.addEventListener('click', toggleNightMode);
-    elBtnNightFs.addEventListener('click', toggleNightMode);
+    document.getElementById('btn-map-style')?.addEventListener('click', cycleMapStyle);
+    document.getElementById('btn-map-style-fs')?.addEventListener('click', cycleMapStyle);
+    elBtnNightHdr?.addEventListener('click', toggleNightMode);
+    elBtnNightFs?.addEventListener('click', toggleNightMode);
     applyNightMode();
 
-    document.getElementById('btn-ofm-toggle').addEventListener('click', () => {
+    document.getElementById('btn-ofm-toggle')?.addEventListener('click', () => {
       state.useOpenFreeMap = !state.useOpenFreeMap;
       if (state.useOpenFreeMap) state.useMapbox = false;
       try {
@@ -2018,7 +2124,7 @@
     });
     if (isVector3DActive()) initOrUpdateMapbox();
 
-    elBtn3D.addEventListener('click', () => {
+    elBtn3D?.addEventListener('click', () => {
       state.is3D = !state.is3D;
       document.body.classList.toggle('mode-3d', state.is3D);
       if (state.is3D && !state.ride.active) {
@@ -2031,7 +2137,7 @@
       showToast(state.is3D ? 'تم تفعيل العرض ثلاثي الأبعاد 3D' : 'تم التحويل إلى العرض المسطح 2D');
     });
 
-    elBtnVoice.addEventListener('click', () => {
+    elBtnVoice?.addEventListener('click', () => {
       state.voiceEnabled = !state.voiceEnabled;
       elIconVoice.setAttribute('data-lucide', state.voiceEnabled ? 'volume-2' : 'volume-x');
       elIconVoice.className = state.voiceEnabled ? 'w-5 h-5 text-emerald-400' : 'w-5 h-5 text-slate-500';
@@ -2039,7 +2145,7 @@
       showToast(state.voiceEnabled ? 'تم تفعيل الصوت' : 'تم كتم الصوت');
     });
 
-    elBtnRecenter.addEventListener('click', () => {
+    elBtnRecenter?.addEventListener('click', () => {
       state.ride.followMap = true;
       state.ride.liveZoom = null;
       const targetPos = state.ride.lastPos || [state.startLat, state.startLng];
@@ -2116,7 +2222,7 @@
       updateStartPoint(pos.lat, pos.lng, 'نقطة محددة على الخريطة');
     });
 
-    elSlider.addEventListener('input', () => {
+    elSlider?.addEventListener('input', () => {
       state.targetKm = Number(elSlider.value);
       elDistVal.textContent = state.targetKm;
       updatePresetHighlight();
@@ -2156,8 +2262,8 @@
     }
     setBaseZoom(state.baseZoom, false);
     if (elZoomSlider) elZoomSlider.addEventListener('input', () => setBaseZoom(parseFloat(elZoomSlider.value), true));
-    document.getElementById('btn-zoom-in-set').addEventListener('click', () => setBaseZoom(state.baseZoom + 0.5, true));
-    document.getElementById('btn-zoom-out-set').addEventListener('click', () => setBaseZoom(state.baseZoom - 0.5, true));
+    document.getElementById('btn-zoom-in-set')?.addEventListener('click', () => setBaseZoom(state.baseZoom + 0.5, true));
+    document.getElementById('btn-zoom-out-set')?.addEventListener('click', () => setBaseZoom(state.baseZoom - 0.5, true));
     function adjustLiveZoom(delta) {
       let curZ = state.ride.liveZoom || state.baseZoom || 18.5;
       if (mbMap && isVector3DActive()) curZ = mbMap.getZoom();
@@ -2174,10 +2280,10 @@
       }
       showToast(`مستوى الزوم: ${nextZ.toFixed(1)}`, 'info');
     }
-    document.getElementById('btn-zoom-in-fs').addEventListener('click', () => adjustLiveZoom(1.0));
-    document.getElementById('btn-zoom-out-fs').addEventListener('click', () => adjustLiveZoom(-1.0));
+    document.getElementById('btn-zoom-in-fs')?.addEventListener('click', () => adjustLiveZoom(1.0));
+    document.getElementById('btn-zoom-out-fs')?.addEventListener('click', () => adjustLiveZoom(-1.0));
 
-    elWaypoints.addEventListener('change', () => { state.numWaypoints = Number(elWaypoints.value); });
+    elWaypoints?.addEventListener('change', () => { state.numWaypoints = Number(elWaypoints.value); });
     const prefBindings = [
       ['opt-reverse-traffic', 'allowReverseTraffic', 'cycling_loop_rev'],
       ['opt-service-roads', 'preferServiceRoads', 'cycling_loop_srv'],
@@ -2198,12 +2304,12 @@
         try { localStorage.setItem(lsKey, state[key] ? '1' : '0'); } catch (e) {}
       });
     });
-    elSpeed.addEventListener('change', () => {
+    elSpeed?.addEventListener('change', () => {
       state.speedKmh = Number(elSpeed.value);
       if (state.currentRoute) updateStatsDisplay(state.currentRoute.distanceKm);
     });
 
-    elBtnGps.addEventListener('click', () => {
+    elBtnGps?.addEventListener('click', () => {
       if (!navigator.geolocation) {
         showToast('المتصفح لا يدعم GPS', 'error');
         return;
@@ -2443,6 +2549,7 @@
     function updateStatsDisplay(distanceKm) {
       const hours = distanceKm / state.speedKmh;
       const calories = Math.round(hours * 480);
+      document.getElementById('home-route-stats-grid')?.classList.remove('hidden');
       elStatDist.textContent = `${distanceKm.toFixed(1)} كم`;
       elStatDur.textContent = formatDuration(hours);
       elStatCal.textContent = `${calories}`;
@@ -2896,7 +3003,7 @@
       }
     }
 
-    elBtnGenerate.addEventListener('click', () => handleGenerate(null));
+    elBtnGenerate?.addEventListener('click', () => handleGenerate(null));
 
     // --- PRO FULL-SCREEN 3D NAVIGATION MODE ---
     function trimCoordsAhead(coords, lat, lng, isLngLat) {
@@ -3195,6 +3302,13 @@
       riddenLayer.setLatLngs([]);
 
       document.body.classList.add('ride-fullscreen');
+      const _resizeAllMaps = () => {
+        try { if (typeof map !== 'undefined' && map.invalidateSize) map.invalidateSize(true); } catch(_) {}
+        try { if (typeof mbMap !== 'undefined' && mbMap && mbMap.resize) mbMap.resize(); } catch(_) {}
+      };
+      _resizeAllMaps();
+      setTimeout(_resizeAllMaps, 120);
+      setTimeout(_resizeAllMaps, 400);
       elFsTopHud.classList.remove('hidden');
       const revBadge = document.getElementById('live-reverse-badge');
       if (revBadge) revBadge.classList.toggle('hidden', !state.allowReverseTraffic);
@@ -3315,6 +3429,10 @@
       document.documentElement.style.setProperty('--map-bearing', '0deg');
       if (typeof buildings3DLayer !== 'undefined') buildings3DLayer.render();
       document.body.classList.remove('ride-fullscreen');
+      setTimeout(() => {
+        try { if (typeof map !== 'undefined' && map.invalidateSize) map.invalidateSize(true); } catch(_) {}
+        try { if (typeof mbMap !== 'undefined' && mbMap && mbMap.resize) mbMap.resize(); } catch(_) {}
+      }, 150);
       elFsTopHud.classList.add('hidden');
       elFsBottomHud.classList.add('hidden');
 
@@ -3367,10 +3485,10 @@
       }
     }
 
-    elBtnStartRide.addEventListener('click', () => beginRide(false));
-    elBtnSimRide.addEventListener('click', () => beginRide(true));
+    elBtnStartRide?.addEventListener('click', () => beginRide(false));
+    elBtnSimRide?.addEventListener('click', () => beginRide(true));
 
-    elBtnPause.addEventListener('click', () => {
+    elBtnPause?.addEventListener('click', () => {
       state.ride.paused = !state.ride.paused;
       elBtnPauseText.textContent = state.ride.paused ? 'استئناف' : 'إيقاف مؤقت';
       const iconPause = document.getElementById('icon-pause-ride');
@@ -3380,8 +3498,8 @@
       }
     });
 
-    elBtnFinish.addEventListener('click', finishRide);
-    elBtnCloseSummary.addEventListener('click', () => elSummaryCard.classList.add('hidden'));
+    elBtnFinish?.addEventListener('click', finishRide);
+    elBtnCloseSummary?.addEventListener('click', () => elSummaryCard.classList.add('hidden'));
 
     function renderHistory() {
       if (typeof updateRiderLevelCard === "function") updateRiderLevelCard();
@@ -3389,27 +3507,34 @@
         elHistory.innerHTML = '<p class="text-slate-500 text-center py-2">لم يتم تسجيل رحلات بعد.</p>';
         return;
       }
-      elHistory.innerHTML = state.history.map((item) => `
-        <div class="flex items-center justify-between bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-2">
-          <div>
+      const realRides = state.history.filter(it => Number(it.actualKm || 0) >= 0.5 || Number(it.secs || 0) >= 120);
+      const trialRides = state.history.filter(it => Number(it.actualKm || 0) < 0.5 && Number(it.secs || 0) < 120);
+      const renderRow = (item, isTrial) => `
+        <div class="flex items-center justify-between bg-slate-950/60 border border-slate-800 rounded-xl px-3 py-2.5 ${isTrial ? 'opacity-65' : ''}">
+          <div class="flex items-center gap-2">
             <span class="font-bold text-emerald-400">${item.actualKm} كم</span>
-            <span class="text-slate-400 mr-1.5">(${item.duration || '—'})</span>
+            <span class="text-slate-400">(${item.duration || '—'})</span>
+            ${isTrial ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">تجريبية</span>' : ''}
           </div>
           <div class="flex items-center gap-2">
-            ${(!item.rated && (Number(item.actualKm || 0) >= 1.0 || Number(item.secs || 0) >= 300)) ? `<button onclick="openHistoryFeedback('${item.rideId || ''}')" class="px-2 py-0.5 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-black cursor-pointer">تقييم</button>` : ''}
+            ${(!item.rated && (Number(item.actualKm || 0) >= 1.0 || Number(item.secs || 0) >= 300)) ? `<button onclick="openHistoryFeedback('${item.rideId || ''}')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[11px] font-black cursor-pointer">تقييم</button>` : ''}
             <span class="text-slate-500">${item.time}</span>
           </div>
-        </div>
-      `).join('');
+        </div>`;
+      let htmlOut = realRides.map(it => renderRow(it, false)).join('');
+      if (trialRides.length > 0) {
+        htmlOut += `<details class="pt-1"><summary class="text-[11px] text-slate-400 cursor-pointer py-1">رحلات تجريبية قصيرة (${trialRides.length})</summary><div class="space-y-1.5 pt-1">${trialRides.map(it => renderRow(it, true)).join('')}</div></details>`;
+      }
+      elHistory.innerHTML = htmlOut || '<p class="text-slate-500 text-center py-2">لم يتم تسجيل رحلات بعد.</p>';
     }
 
-    elBtnClearHistory.addEventListener('click', () => {
+    elBtnClearHistory?.addEventListener('click', () => {
       state.history = [];
       try { localStorage.removeItem('cycling_loop_history_v2'); } catch (e) {}
       renderHistory();
     });
 
-    elBtnGpx.addEventListener('click', () => {
+    elBtnGpx?.addEventListener('click', () => {
       if (!state.currentRoute) return;
       const trkpts = state.currentRoute.coords.map(c => `      <trkpt lat="${c[0]}" lon="${c[1]}"></trkpt>`).join('\n');
       const gpx = `<?xml version="1.0" encoding="UTF-8"?>
@@ -3469,7 +3594,7 @@ ${trkpts}
       }
     };
 
-    elBtnWatch.addEventListener('click', async () => {
+    elBtnWatch?.addEventListener('click', async () => {
       // 1. Inside Android APK -> use native Android BLE Bridge
       if (window.AndroidBleBridge && typeof window.AndroidBleBridge.connectHeartRate === 'function') {
         showToast('جاري البحث عن ساعة هواوي (فعّل بث نبض القلب في الساعة)...');
@@ -3584,7 +3709,7 @@ ${trkpts}
     }
 
     if (elBtnReroute) {
-      elBtnReroute.addEventListener('click', () => {
+      elBtnReroute?.addEventListener('click', () => {
         if (!state.ride.active) return;
         state.ride.paused = true;
         elBtnPauseText.textContent = 'استئناف';
@@ -3601,7 +3726,7 @@ ${trkpts}
     }
 
     if (elBtnCloseReroute) {
-      elBtnCloseReroute.addEventListener('click', () => {
+      elBtnCloseReroute?.addEventListener('click', () => {
         if (elRerouteModal) elRerouteModal.classList.add('hidden');
       });
     }
@@ -3610,7 +3735,7 @@ ${trkpts}
     if (elBtnReroutePlus) elBtnReroutePlus.addEventListener('click', () => setRerouteKm(parseInt(elRerouteSlider.value, 10) + 1));
 
     if (elBtnConfirmReroute) {
-      elBtnConfirmReroute.addEventListener('click', async () => {
+      elBtnConfirmReroute?.addEventListener('click', async () => {
         const targetReturnKm = parseInt(elRerouteSlider.value, 10) || 10;
         const curLat = state.ride.lastPos ? state.ride.lastPos[0] : state.startLat;
         const curLng = state.ride.lastPos ? state.ride.lastPos[1] : state.startLng;
@@ -3858,14 +3983,14 @@ ${trkpts}
     }
 
     if (elBtnOpenAi) {
-      elBtnOpenAi.addEventListener('click', () => {
+      elBtnOpenAi?.addEventListener('click', () => {
         refreshAiScoreCard();
         refreshAiPersonalAndReason();
         if (elAiModal) elAiModal.classList.remove('hidden');
       });
     }
     if (elBtnCloseAi) {
-      elBtnCloseAi.addEventListener('click', () => {
+      elBtnCloseAi?.addEventListener('click', () => {
         if (elAiModal) elAiModal.classList.add('hidden');
       });
     }
@@ -3886,7 +4011,7 @@ ${trkpts}
     });
 
     if (elAiChatForm) {
-      elAiChatForm.addEventListener('submit', async (e) => {
+      elAiChatForm?.addEventListener('submit', async (e) => {
         e.preventDefault();
         const q = (elAiChatInput?.value || '').trim();
         if (!q) return;
@@ -3986,7 +4111,7 @@ ${trkpts}
     };
 
     if (elBtnInstallUpdate) {
-      elBtnInstallUpdate.addEventListener('click', () => {
+      elBtnInstallUpdate?.addEventListener('click', () => {
         if (!pendingUpdateApkUrl) return;
         if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.downloadAndInstallUpdate === 'function') {
           elBtnInstallUpdate.disabled = true;
@@ -3998,13 +4123,13 @@ ${trkpts}
     }
 
     if (elBtnDismissUpdate) {
-      elBtnDismissUpdate.addEventListener('click', () => {
+      elBtnDismissUpdate?.addEventListener('click', () => {
         if (elUpdateBanner) elUpdateBanner.classList.add('hidden');
       });
     }
 
     if (elBtnCheckUpdate) {
-      elBtnCheckUpdate.addEventListener('click', () => {
+      elBtnCheckUpdate?.addEventListener('click', () => {
         if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.checkAppUpdate === 'function') {
           showToast('جاري التحقق من التحديثات...', 'info');
           window.AndroidBleBridge.checkAppUpdate();
@@ -5216,7 +5341,7 @@ ${trkpts}
     const elChkLbVis = document.getElementById('chk-leaderboard-visible');
     if (elChkLbVis) {
       if (friendState.user) elChkLbVis.checked = friendState.user.showInLeaderboard !== false;
-      elChkLbVis.addEventListener('change', () => {
+      elChkLbVis?.addEventListener('change', () => {
         if (!friendState.user) return;
         const vis = elChkLbVis.checked;
         friendState.user.showInLeaderboard = vis;
@@ -5910,6 +6035,395 @@ ${trkpts}
         window.AndroidBleBridge?.fetchAdminFeedbacks?.();
       }
     }, 60000);
+  </script>
+
+  <!-- Advanced Options Bottom Sheet (UI v2) -->
+  <div id="adv-options-sheet" class="hidden fixed inset-0 z-[9600] bg-slate-950/75 backdrop-blur-sm flex items-end justify-center">
+    <div class="w-full max-w-lg bg-slate-900 border-t border-slate-700 rounded-t-3xl p-4 pb-6 space-y-3 shadow-2xl max-h-[82vh] overflow-y-auto">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+        <span class="text-sm font-black text-white">خيارات المسار المتقدمة</span>
+        <button id="btn-close-adv-sheet" type="button" class="px-3 py-1 rounded-xl bg-emerald-500 text-slate-950 font-black text-xs cursor-pointer">تم</button>
+      </div>
+      <div id="adv-sheet-body" class="space-y-3"></div>
+    </div>
+  </div>
+
+  <!-- Weather Detail Modal (UI v2) -->
+  <div id="wx-detail-modal" class="hidden fixed inset-0 z-[9600] bg-slate-950/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-700 rounded-3xl p-4 space-y-3 shadow-2xl">
+      <div class="flex items-center justify-between">
+        <span class="text-sm font-black text-white">تفاصيل الطقس وأجواء الركوب</span>
+        <button id="btn-close-wx-modal" type="button" class="px-3 py-1 rounded-xl bg-slate-800 text-slate-200 text-xs font-bold cursor-pointer">إغلاق</button>
+      </div>
+      <div id="wx-modal-body"></div>
+    </div>
+  </div>
+
+  <!-- Fixed 5-Tab Bottom Navigation Bar (RTL, SVG Icons + Arabic Labels, Hidden During Active Ride) -->
+  <nav id="bottom-nav" dir="rtl" aria-label="التنقل الرئيسي" class="grid grid-cols-5 max-w-3xl mx-auto">
+    <button type="button" data-nav="home" class="nav-tab-btn active flex flex-col items-center justify-center gap-1 py-1.5 cursor-pointer">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5.5v-6.5h-5V21H4a1 1 0 01-1-1v-9.5z"/></svg>
+      <span class="text-[11px] font-bold leading-none">الرئيسية</span>
+      <span class="nav-dot"></span>
+    </button>
+    <button type="button" data-nav="community" class="nav-tab-btn relative flex flex-col items-center justify-center gap-1 py-1.5 cursor-pointer">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path stroke-linecap="round" stroke-linejoin="round" d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
+      <span class="text-[11px] font-bold leading-none">المجتمع</span>
+      <span class="nav-dot"></span>
+      <span id="nav-badge-community" class="hidden absolute top-1 left-4 px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[9px] font-black">0</span>
+    </button>
+    <button type="button" data-nav="ai" class="nav-tab-btn flex flex-col items-center justify-center gap-1 py-1.5 cursor-pointer">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/><path stroke-linecap="round" stroke-linejoin="round" d="M19 15l.9 2.1L22 18l-2.1.9L19 21l-.9-2.1L16 18l2.1-.9L19 15z"/></svg>
+      <span class="text-[11px] font-bold leading-none">المساعد</span>
+      <span class="nav-dot"></span>
+    </button>
+    <button type="button" data-nav="rides" class="nav-tab-btn flex flex-col items-center justify-center gap-1 py-1.5 cursor-pointer">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="6" cy="19" r="3"/><path stroke-linecap="round" stroke-linejoin="round" d="M9 19h8.5a3.5 3.5 0 000-7h-11a3.5 3.5 0 010-7H15"/><circle cx="18" cy="5" r="3"/></svg>
+      <span class="text-[11px] font-bold leading-none">رحلاتي</span>
+      <span class="nav-dot"></span>
+    </button>
+    <button type="button" data-nav="settings" class="nav-tab-btn relative flex flex-col items-center justify-center gap-1 py-1.5 cursor-pointer">
+      <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path stroke-linecap="round" stroke-linejoin="round" d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 01-2.83 2.83l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06a1.65 1.65 0 00.33-1.82 1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06a1.65 1.65 0 001.82.33H9a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06a1.65 1.65 0 00-.33 1.82V9c.26.6.77 1.02 1.41 1.1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"/></svg>
+      <span class="text-[11px] font-bold leading-none">الإعدادات</span>
+      <span class="nav-dot"></span>
+      <span id="nav-badge-settings" class="hidden absolute top-1 left-4 px-1.5 py-0.2 rounded-full bg-rose-600 text-white text-[9px] font-black">0</span>
+    </button>
+  </nav>
+
+  <script>
+    // ==================== UI v2: 5-Section Bottom Navigation & Clean Home Reorganization (v7.9) ====================
+    (function initMadarUiV2() {
+      const mainLayout = document.getElementById('main-layout');
+      if (!mainLayout) return;
+      document.body.classList.add('ui-v2'); // v7.9 beta fix: developer CSS is scoped to body.ui-v2
+
+      mainLayout.className = 'max-w-3xl w-full mx-auto px-3 py-2.5 flex-1 overflow-x-hidden flex flex-col gap-3';
+
+      // Create 5 view containers FIRST
+      const views = {
+        home: document.createElement('div'),
+        community: document.createElement('div'),
+        ai: document.createElement('div'),
+        rides: document.createElement('div'),
+        settings: document.createElement('div')
+      };
+      Object.entries(views).forEach(([k, el]) => {
+        el.id = 'view-' + k;
+        el.className = 'ui-view-section space-y-3' + (k === 'home' ? '' : ' hidden');
+        el.style.display = (k === 'home') ? 'block' : 'none';
+        mainLayout.appendChild(el);
+      });
+
+      // 1) Register switchMainNav & Bottom Nav event delegation IMMEDIATELY (before any DOM moves)
+      window.switchMainNav = function(tabKey) {
+        if (!views[tabKey]) tabKey = 'home';
+        Object.entries(views).forEach(([k, el]) => {
+          const active = (k === tabKey);
+          el.classList.toggle('hidden', !active);
+          el.style.display = active ? 'block' : 'none';
+        });
+        document.querySelectorAll('#bottom-nav .nav-tab-btn').forEach(btn => {
+          btn.classList.toggle('active', btn.getAttribute('data-nav') === tabKey);
+        });
+        try {
+          if (tabKey === 'home' && typeof map !== 'undefined' && map && map.invalidateSize) {
+            setTimeout(() => { try { map.invalidateSize(true); } catch(_) {} }, 80);
+          }
+          if (tabKey === 'ai') {
+            if (typeof refreshAiScoreCard === 'function') refreshAiScoreCard();
+            if (typeof refreshAiPersonalAndReason === 'function') refreshAiPersonalAndReason();
+          }
+          if (tabKey === 'rides' && typeof renderHistory === 'function') {
+            renderHistory();
+          }
+          if (tabKey === 'community' && typeof renderAuthOrDashboard === 'function') {
+            renderAuthOrDashboard();
+          }
+          window.scrollTo({ top: 0, behavior: 'instant' });
+        } catch (_) {}
+      };
+
+      const bottomNav = document.getElementById('bottom-nav');
+      if (bottomNav) {
+        bottomNav.addEventListener('click', (e) => {
+          const btn = e.target && e.target.closest ? e.target.closest('.nav-tab-btn') : null;
+          if (btn) {
+            const tabKey = btn.getAttribute('data-nav');
+            if (tabKey) window.switchMainNav(tabKey);
+          }
+        });
+      }
+
+      // 2) Hide legacy columns immediately with inline style.display = 'none'
+      const oldPlannerCol = document.getElementById('planner-column');
+      const oldMapCol = document.getElementById('map-column');
+      if (oldPlannerCol) { oldPlannerCol.classList.add('hidden'); oldPlannerCol.style.display = 'none'; }
+      if (oldMapCol) { oldMapCol.classList.add('hidden'); oldMapCol.style.display = 'none'; }
+
+      // 3) HOME VIEW: Map + Compact Bottom Card
+      try {
+        const mapWrapper = document.getElementById('map-wrapper');
+        const approxBanner = document.getElementById('route-approx-banner');
+        if (mapWrapper) views.home.appendChild(mapWrapper);
+        if (approxBanner) views.home.appendChild(approxBanner);
+
+        const distSection = document.getElementById('distance-slider')?.closest('div');
+        const btnGen = document.getElementById('btn-generate');
+        const startRideActions = document.getElementById('start-ride-actions');
+        const statsGrid = document.getElementById('stat-distance')?.closest('.grid');
+
+        const homeCard = document.createElement('div');
+        homeCard.id = 'home-bottom-card';
+        homeCard.className = 'bg-slate-900 border border-slate-800 rounded-2xl p-3.5 shadow-lg space-y-3';
+        if (distSection) homeCard.appendChild(distSection);
+        if (btnGen) homeCard.appendChild(btnGen);
+
+        const advRow = document.createElement('div');
+        advRow.className = 'flex items-center justify-between pt-0.5 text-xs';
+        advRow.innerHTML = `
+          <button id="btn-open-adv-sheet" type="button" class="inline-flex items-center gap-1.5 text-slate-300 hover:text-emerald-300 font-bold py-1 cursor-pointer">
+            <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10m6-2a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4"/></svg>
+            <span>خيارات متقدمة</span>
+          </button>
+          <button id="btn-home-quick-ai" type="button" class="inline-flex items-center gap-1 text-indigo-300 hover:text-indigo-200 font-bold py-1 cursor-pointer">
+            <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 3l1.9 4.6L18.5 9.5l-4.6 1.9L12 16l-1.9-4.6L5.5 9.5l4.6-1.9L12 3z"/></svg>
+            <span>مساعد مدار</span>
+          </button>`;
+        homeCard.appendChild(advRow);
+
+        if (statsGrid) {
+          statsGrid.id = 'home-route-stats-grid';
+          statsGrid.classList.add('hidden');
+          homeCard.appendChild(statsGrid);
+        }
+        if (startRideActions) {
+          const tryOtherBtn = document.createElement('button');
+          tryOtherBtn.id = 'btn-home-other-dir';
+          tryOtherBtn.type = 'button';
+          tryOtherBtn.className = 'w-full py-2 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-amber-300 cursor-pointer';
+          tryOtherBtn.textContent = 'جرّب اتجاهاً آخر';
+          tryOtherBtn.addEventListener('click', () => document.getElementById('btn-try-other-dir')?.click());
+          startRideActions.appendChild(tryOtherBtn);
+          homeCard.appendChild(startRideActions);
+        }
+        views.home.appendChild(homeCard);
+      } catch (_) {}
+
+      // 4) Move Advanced Options into Bottom Sheet
+      const advSheet = document.getElementById('adv-options-sheet');
+      try {
+        const advSheetBody = document.getElementById('adv-sheet-body');
+        const loopSpeedGrid = document.getElementById('waypoints-select')?.closest('.grid');
+        const smartPrefsBox = document.getElementById('opt-reverse-traffic')?.closest('.bg-slate-950\\/60');
+        if (advSheetBody) {
+          if (loopSpeedGrid) advSheetBody.appendChild(loopSpeedGrid);
+          if (smartPrefsBox) advSheetBody.appendChild(smartPrefsBox);
+        }
+        document.getElementById('btn-open-adv-sheet')?.addEventListener('click', () => advSheet?.classList.remove('hidden'));
+        document.getElementById('btn-close-adv-sheet')?.addEventListener('click', () => advSheet?.classList.add('hidden'));
+        advSheet?.addEventListener('click', (e) => { if (e.target === advSheet) advSheet.classList.add('hidden'); });
+      } catch (_) {}
+
+      // 5) COMMUNITY VIEW
+      try {
+        const friendsModal = document.getElementById('friends-modal');
+        if (friendsModal) {
+          const inner = friendsModal.firstElementChild;
+          if (inner) {
+            inner.className = 'w-full bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-3 shadow-lg';
+            document.getElementById('btn-close-friends')?.classList.add('hidden');
+            views.community.appendChild(inner);
+          }
+          friendsModal.classList.add('hidden');
+          friendsModal.style.display = 'none';
+        }
+      } catch (_) {}
+
+      // 6) AI ASSISTANT VIEW
+      try {
+        const aiModal = document.getElementById('ai-assistant-modal');
+        if (aiModal) {
+          const aiInner = aiModal.firstElementChild;
+          if (aiInner) {
+            aiInner.className = 'w-full bg-slate-900 border border-indigo-500/35 rounded-2xl p-4 space-y-3 shadow-lg flex flex-col';
+            document.getElementById('btn-close-ai')?.classList.add('hidden');
+            views.ai.appendChild(aiInner);
+          }
+          aiModal.classList.add('hidden');
+          aiModal.style.display = 'none';
+        }
+      } catch (_) {}
+
+      // 7) RIDES VIEW & WEATHER MODAL
+      try {
+        const proCards = document.getElementById('pro-insights-cards');
+        const wxCard = proCards ? proCards.children[0] : null;
+        const lvlCard = proCards ? proCards.children[1] : null;
+        const estCard = document.getElementById('route-estimates-card');
+        const summaryCard = document.getElementById('ride-summary-card');
+        const historyCard = document.getElementById('history-list')?.closest('.bg-slate-900');
+        const stepsCard = document.getElementById('steps-card');
+
+        if (lvlCard) views.rides.appendChild(lvlCard);
+        if (estCard) views.rides.appendChild(estCard);
+        if (summaryCard) views.rides.appendChild(summaryCard);
+        if (historyCard) views.rides.appendChild(historyCard);
+        if (stepsCard) views.rides.appendChild(stepsCard);
+
+        const wxModalBody = document.getElementById('wx-modal-body');
+        if (wxCard && wxModalBody) wxModalBody.appendChild(wxCard);
+        const wxModal = document.getElementById('wx-detail-modal');
+        document.getElementById('home-wx-chip')?.addEventListener('click', () => wxModal?.classList.remove('hidden'));
+        document.getElementById('btn-close-wx-modal')?.addEventListener('click', () => wxModal?.classList.add('hidden'));
+        wxModal?.addEventListener('click', (e) => { if (e.target === wxModal) wxModal.classList.add('hidden'); });
+      } catch (_) {}
+
+      // 8) SETTINGS VIEW (Guaranteed visible BLE Heart Rate + Map controls)
+      try {
+        const settingsHtml = document.createElement('div');
+        settingsHtml.className = 'space-y-3';
+        settingsHtml.innerHTML = `
+          <div class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+            <div class="flex items-center gap-2 text-sm font-black text-white">
+              <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              <span>الحساب والمجتمع ولوحة المالك</span>
+            </div>
+            <p class="text-xs text-slate-400">إدارة حسابك، الأصدقاء، ولوحة تحكم المالك وتقييمات الرحلات.</p>
+            <div class="flex gap-2">
+              <button id="btn-set-go-community" type="button" class="flex-1 py-2.5 rounded-xl bg-emerald-500/20 border border-emerald-500/40 text-emerald-300 font-bold text-xs cursor-pointer">فتح الحساب والمجتمع</button>
+              <button id="btn-set-go-admin" type="button" class="hidden flex-1 py-2.5 rounded-xl bg-amber-500/20 border border-amber-400/50 text-amber-300 font-black text-xs cursor-pointer">لوحة المالك <span id="settings-admin-badge" class="hidden mr-1 px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[9px]">0</span></button>
+            </div>
+          </div>
+          <div id="set-map-card" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+            <div class="flex items-center gap-2 text-sm font-black text-white">
+              <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/></svg>
+              <span>الخريطة والمظهر والساعة</span>
+            </div>
+            <p class="text-xs text-slate-400">ربط جهاز دقات القلب (BLE)، العرض 3D، الوضع الليلي، ومستوى الزوم.</p>
+            <div id="set-map-btns" class="flex flex-wrap gap-2"></div>
+          </div>
+          <div id="set-adv-card" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+            <div class="flex items-center gap-2 text-sm font-black text-white">
+              <svg class="w-4 h-4 text-amber-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M12 6V4m0 2a2 2 0 100 4m0-4a2 2 0 110 4m-6 8a2 2 0 100-4m0 4a2 2 0 110-4m0 4v2m0-6V4m6 6v10"/></svg>
+              <span>الخيارات الذكية ونقطة البداية</span>
+            </div>
+            <button id="btn-set-open-adv" type="button" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 cursor-pointer">تعديل خيارات المسار المتقدمة</button>
+          </div>
+          <div id="set-about-card" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
+            <div class="flex items-center gap-2 text-sm font-black text-white">
+              <svg class="w-4 h-4 text-emerald-400" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+              <span>التصدير والتحديثات وحول مدار</span>
+            </div>
+            <p class="text-xs text-slate-400">مشاركة التطبيق، تصدير GPX، والتحقق من أحدث إصدار.</p>
+          </div>`;
+        views.settings.appendChild(settingsHtml);
+
+        const setMapBtns = document.getElementById('set-map-btns');
+        ['btn-watch-connect', 'btn-ofm-toggle', 'btn-map-style', 'btn-night-toggle', 'btn-3d-toggle'].forEach(id => {
+          const b = document.getElementById(id);
+          if (b && setMapBtns) {
+            b.classList.remove('hidden');
+            b.style.display = 'inline-flex';
+            setMapBtns.appendChild(b);
+          }
+        });
+        document.getElementById('settings-preload-btns')?.remove();
+
+        const setMapCard = document.getElementById('set-map-card');
+        const zoomBox = document.getElementById('zoom-slider')?.closest('.bg-slate-950\\/60');
+        if (zoomBox && setMapCard) setMapCard.appendChild(zoomBox);
+
+        const setAdvCard = document.getElementById('set-adv-card');
+        const startBox = document.getElementById('start-coords')?.closest('.bg-slate-950\\/70');
+        if (startBox && setAdvCard) setAdvCard.appendChild(startBox);
+
+        const setAboutCard = document.getElementById('set-about-card');
+        ['app-update-banner', 'btn-gpx', 'btn-share-app-main', 'btn-check-update'].forEach(id => {
+          const el = document.getElementById(id);
+          if (el && setAboutCard) setAboutCard.appendChild(el);
+        });
+        const socialAccCard = Array.from(document.querySelectorAll('#planner-column > div')).find(d => d.textContent.includes('حساباتنا') || d.textContent.includes('تيك توك'));
+        if (socialAccCard) views.settings.appendChild(socialAccCard);
+      } catch (_) {}
+
+      document.getElementById('btn-home-quick-ai')?.addEventListener('click', () => window.switchMainNav('ai'));
+      document.getElementById('btn-set-go-community')?.addEventListener('click', () => window.switchMainNav('community'));
+      document.getElementById('btn-set-go-admin')?.addEventListener('click', () => {
+        window.switchMainNav('community');
+        try { if (typeof switchSocialTab === 'function') switchSocialTab('admin'); } catch (_) {}
+      });
+      document.getElementById('btn-set-open-adv')?.addEventListener('click', () => advSheet?.classList.remove('hidden'));
+
+      window.openAdminFeedbackSection = (rideId) => {
+        try {
+          if (typeof friendState === 'undefined' || !friendState.isOwner) return;
+          if (typeof admHighlightRideId !== 'undefined') admHighlightRideId = String(rideId || '');
+          window.switchMainNav('community');
+          if (typeof switchSocialTab === 'function') switchSocialTab('admin');
+          setTimeout(() => {
+            document.getElementById('adm-fb-section')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          }, 250);
+        } catch (_) {}
+      };
+
+      const syncHomeWx = () => {
+        try {
+          const t = document.getElementById('wx-temp')?.textContent || '--°';
+          const c = (document.getElementById('wx-condition')?.textContent || 'الطقس').replace(/[^\u0600-\u06FF\s]/g, '').trim() || 'الطقس';
+          const ht = document.getElementById('home-wx-temp');
+          const hc = document.getElementById('home-wx-text');
+          if (ht) ht.textContent = t;
+          if (hc) hc.textContent = c;
+        } catch (_) {}
+      };
+      const wxTempEl = document.getElementById('wx-temp');
+      if (wxTempEl && typeof MutationObserver !== 'undefined') {
+        new MutationObserver(syncHomeWx).observe(wxTempEl, { childList: true, characterData: true, subtree: true });
+      }
+      setTimeout(syncHomeWx, 1200);
+
+      const syncNavBadges = () => {
+        try {
+          if (typeof friendState === 'undefined') return;
+          const pendingReqs = (friendState.friends || []).filter(f => f.status === 'pending_received').length;
+          const invCount = (friendState.invites || []).length;
+          const commTotal = pendingReqs + invCount;
+          const fbUnread = friendState.isOwner ? Number(friendState.unreviewedFeedbackCount || 0) : 0;
+
+          const bComm = document.getElementById('nav-badge-community');
+          if (bComm) {
+            bComm.textContent = String(commTotal);
+            bComm.classList.toggle('hidden', commTotal <= 0);
+          }
+          const bSet = document.getElementById('nav-badge-settings');
+          const bAdmSet = document.getElementById('settings-admin-badge');
+          if (bSet) {
+            bSet.textContent = String(fbUnread);
+            bSet.classList.toggle('hidden', fbUnread <= 0);
+          }
+          if (bAdmSet) {
+            bAdmSet.textContent = String(fbUnread);
+            bAdmSet.classList.toggle('hidden', fbUnread <= 0);
+          }
+          const goAdmBtn = document.getElementById('btn-set-go-admin');
+          if (goAdmBtn) goAdmBtn.classList.toggle('hidden', !friendState.isOwner);
+        } catch (_) {}
+      };
+      setInterval(syncNavBadges, 1500);
+
+      window.addEventListener('resize', () => {
+        try { if (typeof map !== 'undefined' && map && map.invalidateSize) map.invalidateSize(true); } catch(_) {}
+        try { if (typeof mbMap !== 'undefined' && mbMap && mbMap.resize) mbMap.resize(); } catch(_) {}
+      });
+
+      setTimeout(() => {
+        try {
+          if (typeof map !== 'undefined' && map && map.getZoom && map.getZoom() < 15) {
+            map.setZoom(15);
+          }
+        } catch (_) {}
+      }, 600);
+    })();
   </script>
 </body>
 </html>
