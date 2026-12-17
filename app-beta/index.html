@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.8-beta-web';
+  var APP_VERSION = '8.6.9-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -1371,6 +1371,9 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 24px rgba(2, 6, 23, 0.55) !important;
     }
 
+    /* v8.6.9: developer turn diagnostic never shown to users (Ryan saw orange text on web) */
+    #dev-turn-debug { display: none !important; }
+
     /* Fallback when backdrop-filter is unsupported */
     @supports not (backdrop-filter: blur(1px)) {
       body.ui-v2 #main-header,
@@ -1987,7 +1990,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         </button>
         <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
-          <span id="app-version-label" class="font-mono text-slate-400">v8.6.8</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v8.6.9</span>
         </button>
         <button id="btn-high-clarity" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-emerald-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="sun" class="w-3.5 h-3.5"></i> وضع الوضوح العالي للشمس</span>
@@ -4278,9 +4281,9 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         const _routeKmLf = routeData.distance / 1000;
         const minBadgeSpacingM = Math.min(300, Math.max(110, (_routeKmLf * 1000) / 22));
         const minMarkerDistM = minBadgeSpacingM * 0.6;
-        routeData.legs.forEach((leg) => {
+        routeData.legs.forEach((leg, legIdx) => {
           if (leg.steps) {
-            leg.steps.forEach((st) => {
+            leg.steps.forEach((st, stepIdx) => {
               const stDistM = Number(st.distance) || 0;
               const segStartM = cumDistM;
               cumDistM += stDistM;
@@ -4339,7 +4342,13 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
                     curveDeltaDeg: navCurve, roadSuffix: navRoad
                   };
                   navStep.name = formatTurnInstruction(computeTurnMetrics(navStep).dir, navRoad);
-                  navSteps.push(navStep);
+                  // v8.6.9: intermediate leg arrive/depart (waypoints) must never announce
+                  // «وصلت إلى نقطة النهاية» mid-route — only the final arrive counts.
+                  const _isFinalStep = legIdx === routeData.legs.length - 1 && stepIdx === (leg.steps.length - 1);
+                  const _isFirstStep = legIdx === 0 && stepIdx === 0;
+                  if (!((navStep.type === 'arrive' && !_isFinalStep) || (navStep.type === 'depart' && !_isFirstStep))) {
+                    navSteps.push(navStep);
+                  }
                 }
                 if (stDistM >= minMarkerDistM) {
                   const offsetKm = Math.min(0.020, (stDistM / 1000) * 0.25);
@@ -4989,7 +4998,10 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
             // Single smoothed shortest-angle bearing drives both Leaflet (--map-bearing) and MapLibre (easeTo)
             state.currentBearing = smoothShortestBearing(state.currentBearing, rawBearing, 0.28);
             document.documentElement.style.setProperty('--map-bearing', `${-state.currentBearing.toFixed(1)}deg`);
-            if (typeof buildings3DLayer !== 'undefined') buildings3DLayer.render();
+            // v8.6.9: buildings re-render at most ~1/sec (was every 250ms tick -> phone hang)
+            if (typeof buildings3DLayer !== 'undefined' && nowMs - (state.ride._lastBldgMs || 0) > 900) {
+              state.ride._lastBldgMs = nowMs; buildings3DLayer.render();
+            }
           }
           if (state.ride.lastTimeMs) {
             const dtHours = (nowMs - state.ride.lastTimeMs) / 3600000;
@@ -5001,7 +5013,11 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       if (typeof pushMyLocationToRoom === "function") pushMyLocationToRoom(lat, lng, state.currentBearing || 0, state.ride.currentSpeedKmh || 0);
       state.ride.lastTimeMs = nowMs;
       state.ride.riddenCoords.push([lat, lng]);
-      riddenLayer.setLatLngs(state.ride.riddenCoords);
+      // v8.6.9: redraw ridden polyline at most ~1/sec (growing array every tick is O(n^2))
+      if (nowMs - (state.ride._lastRiddenMs || 0) > 900) {
+        state.ride._lastRiddenMs = nowMs;
+        riddenLayer.setLatLngs(state.ride.riddenCoords);
+      }
 
       if (speedMs !== null && !isNaN(speedMs)) {
         state.ride.currentSpeedKmh = Math.round(speedMs * 3.6);
@@ -5037,6 +5053,8 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         }
         state.ride.currentStepIdx = curStepIdx;
         activeNextIdx = Math.min(stepsArr.length - 1, curStepIdx + 1);
+        // v8.6.9 safety: never show arrive before the last maneuver
+        while (activeNextIdx < stepsArr.length - 1 && stepsArr[activeNextIdx] && stepsArr[activeNextIdx].type === 'arrive') activeNextIdx++;
         activeNextStep = stepsArr[activeNextIdx];
         const elSegBadge = document.getElementById('live-seg-badge');
       if (elSegBadge && state.currentRoute && state.currentRoute.segments && state.currentRoute.segments.length > 0) {
@@ -5087,9 +5105,16 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         const activeSeg = segs[curSi];
         if (activeSeg) {
           elSegBadge.classList.remove('hidden');
-          elSegBadge.textContent = `الخطوة ${activeSeg.segNum} / ${segs.length}`;
+          const _segLabel = `الخطوة ${activeSeg.segNum} / ${segs.length}`;
+          if (elSegBadge.textContent !== _segLabel) elSegBadge.textContent = _segLabel;
           elSegBadge.style.backgroundColor = activeSeg.segColor;
-          updateCompletedSegmentsVisibility(activeSeg.segNum, lat, lng);
+          // v8.6.9: segment layer setData/trim for every segment at most ~1/sec or on
+          // segment change (was every 250ms tick -> main-thread hang on phone WebView)
+          if (activeSeg.segNum !== state.ride._lastSegVisNum || nowMs - (state.ride._lastSegVisMs || 0) > 900) {
+            state.ride._lastSegVisNum = activeSeg.segNum;
+            state.ride._lastSegVisMs = nowMs;
+            updateCompletedSegmentsVisibility(activeSeg.segNum, lat, lng);
+          }
         }
       } else if (elSegBadge) {
         elSegBadge.classList.add('hidden');
@@ -5121,7 +5146,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
           } else {
             mbRiderMarker.setLngLat([lng, lat]);
           }
-          mbMap.easeTo({ center: [lng, lat], zoom: Math.min(19.5, targetZoom), pitch: targetZoom < 14.5 ? 0 : 66, bearing: state.currentBearing || 0, duration: 260, easing: (t) => t });
+          mbMap.easeTo({ center: [lng, lat], zoom: Math.min(19.5, targetZoom), pitch: targetZoom < 14.5 ? 0 : 66, bearing: state.currentBearing || 0, duration: 240, easing: (t) => t });
         }
       }
 
@@ -5150,25 +5175,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
           ? Math.round(state.currentBearing)
           : null;
         const turnMetrics = computeTurnMetrics(activeNextStep, liveHeading);
-        try {
-          if (localStorage.getItem('madar_dev_mode_v1') === '1') {
-            let dbgEl = document.getElementById('dev-turn-debug');
-            if (!dbgEl) {
-              const hud = document.getElementById('fs-top-hud');
-              if (hud) {
-                dbgEl = document.createElement('div');
-                dbgEl.id = 'dev-turn-debug';
-                dbgEl.dir = 'ltr';
-                dbgEl.className = 'mt-1.5 px-2.5 py-1 rounded-lg bg-black/80 text-amber-300 font-mono text-[10px] text-center pointer-events-none';
-                hud.appendChild(dbgEl);
-              }
-            }
-            if (dbgEl) {
-              const f = v => (typeof v === 'number' && isFinite(v)) ? Math.round(v) + '°' : '—';
-              dbgEl.textContent = `h=${f(liveHeading)} cb=${f(activeNextStep.chordBearingBefore)} ca=${f(activeNextStep.chordBearingAfter)} ob=${f(activeNextStep.bearingBefore)} oa=${f(activeNextStep.bearingAfter)} Δ=${f(turnMetrics.delta)} src=${turnMetrics.source} dir=${turnMetrics.dir}`;
-            }
-          }
-        } catch (_) {}
+        // v8.6.9: orange dev-turn-debug line removed entirely
         const resolvedInst = formatTurnInstruction(turnMetrics.dir, activeNextStep.roadSuffix || '');
         elLiveNextInst.textContent = resolvedInst;
         activeNextStep._resolvedInst = resolvedInst;
@@ -5229,6 +5236,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       riddenLayer.setLatLngs([]);
 
       document.body.classList.add('ride-fullscreen');
+      try { const _dbg = document.getElementById('dev-turn-debug'); if (_dbg) _dbg.remove(); } catch (_) {}
       const _resizeAllMaps = () => {
         try { if (typeof map !== 'undefined' && map.invalidateSize) map.invalidateSize(true); } catch(_) {}
         try { if (typeof mbMap !== 'undefined' && mbMap && mbMap.resize) mbMap.resize(); } catch(_) {}
@@ -6099,7 +6107,7 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.8';
+    const MADAR_BUILT_VERSION = '8.6.9';
     const MADAR_BUILT_CODE = 86;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
