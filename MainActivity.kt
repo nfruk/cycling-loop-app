@@ -123,6 +123,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     inner class AndroidBleBridge {
+
+        @JavascriptInterface
+        fun getFirebaseIdToken(): String {
+            val user = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser ?: return ""
+            user.getIdToken(false).addOnCompleteListener { task ->
+                val token = if (task.isSuccessful) task.result?.token.orEmpty() else ""
+                runOnUiThread {
+                    webView.evaluateJavascript("window.onFirebaseIdTokenReady && window.onFirebaseIdTokenReady(" + org.json.JSONObject.quote(token) + ");", null)
+                }
+            }
+            return ""
+        }
         @JavascriptInterface
         fun connectHeartRate() {
             mainHandler.post { checkBlePermissionsAndScan() }
