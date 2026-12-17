@@ -23,7 +23,7 @@ window.__MADAR_WEB__ = true;
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.0-beta-web';
+  var APP_VERSION = '8.1-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -3106,9 +3106,9 @@ window.__MADAR_WEB__ = true;
     function updatePresetHighlight() {
       document.querySelectorAll('.preset-dist').forEach(btn => {
         const d = Number(btn.dataset.dist);
-        btn.className = d === state.targetKm
-          ? 'preset-dist flex-1 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition cursor-pointer'
-          : 'preset-dist flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700 transition cursor-pointer';
+        btn.className = d === Number(state.targetKm)
+          ? 'preset-dist py-2 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition cursor-pointer min-h-[40px]'
+          : 'preset-dist py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700 transition cursor-pointer min-h-[40px]';
       });
     }
 
@@ -3591,17 +3591,35 @@ window.__MADAR_WEB__ = true;
         L.marker(wp, { icon }).addTo(waypointLayer).bindPopup(`نقطة عبور ${idx + 1}`);
       });
 
-      try {
-        if (typeof map !== 'undefined' && map.invalidateSize) map.invalidateSize(true);
-        const _rBounds = poly.getBounds();
-        map.fitBounds(_rBounds, { padding: [48, 48], maxZoom: 16, animate: true });
-        setTimeout(() => {
-          try {
-            if (typeof map !== 'undefined' && map.invalidateSize) map.invalidateSize(true);
-            map.fitBounds(_rBounds, { padding: [48, 48], maxZoom: 16, animate: false });
-          } catch (_) {}
-        }, 220);
-      } catch (_) {}
+      // Fit the full route on BOTH MapLibre (WebGL 3D) AND Leaflet so the whole loop is visible right after generation
+      const _fitAllRouteMaps = (animateNow) => {
+        try {
+          if (typeof mbMap !== 'undefined' && mbMap && typeof isVector3DActive === 'function' && isVector3DActive() && latLngs.length >= 2) {
+            if (mbMap.resize) mbMap.resize();
+            const sdk = (typeof mbEngineType !== 'undefined' && mbEngineType === 'ofm') ? window.maplibregl : (window.mapboxgl || window.maplibregl);
+            if (sdk && sdk.LngLatBounds) {
+              const mbBounds = new sdk.LngLatBounds();
+              latLngs.forEach(pt => mbBounds.extend([pt[1], pt[0]]));
+              if (waypoints && waypoints.length) waypoints.forEach(wp => mbBounds.extend([wp[1], wp[0]]));
+              mbMap.fitBounds(mbBounds, {
+                padding: { top: 44, bottom: 52, left: 36, right: 36 },
+                pitch: 0,
+                bearing: 0,
+                maxZoom: 15.8,
+                duration: animateNow ? 480 : 0
+              });
+            }
+          }
+        } catch (_) {}
+        try {
+          if (typeof map !== 'undefined' && map.invalidateSize) map.invalidateSize(true);
+          const _rBounds = poly.getBounds();
+          map.fitBounds(_rBounds, { padding: [48, 48], maxZoom: 16, animate: !!animateNow });
+        } catch (_) {}
+      };
+      _fitAllRouteMaps(true);
+      setTimeout(() => _fitAllRouteMaps(false), 280);
+      setTimeout(() => _fitAllRouteMaps(false), 750);
 
       const distanceKm = routeData.distance / 1000;
       updateStatsDisplay(distanceKm);
@@ -3774,7 +3792,7 @@ window.__MADAR_WEB__ = true;
       elBtnGenerate.disabled = true;
       elSummaryCard.classList.add('hidden');
       const startMs = Date.now();
-      const BUDGET_MS = 9200;
+      const BUDGET_MS = 15000;
 
       try {
         const baseAngle = (typeof forcedBaseAngle === 'number') ? forcedBaseAngle : Math.random() * 2 * Math.PI;
@@ -3790,9 +3808,6 @@ window.__MADAR_WEB__ = true;
           const seed = baseSeed + a * 9973;
           const initScale = state.targetKm <= 12 ? 0.85 : 1.0;
           let wps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, initScale, ang, seed);
-          if (a === 0 && (state.preferServiceRoads || state.avoidUnpaved)) {
-            wps = await snapWaypointsToServiceRoads(wps);
-          }
           candidates.push({ ang, seed, wps, scale: initScale });
         }
         if (genAbortFlag) return;
@@ -3843,7 +3858,7 @@ window.__MADAR_WEB__ = true;
             const ratioScale = curDist > 0 ? curScale * (state.targetKm / curDist) : curScale;
             const midScale = (lowScale + highScale) / 2;
             const nextScale = Math.min(highScale * 0.99, Math.max(lowScale * 1.01, (ratioScale * 0.65 + midScale * 0.35)));
-            curScale = Math.min(3.2, Math.max(0.15, nextScale));
+            curScale = Math.min(2.8, Math.max(0.25, nextScale));
 
             let tunedWps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, curScale, cand.ang, cand.seed);
             if (pass === 2 && (state.preferServiceRoads || state.avoidUnpaved) && (Date.now() - startMs) < BUDGET_MS - 3000) {
@@ -3854,10 +3869,11 @@ window.__MADAR_WEB__ = true;
               if (genAbortFlag) return;
               const tunedSc = scoreMadarRouteCandidate(tunedRoute, state.targetKm);
               curDist = tunedSc.distKm;
-              if (tunedSc.totalScore < best.sc.totalScore || (Math.abs(tunedSc.distKm - state.targetKm) < Math.abs(best.sc.distKm - state.targetKm) && tunedSc.errRatio < best.sc.errRatio)) {
+              const strictlyCloser = tunedSc.errRatio < best.sc.errRatio - 0.005;
+              if (strictlyCloser || (tunedSc.errRatio <= 0.05 && tunedSc.totalScore < best.sc.totalScore) || (best.sc.errRatio > 0.05 && tunedSc.errRatio < best.sc.errRatio)) {
                 best = { ...cand, wps: tunedWps, route: tunedRoute, sc: tunedSc, scale: curScale };
               }
-              if (best.sc.errRatio <= 0.03) break;
+              if (best.sc.errRatio <= 0.035) break;
             } catch (_) {
               break;
             }
@@ -4884,6 +4900,7 @@ ${trkpts}
             const _dv = document.getElementById('distance-value');
             if (_ds) _ds.value = String(state.targetKm);
             if (_dv) _dv.textContent = String(state.targetKm);
+            if (typeof updatePresetHighlight === 'function') updatePresetHighlight();
             const c1 = document.getElementById('opt-service-roads');
             if (c1) c1.checked = state.preferServiceRoads;
             if (elAiModal) elAiModal.classList.add('hidden');
@@ -4953,6 +4970,8 @@ ${trkpts}
           const _dv = document.getElementById('distance-value');
           if (_ds) _ds.value = String(newKm);
           if (_dv) _dv.textContent = String(newKm);
+          if (typeof updatePresetHighlight === 'function') updatePresetHighlight();
+          if (typeof updateRouteEstimatesCard === 'function') updateRouteEstimatesCard(newKm);
           changes.push(`المسافة ${newKm} كم`);
         }
         if (q.includes('هادئ') || q.includes('خدم') || q.includes('امان') || q.includes('أمان') || q.includes('زحم')) {
@@ -5924,14 +5943,18 @@ ${trkpts}
 
     function updateRiderLevelCard() {
       const hist = state.history || [];
-      let totalKm = 0;
+      let localTotalKm = 0;
       let longestKm = 0;
       hist.forEach(h => {
         const k = Number(h.actualKm || 0);
-        totalKm += k;
+        localTotalKm += k;
         if (k > longestKm) longestKm = k;
       });
-      const ridesCount = hist.length;
+      const localRides = hist.length;
+      let cloudKm = 0, cloudRides = 0;
+      try { if (friendState && friendState.user) { cloudKm = Number(friendState.user.totalKm || 0); cloudRides = Number(friendState.user.totalRides || 0); } } catch (_) {}
+      const totalKm = Math.max(localTotalKm, cloudKm);
+      const ridesCount = Math.max(localRides, cloudRides);
 
       const levels = [
         { min: 0, name: '🌱 مبتدئ', nextMin: 50, nextName: '🚴 هاوٍ' },
