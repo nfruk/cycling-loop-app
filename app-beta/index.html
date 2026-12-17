@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.7-beta-web';
+  var APP_VERSION = '8.6.8-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -1987,7 +1987,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         </button>
         <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
-          <span id="app-version-label" class="font-mono text-slate-400">v8.6.7</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v8.6.8</span>
         </button>
         <button id="btn-high-clarity" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-emerald-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="sun" class="w-3.5 h-3.5"></i> وضع الوضوح العالي للشمس</span>
@@ -4263,6 +4263,11 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       let drewStepColors = false;
       const routeSegments = [];
       const allDrawnSteps = [];
+      // v8.6.8: navSteps = EVERY OSRM step, unfiltered. routeSegments/steps are
+      // filtered by marker spacing (110-300m) for map badges; using them for the
+      // HUD made the arrow announce a LATER turn while the rider saw the nearer
+      // (often opposite) bend — the repeated left/right reversal Ryan reported.
+      const navSteps = [];
       if (!isFallback && routeData.legs && routeData.legs.length > 0) {
         assignParallelLanes(routeData);
         let colorIdx = 0;
@@ -4307,6 +4312,35 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
                   lfCasing,
                   lfPoly
                 });
+                {
+                  // v8.6.8: record this maneuver for navigation regardless of marker filtering
+                  const navLoc = st.maneuver && st.maneuver.location ? [st.maneuver.location[1], st.maneuver.location[0]] : rawLatLngs[0];
+                  const navChordBefore = (prevStepRawLatLngs && prevStepRawLatLngs.length >= 2)
+                    ? (() => { const pc = prevStepRawLatLngs; const endPt = pc[pc.length - 1]; let backPt = pc[pc.length - 2];
+                        for (let bi = pc.length - 2; bi >= 0; bi--) { if (haversineKm(pc[bi][0], pc[bi][1], endPt[0], endPt[1]) * 1000 >= 35) { backPt = pc[bi]; break; } }
+                        return computeChordBearingDeg(backPt[0], backPt[1], endPt[0], endPt[1]); })() : null;
+                  const navChordAfter = (() => { const startPt = rawLatLngs[0]; let fwdPt = rawLatLngs[1];
+                      for (let fi = 1; fi < rawLatLngs.length; fi++) { if (haversineKm(startPt[0], startPt[1], rawLatLngs[fi][0], rawLatLngs[fi][1]) * 1000 >= 35) { fwdPt = rawLatLngs[fi]; break; } }
+                      return computeChordBearingDeg(startPt[0], startPt[1], fwdPt[0], fwdPt[1]); })();
+                  let navCurve = 0;
+                  if (rawLatLngs.length >= 3) {
+                    const entryBrg = computeChordBearingDeg(rawLatLngs[0][0], rawLatLngs[0][1], rawLatLngs[1][0], rawLatLngs[1][1]);
+                    let farPt = rawLatLngs[rawLatLngs.length - 1];
+                    for (let ci = 2; ci < rawLatLngs.length; ci++) { if (haversineKm(rawLatLngs[0][0], rawLatLngs[0][1], rawLatLngs[ci][0], rawLatLngs[ci][1]) * 1000 >= 90) { farPt = rawLatLngs[ci]; break; } }
+                    navCurve = ((computeChordBearingDeg(rawLatLngs[0][0], rawLatLngs[0][1], farPt[0], farPt[1]) - entryBrg + 540) % 360) - 180;
+                  }
+                  const navRoad = (() => { const rr = String(st.name || '').trim(); const sr = rr.length > 38 ? rr.slice(0, 36).trim() + '…' : rr; return sr ? ` إلى ${sr}` : ''; })();
+                  const navStep = {
+                    segNum: navSteps.length + 1, loc: navLoc, cumM: segStartM, endM: cumDistM, distM: stDistM,
+                    modifier: st.maneuver ? (st.maneuver.modifier || '') : '', type: st.maneuver ? (st.maneuver.type || '') : '',
+                    bearingBefore: (st.maneuver && typeof st.maneuver.bearing_before === 'number') ? st.maneuver.bearing_before : null,
+                    bearingAfter: (st.maneuver && typeof st.maneuver.bearing_after === 'number') ? st.maneuver.bearing_after : null,
+                    chordBearingBefore: navChordBefore, chordBearingAfter: navChordAfter,
+                    curveDeltaDeg: navCurve, roadSuffix: navRoad
+                  };
+                  navStep.name = formatTurnInstruction(computeTurnMetrics(navStep).dir, navRoad);
+                  navSteps.push(navStep);
+                }
                 if (stDistM >= minMarkerDistM) {
                   const offsetKm = Math.min(0.020, (stDistM / 1000) * 0.25);
                   let badgePt = stLatLngs[0];
@@ -4511,7 +4545,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         roadSuffix: seg.roadSuffix || ''
       }));
 
-      state.currentRoute = { coords: latLngs, waypoints, distanceKm, steps, segments: routeSegments, allDrawnSteps };
+      state.currentRoute = { coords: latLngs, waypoints, distanceKm, steps, navSteps, segments: routeSegments, allDrawnSteps };
       elBtnGpx.disabled = false;
       elStartRideActions.classList.remove('hidden');
 
@@ -4984,18 +5018,21 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       let activeNextDistM = Infinity;
       let activeNextIdx = -1;
 
-      if (state.currentRoute && state.currentRoute.steps.length > 0) {
-        const stepsArr = state.currentRoute.steps;
+      if (state.currentRoute && ((state.currentRoute.navSteps && state.currentRoute.navSteps.length > 0) || state.currentRoute.steps.length > 0)) {
+        // v8.6.8: nearest real maneuver first — never the marker-filtered list
+        const stepsArr = (state.currentRoute.navSteps && state.currentRoute.navSteps.length > 0) ? state.currentRoute.navSteps : state.currentRoute.steps;
         let curStepIdx = state.ride.currentStepIdx || 0;
         if (state.ride.simulating && typeof state.ride.simMeters === 'number') {
           while (curStepIdx < stepsArr.length - 1 && state.ride.simMeters >= (stepsArr[curStepIdx].endM || Infinity)) {
             curStepIdx++;
           }
-        } else if (curStepIdx < stepsArr.length - 1) {
-          const nextSt = stepsArr[curStepIdx + 1];
-          if (nextSt && nextSt.loc) {
+        } else {
+          // Advance past every maneuver already reached (dense short steps included), max 3/tick
+          for (let adv = 0; adv < 3 && curStepIdx < stepsArr.length - 1; adv++) {
+            const nextSt = stepsArr[curStepIdx + 1];
+            if (!nextSt || !nextSt.loc) break;
             const dNextM = haversineKm(lat, lng, nextSt.loc[0], nextSt.loc[1]) * 1000;
-            if (dNextM <= 28) curStepIdx++;
+            if (dNextM <= 20) curStepIdx++; else break;
           }
         }
         state.ride.currentStepIdx = curStepIdx;
@@ -5059,7 +5096,9 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       }
 
       if (activeNextStep && activeNextStep.loc) {
-          activeNextDistM = Math.round(haversineKm(lat, lng, activeNextStep.loc[0], activeNextStep.loc[1]) * 1000);
+          activeNextDistM = (state.ride.simulating && typeof state.ride.simMeters === 'number' && typeof activeNextStep.cumM === 'number')
+            ? Math.max(0, Math.round(activeNextStep.cumM - state.ride.simMeters))
+            : Math.round(haversineKm(lat, lng, activeNextStep.loc[0], activeNextStep.loc[1]) * 1000);
           if (activeNextDistM <= 120) {
             targetZoom = Math.min(19.5, (state.baseZoom || 18.5) + 0.8);
           } else if (activeNextDistM <= 220) {
@@ -6060,7 +6099,7 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.7';
+    const MADAR_BUILT_VERSION = '8.6.8';
     const MADAR_BUILT_CODE = 86;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
