@@ -47,9 +47,70 @@ import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
+import java.security.MessageDigest
 import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
+
+    private fun cleanDisplayName(raw: String, fallback: String = "دراج"): String {
+        val cleaned = raw.replace("<", "").replace(">", "").trim()
+        return if (cleaned.isEmpty()) fallback else cleaned.take(40)
+    }
+
+    private fun isAllowedUpdateApkUrl(rawUrl: String): Boolean {
+        return try {
+            val u = Uri.parse(rawUrl.trim())
+            val schemeOk = u.scheme.equals("https", ignoreCase = true)
+            val hostOk = u.host.equals("github.com", ignoreCase = true)
+            val pathOk = (u.path ?: "").startsWith("/nfruk/cycling-loop-app/releases/download/")
+            schemeOk && hostOk && pathOk && u.userInfo == null
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun isCurrentNonAnonymousUser(): com.google.firebase.auth.FirebaseUser? {
+        val u = firebaseAuth.currentUser ?: return null
+        return if (u.isAnonymous) null else u
+    }
+
+    private fun getPackageCertSha256(apkPath: String?): Set<String> {
+        return try {
+            val pm = packageManager
+            val info = if (apkPath == null) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    pm.getPackageInfo(packageName, PackageManager.GET_SIGNING_CERTIFICATES)
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageInfo(packageName, PackageManager.GET_SIGNATURES)
+                }
+            } else {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNING_CERTIFICATES)
+                } else {
+                    @Suppress("DEPRECATION")
+                    pm.getPackageArchiveInfo(apkPath, PackageManager.GET_SIGNATURES)
+                }
+            } ?: return emptySet()
+
+            if (apkPath != null && info.packageName != packageName) return emptySet()
+
+            val sigs = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                val si = info.signingInfo ?: return emptySet()
+                if (si.hasMultipleSigners()) si.apkContentsSigners else si.signingCertificateHistory
+            } else {
+                @Suppress("DEPRECATION")
+                info.signatures
+            } ?: return emptySet()
+
+            val md = MessageDigest.getInstance("SHA-256")
+            sigs.map { sig ->
+                md.digest(sig.toByteArray()).joinToString("") { "%02x".format(it) }
+            }.toSet()
+        } catch (_: Exception) {
+            emptySet()
+        }
+    }
 
     private lateinit var webView: WebView
     private lateinit var firebaseAnalytics: FirebaseAnalytics
@@ -414,8 +475,13 @@ class MainActivity : AppCompatActivity() {
                 val userRef = firestore.collection("users").document(uname)
                 userRef.get()
                     .addOnSuccessListener { doc ->
-                        val existingPin = doc.getString("pin") ?: ""
-                        val finalPass = if (newPin.length >= 6) newPin else if (existingPin.length >= 6) existingPin else "Madar@${uname}2026"
+                        if (newPin.length < 6) {
+                            mainHandler.post {
+                                webView.evaluateJavascript("window.onSecurityUpdated && window.onSecurityUpdated(false, " + JSONObject.quote("يجب إدخال كلمة مرور جديدة من 6 أحرف أو أرقام على الأقل") + ", '');", null)
+                            }
+                            return@addOnSuccessListener
+                        }
+                        val finalPass = newPin
 
                         val savePrivateAndCleanPublic = { uid: String, toastMsg: String ->
                             val pubUpdates = hashMapOf<String, Any>(
@@ -536,109 +602,23 @@ class MainActivity : AppCompatActivity() {
         }
 
         private fun completePhoneRecovery(phone: String, newPin: String) {
-            val pNorm = normalizePhone(phone).lowercase()
-            firestore.collection("users")
-                .whereEqualTo("recoveryContact", pNorm)
-                .limit(5)
-                .get()
-                .addOnSuccessListener { snap ->
-                    if (snap == null || snap.isEmpty) {
-                        mainHandler.post {
-                            webView.evaluateJavascript("window.onOtpRecoverResult && window.onOtpRecoverResult(false, " + JSONObject.quote("تم التحقق من الجوال لكن لا يوجد حساب مربوط بهذا الرقم") + ", '');", null)
-                        }
-                        return@addOnSuccessListener
-                    }
-                    val doc = snap.documents[0]
-                    val uname = doc.getString("username") ?: doc.id
-                    if (newPin.length >= 4) {
-                        doc.reference.update("pin", newPin, "updatedAt", System.currentTimeMillis())
-                            .addOnSuccessListener {
-                                mainHandler.post {
-                                    webView.evaluateJavascript("window.onOtpRecoverResult && window.onOtpRecoverResult(true, " + JSONObject.quote("تم التحقق وتحديث الرمز السري بنجاح! حسابك: @" + uname) + ", " + JSONObject.quote(uname) + ");", null)
-                                }
-                            }
-                    } else {
-                        mainHandler.post {
-                            webView.evaluateJavascript("window.onOtpRecoverResult && window.onOtpRecoverResult(true, " + JSONObject.quote("تم التحقق! حسابك هو: @" + uname) + ", " + JSONObject.quote(uname) + ");", null)
-                        }
-                    }
-                }
-                .addOnFailureListener { e ->
-                    val msg = e.localizedMessage ?: "تعذر البحث عن الحساب"
-                    mainHandler.post {
-                        webView.evaluateJavascript("window.onOtpRecoverResult && window.onOtpRecoverResult(false, " + JSONObject.quote(msg) + ", '');", null)
-                    }
-                }
+            mainHandler.post {
+                webView.evaluateJavascript("window.onOtpRecoverResult && window.onOtpRecoverResult(false, " + JSONObject.quote("تم إيقاف الاسترجاع القديم لأسباب أمنية — استخدم استعادة كلمة المرور عبر البريد الإلكتروني") + ", '');", null)
+            }
         }
 
         @JavascriptInterface
         fun recoverAccountByContact(contactRaw: String) {
-            val contact = contactRaw.trim().lowercase()
-            if (contact.isBlank()) return
-            firestore.collection("users")
-                .whereEqualTo("recoveryContact", contact)
-                .limit(5)
-                .get()
-                .addOnSuccessListener { snap ->
-                    if (snap != null && !snap.isEmpty) {
-                        val names = snap.documents.mapNotNull { it.getString("username") }.joinToString(" , @", prefix = "@")
-                        mainHandler.post {
-                            webView.evaluateJavascript("window.onAccountRecovered && window.onAccountRecovered(true, " + JSONObject.quote(names) + ");", null)
-                        }
-                    } else {
-                        mainHandler.post {
-                            webView.evaluateJavascript("window.onAccountRecovered && window.onAccountRecovered(false, " + JSONObject.quote("لم يتم العثور على حساب مرتبط بهذه البيانات") + ");", null)
-                        }
-                    }
-                }
-                .addOnFailureListener { e ->
-                    val msg = e.localizedMessage ?: "تعذر البحث عن الحساب"
-                    mainHandler.post {
-                        webView.evaluateJavascript("window.onAccountRecovered && window.onAccountRecovered(false, " + JSONObject.quote(msg) + ");", null)
-                    }
-                }
+            mainHandler.post {
+                webView.evaluateJavascript("window.onAccountRecovered && window.onAccountRecovered(false, " + JSONObject.quote("تم إيقاف البحث القديم ببيانات الاسترجاع لحماية الخصوصية — استخدم البريد الإلكتروني") + ");", null)
+            }
         }
 
         @JavascriptInterface
         fun resetPinWithRecovery(usernameRaw: String, contactRaw: String, newPinRaw: String) {
-            val uname = usernameRaw.trim().lowercase().replace("@", "")
-            val contact = contactRaw.trim().lowercase()
-            val newPin = newPinRaw.trim()
-            if (uname.isBlank() || contact.isBlank() || newPin.length < 4) {
-                mainHandler.post {
-                    webView.evaluateJavascript("window.onPinResetResult && window.onPinResetResult(false, " + JSONObject.quote("تأكد من إدخال جميع الحقول والرمز الجديد (4 أرقام+)") + ");", null)
-                }
-                return
+            mainHandler.post {
+                webView.evaluateJavascript("window.onPinResetResult && window.onPinResetResult(false, " + JSONObject.quote("تم إيقاف إعادة تعيين الرمز القديم لأسباب أمنية — استخدم استعادة كلمة المرور عبر البريد الإلكتروني") + ");", null)
             }
-            val ref = firestore.collection("users").document(uname)
-            ref.get()
-                .addOnSuccessListener { doc ->
-                    if (doc == null || !doc.exists()) {
-                        mainHandler.post {
-                            webView.evaluateJavascript("window.onPinResetResult && window.onPinResetResult(false, " + JSONObject.quote("اسم المستخدم غير موجود") + ");", null)
-                        }
-                        return@addOnSuccessListener
-                    }
-                    val savedContact = (doc.getString("recoveryContact") ?: "").trim().lowercase()
-                    if (savedContact.isBlank() || savedContact != contact) {
-                        mainHandler.post {
-                            webView.evaluateJavascript("window.onPinResetResult && window.onPinResetResult(false, " + JSONObject.quote("بيانات الاسترجاع غير مطابقة لهذا الحساب") + ");", null)
-                        }
-                        return@addOnSuccessListener
-                    }
-                    ref.update("pin", newPin, "updatedAt", System.currentTimeMillis())
-                        .addOnSuccessListener {
-                            mainHandler.post {
-                                webView.evaluateJavascript("window.onPinResetResult && window.onPinResetResult(true, " + JSONObject.quote("تم تغيير الرمز السري بنجاح! يمكنك تسجيل الدخول الآن") + ");", null)
-                            }
-                        }
-                        .addOnFailureListener { e ->
-                            val msg = e.localizedMessage ?: "تعذر تحديث الرمز السري"
-                            mainHandler.post {
-                                webView.evaluateJavascript("window.onPinResetResult && window.onPinResetResult(false, " + JSONObject.quote(msg) + ");", null)
-                            }
-                        }
-                }
         }
 
         @JavascriptInterface
@@ -682,18 +662,33 @@ class MainActivity : AppCompatActivity() {
                         return@addOnSuccessListener
                     }
                     val targetName = doc.getString("displayName") ?: target
+                    val callerUser = isCurrentNonAnonymousUser()
+                    val targetUid = doc.getString("authUid") ?: ""
+                    val myUid = callerUser?.uid ?: ""
+                    if (myUid.isBlank() || targetUid.isBlank()) {
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.showToast && window.showToast(" + JSONObject.quote("سجّل دخولك أولاً لإضافة الأصدقاء") + ", 'info');", null)
+                        }
+                        return@addOnSuccessListener
+                    }
                     val targetKm = doc.getDouble("totalKm") ?: 0.0
                     val now = System.currentTimeMillis()
+                    val safeTargetName = cleanDisplayName(targetName, target)
+                    val safeMyName = cleanDisplayName(myDisplayName, me)
                     val myEntry = hashMapOf(
+                        "ownerUid" to myUid,
+                        "friendUid" to targetUid,
                         "username" to target,
-                        "displayName" to targetName,
+                        "displayName" to safeTargetName,
                         "totalKm" to targetKm,
                         "status" to "pending_sent",
                         "updatedAt" to now
                     )
                     val targetEntry = hashMapOf(
+                        "ownerUid" to targetUid,
+                        "friendUid" to myUid,
                         "username" to me,
-                        "displayName" to myDisplayName,
+                        "displayName" to safeMyName,
                         "totalKm" to 0.0,
                         "status" to "pending_received",
                         "updatedAt" to now
@@ -774,15 +769,23 @@ class MainActivity : AppCompatActivity() {
         fun inviteFriendToRide(myUsernameRaw: String, myDisplayName: String, friendUsernameRaw: String, roomCode: String, distKm: Double) {
             val me = myUsernameRaw.trim().lowercase().replace("@", "")
             val friend = friendUsernameRaw.trim().lowercase().replace("@", "")
-            if (me.isBlank() || friend.isBlank() || roomCode.isBlank()) return
+            val cleanCode = roomCode.trim()
+            val caller = isCurrentNonAnonymousUser()
+            if (caller == null || me.isBlank() || friend.isBlank() || cleanCode.length !in 10..32) {
+                mainHandler.post {
+                    webView.evaluateJavascript("window.showToast && window.showToast(" + JSONObject.quote("سجّل دخولك أولاً لإرسال دعوة رحلة صالحة") + ", 'info');", null)
+                }
+                return
+            }
             val invite = hashMapOf(
+                "fromUid" to caller.uid,
                 "fromUsername" to me,
-                "fromName" to myDisplayName,
-                "roomCode" to roomCode,
+                "fromName" to cleanDisplayName(myDisplayName, me),
+                "roomCode" to cleanCode,
                 "distKm" to distKm,
                 "createdAt" to System.currentTimeMillis()
             )
-            firestore.collection("users").document(friend).collection("invites").document(me + "_" + roomCode)
+            firestore.collection("users").document(friend).collection("invites").document(me + "_" + cleanCode)
                 .set(invite)
                 .addOnSuccessListener {
                     mainHandler.post {
@@ -801,24 +804,51 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun updateUserStats(myUsernameRaw: String, totalKm: Double, totalRides: Long) {
             val me = myUsernameRaw.trim().lowercase().replace("@", "")
-            if (me.isBlank()) return
-            firestore.collection("users").document(me)
-                .update("totalKm", totalKm, "totalRides", totalRides, "updatedAt", System.currentTimeMillis())
+            if (me.isBlank() || totalKm < 0.0 || totalRides < 0L) return
+            val ref = firestore.collection("users").document(me)
+            ref.get().addOnSuccessListener { doc ->
+                if (doc == null || !doc.exists()) return@addOnSuccessListener
+                val curKm = doc.getDouble("totalKm") ?: 0.0
+                val curRides = doc.getLong("totalRides") ?: 0L
+                val safeKm = maxOf(curKm, minOf(totalKm, curKm + 300.0))
+                val safeRides = maxOf(curRides, minOf(totalRides, curRides + 5L))
+                if (safeKm > curKm || safeRides > curRides) {
+                    ref.update("totalKm", safeKm, "totalRides", safeRides, "updatedAt", System.currentTimeMillis())
+                }
+            }
         }
 
         @JavascriptInterface
         fun createRideRoom(roomCode: String, hostName: String, routeJson: String) {
+            val caller = isCurrentNonAnonymousUser()
+            val cleanCode = roomCode.trim()
+            if (caller == null) {
+                mainHandler.post {
+                    webView.evaluateJavascript("window.onRideRoomError && window.onRideRoomError(" + JSONObject.quote("سجّل دخولك لإنشاء غرفة ركوب جماعية") + ");", null)
+                }
+                return
+            }
+            if (cleanCode.length !in 10..32) {
+                mainHandler.post {
+                    webView.evaluateJavascript("window.onRideRoomError && window.onRideRoomError(" + JSONObject.quote("كود الغرفة غير صالح") + ");", null)
+                }
+                return
+            }
+            val now = System.currentTimeMillis()
             val data = hashMapOf(
-                "roomCode" to roomCode,
-                "hostName" to hostName,
+                "roomCode" to cleanCode,
+                "hostUid" to caller.uid,
+                "hostName" to cleanDisplayName(hostName, "قائد الرحلة"),
+                "memberUids" to listOf(caller.uid),
                 "routeJson" to routeJson,
-                "createdAt" to System.currentTimeMillis()
+                "createdAt" to now,
+                "expiresAtMs" to (now + 21_600_000L)
             )
-            firestore.collection("rooms").document(roomCode)
+            firestore.collection("rooms").document(cleanCode)
                 .set(data)
                 .addOnSuccessListener {
                     mainHandler.post {
-                        webView.evaluateJavascript("window.onRideRoomCreated && window.onRideRoomCreated(" + JSONObject.quote(roomCode) + ");", null)
+                        webView.evaluateJavascript("window.onRideRoomCreated && window.onRideRoomCreated(" + JSONObject.quote(cleanCode) + ");", null)
                     }
                 }
                 .addOnFailureListener { e ->
@@ -831,21 +861,45 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun joinRideRoom(roomCode: String) {
-            firestore.collection("rooms").document(roomCode)
-                .get()
+            val caller = isCurrentNonAnonymousUser()
+            val cleanCode = roomCode.trim()
+            if (caller == null) {
+                mainHandler.post {
+                    webView.evaluateJavascript("window.onRideRoomError && window.onRideRoomError(" + JSONObject.quote("سجّل دخولك للانضمام إلى الغرفة") + ");", null)
+                }
+                return
+            }
+            val roomRef = firestore.collection("rooms").document(cleanCode)
+            roomRef.get()
                 .addOnSuccessListener { doc ->
                     if (doc != null && doc.exists()) {
-                        val hostName = doc.getString("hostName") ?: "صديق"
-                        val routeJson = doc.getString("routeJson") ?: ""
-                        mainHandler.post {
-                            webView.evaluateJavascript(
-                                "window.onRideRoomJoined && window.onRideRoomJoined(" +
-                                    JSONObject.quote(roomCode) + "," +
-                                    JSONObject.quote(hostName) + "," +
-                                    JSONObject.quote(routeJson) + ");",
-                                null
-                            )
+                        val exp = doc.getLong("expiresAtMs") ?: 0L
+                        if (exp > 0L && System.currentTimeMillis() > exp) {
+                            mainHandler.post {
+                                webView.evaluateJavascript("window.onRideRoomError && window.onRideRoomError(" + JSONObject.quote("انتهت صلاحية هذه الغرفة") + ");", null)
+                            }
+                            return@addOnSuccessListener
                         }
+                        val hostName = cleanDisplayName(doc.getString("hostName") ?: "صديق", "صديق")
+                        val routeJson = doc.getString("routeJson") ?: ""
+                        roomRef.update("memberUids", FieldValue.arrayUnion(caller.uid))
+                            .addOnSuccessListener {
+                                mainHandler.post {
+                                    webView.evaluateJavascript(
+                                        "window.onRideRoomJoined && window.onRideRoomJoined(" +
+                                            JSONObject.quote(cleanCode) + "," +
+                                            JSONObject.quote(hostName) + "," +
+                                            JSONObject.quote(routeJson) + ");",
+                                        null
+                                    )
+                                }
+                            }
+                            .addOnFailureListener { e ->
+                                val msg = e.localizedMessage ?: "تعذر الانضمام للغرفة"
+                                mainHandler.post {
+                                    webView.evaluateJavascript("window.onRideRoomError && window.onRideRoomError(" + JSONObject.quote(msg) + ");", null)
+                                }
+                            }
                     } else {
                         mainHandler.post {
                             webView.evaluateJavascript("window.onRideRoomError && window.onRideRoomError(" + JSONObject.quote("لم يتم العثور على رحلة بهذا الكود") + ");", null)
@@ -862,41 +916,48 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun updateMyRiderLocation(roomCode: String, riderId: String, riderName: String, lat: Double, lng: Double, bearing: Double, speedKmh: Double) {
-            if (roomCode.isBlank() || riderId.isBlank()) return
+            val caller = isCurrentNonAnonymousUser() ?: return
+            val cleanCode = roomCode.trim()
+            if (cleanCode.isBlank() || lat !in -90.0..90.0 || lng !in -180.0..180.0) return
             val payload = hashMapOf(
-                "riderId" to riderId,
-                "name" to riderName,
+                "authUid" to caller.uid,
+                "riderId" to caller.uid,
+                "username" to riderId.trim().lowercase().replace("@", ""),
+                "name" to cleanDisplayName(riderName, "دراج"),
                 "lat" to lat,
                 "lng" to lng,
                 "bearing" to bearing,
                 "speedKmh" to speedKmh,
                 "updatedAt" to System.currentTimeMillis()
             )
-            firestore.collection("rooms").document(roomCode)
-                .collection("riders").document(riderId)
+            firestore.collection("rooms").document(cleanCode)
+                .collection("riders").document(caller.uid)
                 .set(payload)
         }
 
         @JavascriptInterface
         fun listenToRoomRiders(roomCode: String) {
             ridersListener?.remove()
-        friendsListener?.remove()
-        invitesListener?.remove()
-            if (roomCode.isBlank()) return
-            ridersListener = firestore.collection("rooms").document(roomCode)
+            val cleanCode = roomCode.trim()
+            if (cleanCode.isBlank()) return
+            ridersListener = firestore.collection("rooms").document(cleanCode)
                 .collection("riders")
                 .addSnapshotListener { snap, err ->
                     if (err != null || snap == null) return@addSnapshotListener
+                    val cutoff = System.currentTimeMillis() - 300_000L
                     val arr = JSONArray()
                     for (doc in snap.documents) {
+                        val updatedAt = doc.getLong("updatedAt") ?: 0L
+                        if (updatedAt > 0L && updatedAt < cutoff) continue
                         val obj = JSONObject()
-                        obj.put("riderId", doc.getString("riderId") ?: doc.id)
-                        obj.put("name", doc.getString("name") ?: "صديق")
+                        obj.put("riderId", doc.getString("authUid") ?: doc.getString("riderId") ?: doc.id)
+                        obj.put("username", doc.getString("username") ?: "")
+                        obj.put("name", cleanDisplayName(doc.getString("name") ?: "صديق", "صديق"))
                         obj.put("lat", doc.getDouble("lat") ?: 0.0)
                         obj.put("lng", doc.getDouble("lng") ?: 0.0)
                         obj.put("bearing", doc.getDouble("bearing") ?: 0.0)
                         obj.put("speedKmh", doc.getDouble("speedKmh") ?: 0.0)
-                        obj.put("updatedAt", doc.getLong("updatedAt") ?: 0L)
+                        obj.put("updatedAt", updatedAt)
                         arr.put(obj)
                     }
                     val jsonStr = arr.toString()
@@ -909,12 +970,12 @@ class MainActivity : AppCompatActivity() {
         @JavascriptInterface
         fun leaveRideRoom(roomCode: String, riderId: String) {
             ridersListener?.remove()
-        friendsListener?.remove()
-        invitesListener?.remove()
             ridersListener = null
-            if (roomCode.isNotBlank() && riderId.isNotBlank()) {
-                firestore.collection("rooms").document(roomCode)
-                    .collection("riders").document(riderId)
+            val cleanCode = roomCode.trim()
+            val uid = firebaseAuth.currentUser?.uid ?: riderId.trim()
+            if (cleanCode.isNotBlank() && uid.isNotBlank()) {
+                firestore.collection("rooms").document(cleanCode)
+                    .collection("riders").document(uid)
                     .delete()
             }
         }
@@ -1193,10 +1254,7 @@ class MainActivity : AppCompatActivity() {
                     mainHandler.post { webView.evaluateJavascript("window.onOwnerVerified && window.onOwnerVerified(false);", null) }
                     return@ensureAuthSession
                 }
-                firestore.collection("config").document("admins").get()
-                    .addOnSuccessListener { cfg ->
-                        val uidsList = (cfg.get("uids") as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
-                        val isAdminUid = uidsList.contains(uid) || (cfg.getBoolean(uid) == true)
+                val applyOwnerResult = { isAdminUid: Boolean ->
                         isVerifiedOwner = isAdminUid
                         ownerPrefs.edit().putBoolean("is_owner", isAdminUid).apply()
                         if (isAdminUid) {
@@ -1214,12 +1272,23 @@ class MainActivity : AppCompatActivity() {
                                 webView.evaluateJavascript("window.openAdminFeedbackSection && window.openAdminFeedbackSection(" + JSONObject.quote(rid) + ");", null)
                             }
                         }
-                    }
-                    .addOnFailureListener {
-                        mainHandler.post {
-                            webView.evaluateJavascript("window.onOwnerVerified && window.onOwnerVerified(false);", null)
+                }
+                // 8.5 marker admins/{uid}; legacy config/admins fallback
+                // until marker doc is created and new rules are published.
+                firestore.collection("admins").document(uid).get()
+                    .addOnSuccessListener { marker ->
+                        if (marker != null && marker.exists()) {
+                            applyOwnerResult(true)
+                        } else {
+                            firestore.collection("config").document("admins").get()
+                                .addOnSuccessListener { cfg ->
+                                    val uidsList = (cfg.get("uids") as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
+                                    applyOwnerResult(uidsList.contains(uid) || cfg.getBoolean(uid) == true)
+                                }
+                                .addOnFailureListener { applyOwnerResult(false) }
                         }
                     }
+                    .addOnFailureListener { applyOwnerResult(false) }
             }
         }
 
@@ -1655,7 +1724,8 @@ class MainActivity : AppCompatActivity() {
             javaScriptEnabled = true
             domStorageEnabled = true
             setGeolocationEnabled(true)
-            allowFileAccess = true
+            allowFileAccess = false
+            allowContentAccess = false
             databaseEnabled = true
             cacheMode = android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK
         }
@@ -1664,12 +1734,16 @@ class MainActivity : AppCompatActivity() {
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView?, request: WebResourceRequest?): Boolean {
-                val url = request?.url?.toString() ?: return false
-                if (url.startsWith("https://www.google.com/maps") || url.contains("instagram.com") || url.contains("tiktok.com")) {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                    return true
+                val url = request?.url?.toString() ?: return true
+                if (url.startsWith("file:///android_asset/") || url == "about:blank") {
+                    return false
                 }
-                return false
+                if (url.startsWith("https://") || url.startsWith("http://")) {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                    } catch (_: Exception) {}
+                }
+                return true
             }
         }
 
@@ -1840,6 +1914,10 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun downloadApkAndInstall(apkUrl: String) {
+        if (!isAllowedUpdateApkUrl(apkUrl)) {
+            postJs("window.onUpdateProgress(-1, 'رابط التحديث مرفوض: يجب أن يكون من مستودع مدار الرسمي على GitHub')")
+            return
+        }
         Thread {
             try {
                 postJs("window.onUpdateProgress(5, 'جاري تحميل التحديث...')")
@@ -1886,6 +1964,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun installApk(apkFile: File) {
         try {
+            val currentCerts = getPackageCertSha256(null)
+            val apkCerts = getPackageCertSha256(apkFile.absolutePath)
+            if (currentCerts.isEmpty() || apkCerts.isEmpty() || currentCerts.intersect(apkCerts).isEmpty()) {
+                try { apkFile.delete() } catch (_: Exception) {}
+                postJs("window.onUpdateProgress(-1, 'فشل التحقق من توقيع ملف التحديث أو اسم الحزمة — أُلغي التثبيت')")
+                return
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !packageManager.canRequestPackageInstalls()) {
                 postJs("window.onUpdateProgress(-1, 'فعّل خيار السماح بتثبيت التطبيقات ثم اضغط تحديث مجدداً')")
                 val permIntent = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
