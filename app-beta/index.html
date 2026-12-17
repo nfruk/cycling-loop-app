@@ -2671,6 +2671,10 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         let colorIdx = 0;
         let segNum = 1;
         let layerIdx = 0;
+        let lastBadgePtMb = null;
+        const _routeKmMb = (routeData.distance || 0) / 1000;
+        const minBadgeSpacingMb = Math.min(300, Math.max(110, (_routeKmMb * 1000) / 22));
+        const minMarkerDistMb = minBadgeSpacingMb * 0.6;
         routeData.legs.forEach(leg => {
           (leg.steps || []).forEach(st => {
             if (st.geometry && st.geometry.coordinates && st.geometry.coordinates.length >= 2) {
@@ -2693,7 +2697,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
                   'line-opacity': 0.96
                 }
               });
-              if (st.distance > 25) {
+              if ((Number(st.distance)||0) >= minMarkerDistMb) {
                 const curSegRef = { segNum, layerId: sid, sourceId: sid, coords: st.geometry.coordinates, marker: null };
                 mbSegItems.push(curSegRef);
                 const coords = st.geometry.coordinates;
@@ -2718,14 +2722,20 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
                   const shifted = offsetLatLngByMeters(badgePt[1], badgePt[0], badgeBrg, lane * 6.5);
                   badgePt = [shifted[1], shifted[0]];
                 }
-                const el = document.createElement('div');
-                el.style.cssText = `min-width:30px;height:30px;padding:0 7px;border-radius:999px;background:${segColor};color:#fff;border:2.5px solid #020617;font-size:15px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.8);`;
-                el.textContent = segNum;
-                const mk = new sdk.Marker({ element: el }).setLngLat(badgePt).addTo(mbMap);
-                mbTurnMarkers.push(mk);
-                curSegRef.marker = mk;
-                segNum++;
-                colorIdx++;
+                const tooCloseMb = lastBadgePtMb && (haversineKm(lastBadgePtMb[1], lastBadgePtMb[0], badgePt[1], badgePt[0]) * 1000 < minBadgeSpacingMb);
+                if (!tooCloseMb) {
+                  const el = document.createElement('div');
+                  el.style.cssText = `min-width:16px;height:16px;padding:0 3px;border-radius:999px;background:${segColor};color:#fff;border:1px solid #020617;font-size:9px;font-weight:900;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,0.75);`;
+                  el.textContent = segNum;
+                  const mk = new sdk.Marker({ element: el }).setLngLat(badgePt).addTo(mbMap);
+                  mbTurnMarkers.push(mk);
+                  curSegRef.marker = mk;
+                  lastBadgePtMb = badgePt;
+                  segNum++;
+                  colorIdx++;
+                } else {
+                  curSegRef.segNum = Math.max(1, segNum - 1);
+                }
               } else {
                 mbSegItems.push({ segNum: Math.max(1, segNum - 1), layerId: sid, sourceId: sid, coords: st.geometry.coordinates, marker: null });
               }
@@ -3529,8 +3539,9 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         let segNum = 1;
         let cumDistM = 0;
         let lastBadgePt = null;
-        const minMarkerDistM = (routeData.distance / 1000) <= 5 ? 50 : 90;
-        const minBadgeSpacingM = 65;
+        const _routeKmLf = routeData.distance / 1000;
+        const minBadgeSpacingM = Math.min(300, Math.max(110, (_routeKmLf * 1000) / 22));
+        const minMarkerDistM = minBadgeSpacingM * 0.6;
         routeData.legs.forEach((leg) => {
           if (leg.steps) {
             leg.steps.forEach((st) => {
@@ -3555,7 +3566,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
                   lineJoin: 'round'
                 }).addTo(routeLayer);
                 if (stDistM >= minMarkerDistM) {
-                  const offsetKm = Math.min(0.025, (stDistM / 1000) * 0.25);
+                  const offsetKm = Math.min(0.020, (stDistM / 1000) * 0.25);
                   let badgePt = stLatLngs[0];
                   let walkedKm = 0;
                   for (let k = 0; k < stLatLngs.length - 1; k++) {
@@ -3574,9 +3585,9 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
                   if (!tooClose) {
                     const numIcon = L.divIcon({
                       className: 'seg-num-badge',
-                      html: `<div style="min-width:20px;height:20px;padding:0 4px;border-radius:999px;background:${segColor};color:#ffffff;border:1.5px solid #020617;font-size:10px;font-weight:900;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 4px rgba(0,0,0,0.75);">${segNum}</div>`,
-                      iconSize: [20, 20],
-                      iconAnchor: [10, 10]
+                      html: `<div style="min-width:16px;height:16px;padding:0 3px;border-radius:999px;background:${segColor};color:#ffffff;border:1px solid #020617;font-size:9px;font-weight:900;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,0.75);">${segNum}</div>`,
+                      iconSize: [16, 16],
+                      iconAnchor: [8, 8]
                     });
                     const lfMarker = L.marker(badgePt, { icon: numIcon, interactive: false, zIndexOffset: 250 }).addTo(routeArrowsLayer);
                     const distStr = stDistM >= 1000 ? `${(stDistM / 1000).toFixed(2)} كم` : `${Math.round(stDistM)} م`;
@@ -5136,6 +5147,9 @@ ${trkpts}
       const applyDevPanelVisibility = () => {
         const panel = document.getElementById('dev-location-panel');
         if (!panel) return;
+        // v8.4 beta fix: panel was trapped in hidden #planner-column (same trap as developer accounts)
+        const settingsView = document.getElementById('view-settings');
+        if (settingsView && panel.closest('#planner-column')) settingsView.appendChild(panel);
         const on = isDevEnabled();
         panel.classList.toggle('hidden', !on);
         panel.style.display = on ? 'block' : 'none';
@@ -7752,6 +7766,8 @@ ${trkpts}
         });
         const socialAccCard = Array.from(document.querySelectorAll('#planner-column > div')).find(d => d.textContent.includes('حسابات المطور') || d.textContent.includes('admanxa') || d.textContent.includes('nfruk'));
         if (socialAccCard) views.settings.appendChild(socialAccCard);
+        const devPanel = document.getElementById('dev-location-panel');
+        if (devPanel) views.settings.appendChild(devPanel); // v8.4 beta fix: rescue from hidden planner-column; stays hidden unless dev mode
       } catch (_) {}
 
       document.getElementById('btn-home-quick-ai')?.addEventListener('click', () => window.switchMainNav('ai'));
