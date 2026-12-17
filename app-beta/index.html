@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.1-beta-web';
+  var APP_VERSION = '8.6.2-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -1351,14 +1351,24 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       opacity: 0 !important;
     }
 
-    /* Fullscreen Ride HUD: maximum sunlight legibility, ZERO heavy blur over moving map */
+    /* Fullscreen Ride HUD: outer wrappers MUST be transparent so map & route show cleanly! */
     body.ride-fullscreen #fs-top-hud,
     body.ride-fullscreen #fs-bottom-hud {
-      background: rgba(6, 18, 28, 0.90) !important;
+      background: transparent !important;
       backdrop-filter: none !important;
       -webkit-backdrop-filter: none !important;
-      border: 1px solid var(--md-glass-border) !important;
-      border-radius: 20px !important;
+      border: none !important;
+      box-shadow: none !important;
+      border-radius: 0 !important;
+    }
+    body.ride-fullscreen #fs-top-hud > .liquid-glass-card,
+    body.ride-fullscreen #fs-bottom-hud > .liquid-glass-card {
+      background: rgba(6, 18, 28, 0.88) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border: 1px solid rgba(110, 231, 183, 0.36) !important;
+      border-radius: 24px !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 24px rgba(2, 6, 23, 0.55) !important;
     }
 
     /* Fallback when backdrop-filter is unsupported */
@@ -1596,6 +1606,60 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
     }
     body.ui-v2.high-clarity #view-home #map-wrapper {
       box-shadow: none !important;
+    }
+    /* ==================== Madar v8.6.2 — Fullscreen Map Sizing & Redraw Fix ==================== */
+    body.ui-v2.ride-fullscreen {
+      padding-bottom: 0 !important;
+      padding-top: 0 !important;
+      margin: 0 !important;
+      overflow: hidden !important;
+    }
+    body.ui-v2.ride-fullscreen #view-home {
+      padding: 0 !important;
+      margin: 0 !important;
+      height: 100vh !important;
+      height: 100dvh !important;
+      overflow: hidden !important;
+    }
+    body.ui-v2.ride-fullscreen #view-home #map-wrapper,
+    body.ui-v2.ride-fullscreen #map-wrapper,
+    body.ride-fullscreen #map-wrapper {
+      position: fixed !important;
+      inset: 0 !important;
+      width: 100vw !important;
+      height: 100vh !important;
+      height: 100dvh !important;
+      min-height: 100vh !important;
+      min-height: 100dvh !important;
+      max-height: none !important;
+      border: none !important;
+      border-radius: 0 !important;
+      box-shadow: none !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      z-index: 40 !important;
+      overflow: hidden !important;
+    }
+    body.ui-v2.ride-fullscreen #view-home #map-stage,
+    body.ui-v2.ride-fullscreen #map-stage,
+    body.ui-v2.ride-fullscreen #mapbox-container {
+      width: 100% !important;
+      height: 100% !important;
+      min-height: 100vh !important;
+      min-height: 100dvh !important;
+      border-radius: 0 !important;
+    }
+    body.ui-v2.ride-fullscreen #view-home #map,
+    body.ride-fullscreen #view-home #map {
+      width: 210vmax !important;
+      height: 210vmax !important;
+    }
+    /* Ensure normal (non-fullscreen) map stays crisp & fills its card height */
+    body.ui-v2:not(.ride-fullscreen) #view-home #map-stage,
+    body.ui-v2:not(.ride-fullscreen) #view-home #mapbox-container,
+    body.ui-v2:not(.ride-fullscreen) #view-home #map {
+      width: 100% !important;
+      height: 100% !important;
     }
   </style>
 </head>
@@ -1922,7 +1986,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         </button>
         <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
-          <span id="app-version-label" class="font-mono text-slate-400">v8.6.1</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v8.6.2</span>
         </button>
         <button id="btn-high-clarity" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-emerald-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="sun" class="w-3.5 h-3.5"></i> وضع الوضوح العالي للشمس</span>
@@ -4781,20 +4845,22 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         try { if (typeof map !== 'undefined' && map.invalidateSize) map.invalidateSize(true); } catch(_) {}
         try { if (typeof mbMap !== 'undefined' && mbMap && mbMap.resize) mbMap.resize(); } catch(_) {}
       };
-      _resizeAllMaps();
-      setTimeout(_resizeAllMaps, 120);
-      setTimeout(_resizeAllMaps, 400);
       elFsTopHud.classList.remove('hidden');
       const revBadge = document.getElementById('live-reverse-badge');
       if (revBadge) revBadge.classList.toggle('hidden', !state.allowReverseTraffic);
       elFsBottomHud.classList.remove('hidden');
       elSummaryCard.classList.add('hidden');
 
-      setTimeout(() => {
-        map.invalidateSize();
-        if (mbMap) mbMap.resize();
-        map.setView([state.startLat, state.startLng], state.baseZoom || 18.5);
-      }, 150);
+      const _refitRideMap = () => {
+        _resizeAllMaps();
+        try {
+          if (typeof window._fitAllRouteMaps === 'function') window._fitAllRouteMaps(false);
+        } catch (_) {}
+      };
+      requestAnimationFrame(_refitRideMap);
+      setTimeout(_refitRideMap, 120);
+      setTimeout(_refitRideMap, 350);
+      setTimeout(_resizeAllMaps, 650);
 
       elHudTimer.textContent = '00:00';
       elHudSpeed.textContent = simulate ? `${state.speedKmh}` : '0';
@@ -5596,8 +5662,23 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.1';
-    const MADAR_BUILT_CODE = 82;
+    const MADAR_BUILT_VERSION = '8.6.2';
+    const MADAR_BUILT_CODE = 83;
+
+    // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
+    (function initMadarMapResizeWatcher() {
+      let t = null;
+      const syncMaps = () => {
+        clearTimeout(t);
+        t = setTimeout(() => {
+          try { if (typeof map !== 'undefined' && map && map.invalidateSize) map.invalidateSize(true); } catch (_) {}
+          try { if (typeof mbMap !== 'undefined' && mbMap && mbMap.resize) mbMap.resize(); } catch (_) {}
+        }, 120);
+      };
+      window.addEventListener('resize', syncMaps, { passive: true });
+      window.addEventListener('orientationchange', syncMaps, { passive: true });
+      document.addEventListener('DOMContentLoaded', () => setTimeout(syncMaps, 250));
+    })();
 
     // v8.6 Theme-only preference: optional high-clarity sunlight mode (removes glass blur/glow)
     (function initMadarHighClarityToggle() {
