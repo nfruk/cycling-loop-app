@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.2-beta-web';
+  var APP_VERSION = '8.6.3-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -1763,9 +1763,10 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
                     </feMerge>
                   </filter>
                 </defs>
-                <path id="live-turn-path" d="M32 52 L32 14" fill="none" stroke="url(#turnPathGrad)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" filter="url(#turnGlow)" />
-                <circle cx="32" cy="50" r="8" fill="#0ea5e9" fill-opacity="0.35" stroke="#7dd3fc" stroke-width="1.5" />
-                <polygon points="32,44 37,54 32,51 27,54" fill="#ffffff" />
+                <path id="live-turn-path" d="M32 50 L32 20" fill="none" stroke="url(#turnPathGrad)" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" filter="url(#turnGlow)" />
+                <polygon id="live-turn-arrowhead" points="32,10 40,24 24,24" fill="#7dd3fc" filter="url(#turnGlow)" />
+                <circle id="live-turn-rider-dot" cx="32" cy="50" r="7.5" fill="#0ea5e9" fill-opacity="0.45" stroke="#e0f2fe" stroke-width="1.5" />
+                <polygon id="live-turn-rider-arrow" points="32,44 36.5,53 32,50.5 27.5,53" fill="#ffffff" />
               </svg>
             </div>
           </div>
@@ -1986,7 +1987,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         </button>
         <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
-          <span id="app-version-label" class="font-mono text-slate-400">v8.6.2</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v8.6.3</span>
         </button>
         <button id="btn-high-clarity" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-emerald-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="sun" class="w-3.5 h-3.5"></i> وضع الوضوح العالي للشمس</span>
@@ -4031,18 +4032,89 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       elStatCal.textContent = `${calories}`;
     }
 
+    // v8.6.3: Unified geometric turn direction calculator (OSRM bearing_before/after + modifier fallback)
+    function computeTurnDirection(stepOrManeuver) {
+      const m = (stepOrManeuver && stepOrManeuver.maneuver) ? stepOrManeuver.maneuver : (stepOrManeuver || {});
+      const type = String(m.type || '').toLowerCase().trim();
+      const mod = String(m.modifier || '').toLowerCase().trim();
+      if (type === 'arrive') return 'arrive';
+      if (type === 'depart') return 'straight';
+
+      const bb = (typeof m.bearing_before === 'number') ? m.bearing_before :
+                 (typeof stepOrManeuver?.bearingBefore === 'number' ? stepOrManeuver.bearingBefore : null);
+      const ba = (typeof m.bearing_after === 'number') ? m.bearing_after :
+                 (typeof stepOrManeuver?.bearingAfter === 'number' ? stepOrManeuver.bearingAfter : null);
+
+      if (bb !== null && ba !== null && isFinite(bb) && isFinite(ba)) {
+        const delta = ((ba - bb + 540) % 360) - 180; // -180..+180 (positive = clockwise = RIGHT)
+        if (Math.abs(delta) >= 135) return 'uturn';
+        if (delta >= 22) return 'right';
+        if (delta <= -22) return 'left';
+        return 'straight';
+      }
+
+      if (mod === 'uturn' || mod.includes('u-turn')) return 'uturn';
+      if (mod.includes('right')) return 'right';
+      if (mod.includes('left')) return 'left';
+      return 'straight';
+    }
+
+    function getTurnPreviewGeometry(dir) {
+      switch (dir) {
+        case 'right':
+          return {
+            path: 'M20 50 L20 30 Q20 18 32 18 L46 18',
+            head: '56,18 43,11 43,25',
+            cx: 20, cy: 50,
+            rider: '20,44 24.5,53 20,50.5 15.5,53'
+          };
+        case 'left':
+          return {
+            path: 'M44 50 L44 30 Q44 18 32 18 L18 18',
+            head: '8,18 21,11 21,25',
+            cx: 44, cy: 50,
+            rider: '44,44 48.5,53 44,50.5 39.5,53'
+          };
+        case 'uturn':
+          return {
+            path: 'M44 50 L44 26 Q44 14 32 14 Q20 14 20 26 L20 40',
+            head: '20,50 13,37 27,37',
+            cx: 44, cy: 50,
+            rider: '44,44 48.5,53 44,50.5 39.5,53'
+          };
+        case 'arrive':
+          return {
+            path: 'M32 50 L32 22',
+            head: '32,10 40,18 32,26 24,18',
+            cx: 32, cy: 50,
+            rider: '32,44 36.5,53 32,50.5 27.5,53'
+          };
+        case 'straight':
+        default:
+          return {
+            path: 'M32 50 L32 20',
+            head: '32,10 40,24 24,24',
+            cx: 32, cy: 50,
+            rider: '32,44 36.5,53 32,50.5 27.5,53'
+          };
+      }
+    }
+
+    window.computeTurnDirection = computeTurnDirection;
+    window.getTurnPreviewGeometry = getTurnPreviewGeometry;
+
     function translateManeuver(step) {
       const m = step.maneuver || {};
-      const mod = m.modifier || '';
-      const type = m.type || '';
+      const type = String(m.type || '').toLowerCase().trim();
       const rawRoad = String(step.name || '').trim();
       const shortRoad = rawRoad.length > 38 ? rawRoad.slice(0, 36).trim() + '…' : rawRoad;
       const road = shortRoad ? ` إلى ${shortRoad}` : '';
       if (type === 'arrive') return 'وصلت إلى نقطة النهاية!';
       if (type === 'depart') return `انطلق${road}`;
-      if (mod.includes('right')) return `اتجه يميناً${road}`;
-      if (mod.includes('left')) return `اتجه يساراً${road}`;
-      if (mod === 'uturn') return `استدر للخلف${road}`;
+      const dir = computeTurnDirection(step);
+      if (dir === 'right') return `اتجه يميناً${road}`;
+      if (dir === 'left') return `اتجه يساراً${road}`;
+      if (dir === 'uturn') return `استدر للخلف${road}`;
       return `استمر للأمام${road}`;
     }
 
@@ -4139,6 +4211,8 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
                       loc,
                       modifier: st.maneuver ? (st.maneuver.modifier || '') : '',
                       type: st.maneuver ? (st.maneuver.type || '') : '',
+                      bearingBefore: (st.maneuver && typeof st.maneuver.bearing_before === 'number') ? st.maneuver.bearing_before : null,
+                      bearingAfter: (st.maneuver && typeof st.maneuver.bearing_after === 'number') ? st.maneuver.bearing_after : null,
                       name: translateManeuver(st),
                       lfCasing,
                       lfPoly,
@@ -4247,7 +4321,9 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         cumM: seg.cumStartM,
         endM: seg.cumEndM,
         modifier: seg.modifier || '',
-        type: seg.type || ''
+        type: seg.type || '',
+        bearingBefore: (typeof seg.bearingBefore === 'number') ? seg.bearingBefore : null,
+        bearingAfter: (typeof seg.bearingAfter === 'number') ? seg.bearingAfter : null
       }));
 
       state.currentRoute = { coords: latLngs, waypoints, distanceKm, steps, segments: routeSegments };
@@ -4790,14 +4866,18 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         elLiveNextInst.textContent = activeNextStep.name;
         const turnPathEl = document.getElementById('live-turn-path');
         if (turnPathEl) {
-          const mod = activeNextStep.modifier || '';
-          const tType = activeNextStep.type || '';
-          let dPath = 'M32 52 L32 14';
-          if (mod === 'uturn') dPath = 'M42 52 L42 26 Q42 14 32 14 Q22 14 22 26 L22 40';
-          else if (mod.includes('right')) dPath = 'M22 52 L22 34 Q22 22 34 22 L50 22';
-          else if (mod.includes('left')) dPath = 'M42 52 L42 34 Q42 22 30 22 L14 22';
-          else if (tType === 'arrive') dPath = 'M32 52 L32 16 M24 24 L32 14 L40 24';
-          turnPathEl.setAttribute('d', dPath);
+          const dir = computeTurnDirection(activeNextStep);
+          const geo = getTurnPreviewGeometry(dir);
+          turnPathEl.setAttribute('d', geo.path);
+          const headEl = document.getElementById('live-turn-arrowhead');
+          if (headEl) headEl.setAttribute('points', geo.head);
+          const dotEl = document.getElementById('live-turn-rider-dot');
+          if (dotEl) {
+            dotEl.setAttribute('cx', String(geo.cx));
+            dotEl.setAttribute('cy', String(geo.cy));
+          }
+          const riderEl = document.getElementById('live-turn-rider-arrow');
+          if (riderEl) riderEl.setAttribute('points', geo.rider);
         }
 
         // Highlight the upcoming turn on the map with a glowing amber ring
@@ -5662,8 +5742,8 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.2';
-    const MADAR_BUILT_CODE = 83;
+    const MADAR_BUILT_VERSION = '8.6.3';
+    const MADAR_BUILT_CODE = 84;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
