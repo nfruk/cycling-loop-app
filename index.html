@@ -439,7 +439,7 @@
               <p id="update-version-badge" class="text-[11px] font-bold text-sky-300">الإصدار 5.0</p>
             </div>
           </div>
-          <button id="btn-dismiss-update" type="button" class="text-xs text-slate-400 hover:text-white px-2 py-1 cursor-pointer">إغلاق</button>
+          <button id="btn-dismiss-update" type="button" class="text-xs text-slate-300 hover:text-white bg-slate-800/70 hover:bg-slate-700 border border-slate-700 rounded-lg px-2.5 py-1 cursor-pointer shrink-0">لاحقاً</button>
         </div>
         <div id="update-progress-wrap" class="hidden space-y-1">
           <div class="w-full h-1.5 rounded-full bg-slate-800 overflow-hidden">
@@ -4156,8 +4156,12 @@ ${trkpts}
       });
     }
 
-    // --- IN-APP AUTO-UPDATER ---
+    // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
+    const MADAR_BUILT_VERSION = '8.2';
+    const MADAR_BUILT_CODE = 76;
     let pendingUpdateApkUrl = '';
+    let pendingUpdateVersion = '';
+    let isWebReloadUpdate = false;
     const elUpdateBanner = document.getElementById('app-update-banner');
     const elUpdateBadge = document.getElementById('update-version-badge');
     const elUpdateProgWrap = document.getElementById('update-progress-wrap');
@@ -4168,20 +4172,60 @@ ${trkpts}
     const elBtnCheckUpdate = document.getElementById('btn-check-update');
     const elAppVersionLabel = document.getElementById('app-version-label');
 
-    if (elAppVersionLabel && typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.getAppVersion === 'function') {
+    if (elAppVersionLabel) {
+      if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.getAppVersion === 'function') {
+        try { elAppVersionLabel.textContent = 'v' + window.AndroidBleBridge.getAppVersion(); } catch (e) {}
+      } else {
+        elAppVersionLabel.textContent = 'v' + MADAR_BUILT_VERSION;
+      }
+    }
+
+    function isUpdateSnoozed(ver) {
       try {
-        elAppVersionLabel.textContent = 'v' + window.AndroidBleBridge.getAppVersion();
-      } catch (e) {}
+        const sVer = localStorage.getItem('madar_update_snooze_ver') || '';
+        const sUntil = Number(localStorage.getItem('madar_update_snooze_until') || 0);
+        return sVer === String(ver) && Date.now() < sUntil;
+      } catch (_) { return false; }
+    }
+
+    function clearUpdateSnoozeIfCurrent(curVer) {
+      try {
+        const sVer = localStorage.getItem('madar_update_snooze_ver') || '';
+        if (sVer && String(sVer) === String(curVer)) {
+          localStorage.removeItem('madar_update_snooze_ver');
+          localStorage.removeItem('madar_update_snooze_until');
+        }
+      } catch (_) {}
+    }
+    clearUpdateSnoozeIfCurrent(MADAR_BUILT_VERSION);
+
+    function showUpdateBanner(versionLabel, buttonText, isWebReload = false, forceShow = false) {
+      pendingUpdateVersion = String(versionLabel || '');
+      isWebReloadUpdate = !!isWebReload;
+      if (!forceShow && isUpdateSnoozed(pendingUpdateVersion)) return;
+      if (elUpdateBadge) elUpdateBadge.textContent = isWebReload ? `تتوفر نسخة ويب جديدة (${versionLabel})` : `الإصدار ${versionLabel} جاهز للتثبيت`;
+      if (elBtnInstallUpdate) {
+        elBtnInstallUpdate.disabled = false;
+        const span = elBtnInstallUpdate.querySelector('span');
+        if (span) span.textContent = buttonText || (isWebReload ? 'إعادة تحميل للتحديث' : 'تحديث الآن من داخل التطبيق');
+      }
+      if (elUpdateBanner) {
+        elUpdateBanner.classList.remove('hidden');
+        elUpdateBanner.style.display = 'block';
+      }
     }
 
     window.onAppUpdateChecked = function(hasUpdate, version, apkUrl, msg) {
       if (hasUpdate && apkUrl) {
         pendingUpdateApkUrl = apkUrl;
-        if (elUpdateBadge) elUpdateBadge.textContent = `الإصدار ${version} جاهز للتثبيت`;
-        if (elUpdateBanner) elUpdateBanner.classList.remove('hidden');
-        showToast(`يتوفر تحديث جديد (${version}) — اضغط تحديث الآن`, 'info');
-      } else if (msg) {
-        showToast(msg, 'info');
+        showUpdateBanner(version, 'تحديث الآن من داخل التطبيق', false, false);
+        if (!isUpdateSnoozed(version)) showToast(`يتوفر تحديث جديد (${version})`, 'info');
+      } else {
+        if (elUpdateBanner) {
+          elUpdateBanner.classList.add('hidden');
+          elUpdateBanner.style.display = 'none';
+        }
+        if (msg) showToast(msg, 'info');
       }
     };
 
@@ -4201,6 +4245,16 @@ ${trkpts}
 
     if (elBtnInstallUpdate) {
       elBtnInstallUpdate?.addEventListener('click', () => {
+        if (isWebReloadUpdate) {
+          try {
+            localStorage.removeItem('madar_update_snooze_ver');
+            localStorage.removeItem('madar_update_snooze_until');
+          } catch (_) {}
+          const u = new URL(window.location.href);
+          u.searchParams.set('v', String(Date.now()));
+          window.location.replace(u.toString());
+          return;
+        }
         if (!pendingUpdateApkUrl) return;
         if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.downloadAndInstallUpdate === 'function') {
           elBtnInstallUpdate.disabled = true;
@@ -4213,24 +4267,61 @@ ${trkpts}
 
     if (elBtnDismissUpdate) {
       elBtnDismissUpdate?.addEventListener('click', () => {
-        if (elUpdateBanner) elUpdateBanner.classList.add('hidden');
+        if (elUpdateBanner) {
+          elUpdateBanner.classList.add('hidden');
+          elUpdateBanner.style.display = 'none';
+        }
+        if (pendingUpdateVersion) {
+          try {
+            localStorage.setItem('madar_update_snooze_ver', pendingUpdateVersion);
+            localStorage.setItem('madar_update_snooze_until', String(Date.now() + 24 * 60 * 60 * 1000));
+          } catch (_) {}
+          showToast('سنذكّرك بالتحديث غداً، ويمكنك التحديث في أي وقت من الإعدادات', 'info');
+        }
       });
+    }
+
+    async function checkWebUpdateSilent(forceNotify = false) {
+      try {
+        const res = await fetch(`version.json?t=${Date.now()}`, { cache: 'no-store' });
+        if (!res.ok) {
+          if (forceNotify) showToast('أنت على أحدث نسخة حالياً (v' + MADAR_BUILT_VERSION + ')', 'info');
+          return;
+        }
+        const data = await res.json();
+        const remoteVer = String(data.versionName || data.version || '').trim();
+        const remoteCode = Number(data.versionCode || 0);
+        const hasNewer = (remoteCode > 0 && remoteCode > MADAR_BUILT_CODE) || (remoteVer && remoteVer !== MADAR_BUILT_VERSION && remoteCode >= MADAR_BUILT_CODE);
+        if (hasNewer && remoteVer) {
+          showUpdateBanner(remoteVer, 'إعادة تحميل للتحديث', true, forceNotify);
+        } else if (forceNotify) {
+          showToast('أنت على أحدث نسخة حالياً (v' + MADAR_BUILT_VERSION + ')', 'success');
+        }
+      } catch (_) {
+        if (forceNotify) showToast('تعذر التحقق من نسخة الويب حالياً', 'info');
+      }
     }
 
     if (elBtnCheckUpdate) {
       elBtnCheckUpdate?.addEventListener('click', () => {
-        if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.checkAppUpdate === 'function') {
+        if (window.__MADAR_WEB__) {
+          checkWebUpdateSilent(true);
+        } else if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.checkAppUpdate === 'function') {
           showToast('جاري التحقق من التحديثات...', 'info');
           window.AndroidBleBridge.checkAppUpdate();
         } else {
-          showToast('التحديث التلقائي متاح داخل تطبيق الأندرويد APK', 'info');
+          checkWebUpdateSilent(true);
         }
       });
     }
 
     setTimeout(() => {
-      if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.checkAppUpdateSilent === 'function') {
+      if (window.__MADAR_WEB__) {
+        checkWebUpdateSilent(false);
+      } else if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.checkAppUpdateSilent === 'function') {
         window.AndroidBleBridge.checkAppUpdateSilent();
+      } else {
+        checkWebUpdateSilent(false);
       }
     }, 2500);
 
@@ -5186,7 +5277,8 @@ ${trkpts}
     });
 
     // ==================== Growth: Share, Public Leaderboard & Challenges (v7.1) ====================
-    const MADAR_SHARE_TEXT = 'جرّب تطبيق مدار 🚴 مسار دائري جديد كل رحلة، يبدأ وينتهي من مكانك. حمّله من هنا: https://muse.ai/s/sfh-thmyl-mdr-xwxq72xoxkzxtxuxmxm/7hoH16luvAetkGKNQyVSasnQy58s07qc11DDByJuSZY';
+    const MADAR_DOWNLOAD_URL = 'https://nfruk.github.io/cycling-loop-app/';
+    const MADAR_SHARE_TEXT = `جرّب تطبيق مدار 🚴 مسار دائري جديد كل رحلة، يبدأ وينتهي من مكانك. حمّله من هنا: ${MADAR_DOWNLOAD_URL}`;
 
     function shareMadarApp() {
       if (typeof window.AndroidBleBridge?.shareText === 'function') {
@@ -5286,10 +5378,10 @@ ${trkpts}
 
       ctx.fillStyle = '#38bdf8';
       ctx.font = 'bold 26px sans-serif';
-      ctx.fillText('حمّل التطبيق: github.com/nfruk/cycling-loop-app/releases/latest', 540, 1210);
+      ctx.fillText('حمّل التطبيق: https://nfruk.github.io/cycling-loop-app/', 540, 1210);
 
       const dataUrl = canvas.toDataURL('image/png');
-      const caption = `أكملت رحلة ${Number(r.km || 0).toFixed(2)} كم على تطبيق مدار 🚴🔥\nحمّله من هنا: https://muse.ai/s/sfh-thmyl-mdr-xwxq72xoxkzxtxuxmxm/7hoH16luvAetkGKNQyVSasnQy58s07qc11DDByJuSZY`;
+      const caption = `أكملت رحلة ${Number(r.km || 0).toFixed(2)} كم على تطبيق مدار 🚴🔥\nحمّله من هنا: ${MADAR_DOWNLOAD_URL}`;
       if (typeof window.AndroidBleBridge?.shareAchievementImage === 'function') {
         window.AndroidBleBridge.shareAchievementImage(dataUrl, caption);
       } else {
@@ -6101,7 +6193,7 @@ ${trkpts}
       ctx.fillText('حمّل تطبيق مدار:', width / 2, height - 110);
       ctx.fillStyle = '#38bdf8';
       ctx.font = '22px monospace';
-      ctx.fillText('muse.ai/s/sfh-thmyl-mdr-...', width / 2, height - 65);
+      ctx.fillText('https://nfruk.github.io/cycling-loop-app/', width / 2, height - 65);
 
       const dataUrl = c.toDataURL('image/png');
       if (window.AndroidBleBridge?.shareAchievementImage) {
@@ -6432,8 +6524,13 @@ ${trkpts}
         const startBox = document.getElementById('start-coords')?.closest('.bg-slate-950\\/70');
         if (startBox && setAdvCard) setAdvCard.appendChild(startBox);
 
+        const homeUpdateBanner = document.getElementById('app-update-banner');
+        if (homeUpdateBanner && views.home) {
+          homeUpdateBanner.classList.add('mb-2');
+          views.home.insertBefore(homeUpdateBanner, views.home.firstChild);
+        }
         const setAboutCard = document.getElementById('set-about-card');
-        ['app-update-banner', 'btn-gpx', 'btn-share-app-main', 'btn-check-update'].forEach(id => {
+        ['btn-gpx', 'btn-share-app-main', 'btn-check-update'].forEach(id => {
           const el = document.getElementById(id);
           if (el && setAboutCard) setAboutCard.appendChild(el);
         });
