@@ -20,11 +20,10 @@
 // Console Web app registration (project madar-ebb8d). If it is null, the web
 // copy stays in guest mode exactly as before.
 window.__MADAR_WEB__ = true;
-window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && firebase.auth && firebase.auth(); var u = a && a.currentUser; return u ? u.getIdToken() : Promise.resolve(null); } catch(e){ return Promise.resolve(null); } };
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.4-beta-web';
+  var APP_VERSION = '8.5-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -552,10 +551,17 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
           }
         }).catch(function () {});
         if (!uid || !uname) { call('onOwnerVerified', false); return; }
-        return db.collection('config').doc('admins').get().then(function (cfg) {
-          var d = cfg.exists ? (cfg.data() || {}) : {};
-          var uids = Array.isArray(d.uids) ? d.uids.map(String) : [];
-          isVerifiedOwner = uids.indexOf(uid) >= 0 || d[uid] === true;
+        // 8.5 marker admins/{uid}; legacy config/admins fallback until
+        // marker doc is created and new rules are published.
+        return db.collection('admins').doc(uid).get().then(function (marker) {
+          if (marker.exists) return true;
+          return db.collection('config').doc('admins').get().then(function (cfg) {
+            var d = cfg.exists ? (cfg.data() || {}) : {};
+            var uids = Array.isArray(d.uids) ? d.uids.map(String) : [];
+            return uids.indexOf(uid) >= 0 || d[uid] === true;
+          }).catch(function () { return false; });
+        }).catch(function () { return false; }).then(function (ownerOk) {
+          isVerifiedOwner = ownerOk === true;
           try { localStorage.setItem('madar_is_owner', isVerifiedOwner ? '1' : '0'); } catch (e) {}
           if (isVerifiedOwner) {
             db.collection('users').doc(uname).update({ role: 'owner', authUid: uid }).catch(function () {});
@@ -836,7 +842,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
   window.__MADAR_WEB_ACCOUNTS__ = !!CONFIG;
 
   document.addEventListener('DOMContentLoaded', function () {
-    ['btn-watch-connect'].forEach(function (id) {
+    ['btn-watch-connect', 'btn-check-update', 'app-update-banner'].forEach(function (id) {
       var el = document.getElementById(id);
       if (el) el.style.display = 'none';
     });
@@ -861,6 +867,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 
   </script>
   <title>مدار تجريبي — ملاحة الدراجات 3D</title>
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: https: file:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://www.gstatic.com https://unpkg.com https://cdn.jsdelivr.net https://api.mapbox.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com https://api.mapbox.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'self';" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -1455,7 +1462,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         </button>
         <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
-          <span id="app-version-label" class="font-mono text-slate-400">v8.4</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v8.5</span>
         </button>
         <!-- Hidden Developer-Only Location Picker (unlocked via 5 taps on version label or ?dev=1) -->
         <div id="dev-location-panel" class="hidden mt-2 bg-slate-950 border border-amber-500/40 rounded-xl p-3 space-y-2.5 text-[11px]">
@@ -4564,7 +4571,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
             ${isTrial ? '<span class="text-[10px] px-1.5 py-0.5 rounded bg-slate-800 text-slate-400">تجريبية</span>' : ''}
           </div>
           <div class="flex items-center gap-2">
-            ${(!item.rated && (Number(item.actualKm || 0) >= 1.0 || Number(item.secs || 0) >= 300)) ? `<button onclick="openHistoryFeedback('${item.rideId || ''}')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[11px] font-black cursor-pointer">تقييم</button>` : ''}
+            ${(!item.rated && (Number(item.actualKm || 0) >= 1.0 || Number(item.secs || 0) >= 300)) ? `<button onclick="openHistoryFeedback('${safeJsArg(item.rideId || '')}')" class="px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[11px] font-black cursor-pointer">تقييم</button>` : ''}
             <span class="text-slate-500">${item.time}</span>
           </div>
         </div>`;
@@ -5125,8 +5132,43 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.4';
-    const MADAR_BUILT_CODE = 79;
+    const MADAR_BUILT_VERSION = '8.5';
+    const MADAR_BUILT_CODE = 80;
+
+    function escapeHtml(val) {
+      return String(val ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+    }
+    window.escapeHtml = escapeHtml;
+    // For values interpolated into inline onclick JS string args: entity
+    // escaping is decoded by the HTML parser, so strip to a safe charset.
+    function safeJsArg(val) { return String(val ?? '').replace(/[^A-Za-z0-9_.\/-]/g, ''); }
+    window.safeJsArg = safeJsArg;
+
+    function safeHttpsUrl(raw) {
+      try {
+        const u = new URL(String(raw || '').trim());
+        if (u.protocol === 'https:') return u.href;
+      } catch (_) {}
+      return '';
+    }
+
+    function generateSecureRoomCode(len = 12) {
+      const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz23456789';
+      const out = [];
+      if (window.crypto && typeof window.crypto.getRandomValues === 'function') {
+        const buf = new Uint8Array(len);
+        window.crypto.getRandomValues(buf);
+        for (let i = 0; i < len; i++) out.push(alphabet[buf[i] % alphabet.length]);
+      } else {
+        for (let i = 0; i < len; i++) out.push(alphabet[Math.floor(Math.random() * alphabet.length)]);
+      }
+      return out.join('');
+    }
 
     // Hidden Developer Mode (city/place start picker without GPS) — never shown to regular users
     (function initHiddenDevLocationPicker() {
@@ -5597,7 +5639,7 @@ ${trkpts}
           return;
         }
         const already = friendState.friends.find(f => f.username === res.username);
-        let btnHtml = `<button type="button" onclick="sendAddFriend('${res.username}')" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer">إضافة صديق</button>`;
+        let btnHtml = `<button type="button" onclick="sendAddFriend('${safeJsArg(res.username)}')" class="px-3 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer">إضافة صديق</button>`;
         if (already && already.status === 'accepted') {
           btnHtml = `<span class="text-[11px] text-emerald-300 font-bold">صديقك بالفعل</span>`;
         } else if (already && already.status === 'pending_sent') {
@@ -5647,8 +5689,8 @@ ${trkpts}
                     <div class="text-[11px] text-amber-200 font-mono" dir="ltr">@${f.username}</div>
                   </div>
                   <div class="flex items-center gap-1.5">
-                    <button type="button" onclick="respondFriend('${f.username}', true)" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-[11px] cursor-pointer">قبول</button>
-                    <button type="button" onclick="respondFriend('${f.username}', false)" class="px-2 py-1 rounded-lg bg-rose-500/30 text-rose-200 text-[11px] cursor-pointer">رفض</button>
+                    <button type="button" onclick="respondFriend('${safeJsArg(f.username)}', true)" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black text-[11px] cursor-pointer">قبول</button>
+                    <button type="button" onclick="respondFriend('${safeJsArg(f.username)}', false)" class="px-2 py-1 rounded-lg bg-rose-500/30 text-rose-200 text-[11px] cursor-pointer">رفض</button>
                   </div>
                 </div>
               `;
@@ -5671,7 +5713,7 @@ ${trkpts}
                     <div class="text-xs font-black text-white">${safeName} <span class="text-sky-300 font-mono" dir="ltr">@${f.username}</span></div>
                     <div class="text-[11px] text-white/60">${Number(f.totalKm || 0).toFixed(1)} كم</div>
                   </div>
-                  <button type="button" onclick="inviteFriendNow('${f.username}')" class="px-2.5 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 text-slate-950 font-black text-[11px] cursor-pointer">
+                  <button type="button" onclick="inviteFriendNow('${safeJsArg(f.username)}')" class="px-2.5 py-1.5 rounded-lg bg-orange-500 hover:bg-orange-400 text-slate-950 font-black text-[11px] cursor-pointer">
                     دعوة لمساري
                   </button>
                 </div>
@@ -5695,7 +5737,9 @@ ${trkpts}
           if (friendState.invites.length > 0) {
             elRideInvitesSection.classList.remove('hidden');
             elRideInvitesList.innerHTML = friendState.invites.map(inv => {
-              const safeName = String(inv.fromName || inv.fromUsername).replace(/[<>&"']/g, '');
+              const safeName = escapeHtml(inv.fromName || inv.fromUsername);
+              const safeCode = safeJsArg(inv.roomCode);
+              const safeInvId = safeJsArg(inv.inviteId);
               return `
                 <div class="flex items-center justify-between gap-2 bg-emerald-500/15 border border-emerald-400/40 rounded-xl px-3 py-2">
                   <div>
@@ -5703,8 +5747,8 @@ ${trkpts}
                     <div class="text-[11px] text-emerald-200">المسافة: ${Number(inv.distKm || 0).toFixed(1)} كم</div>
                   </div>
                   <div class="flex items-center gap-1.5">
-                    <button type="button" onclick="acceptRideInvite('${inv.roomCode}', '${inv.inviteId}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-[11px] cursor-pointer">انضمام</button>
-                    <button type="button" onclick="dismissRideInvite('${inv.inviteId}')" class="px-2 py-1.5 rounded-lg bg-white/10 text-white/70 text-[11px] cursor-pointer">تجاهل</button>
+                    <button type="button" onclick="acceptRideInvite('${safeCode}', '${safeInvId}')" class="px-2.5 py-1.5 rounded-lg bg-emerald-500 text-slate-950 font-black text-[11px] cursor-pointer">انضمام</button>
+                    <button type="button" onclick="dismissRideInvite('${safeInvId}')" class="px-2 py-1.5 rounded-lg bg-white/10 text-white/70 text-[11px] cursor-pointer">تجاهل</button>
                   </div>
                 </div>
               `;
@@ -5873,7 +5917,7 @@ ${trkpts}
       others.forEach(r => {
         const distKm = haversineKm(myLat, myLng, r.lat, r.lng);
         const distLabel = formatDistShort(distKm);
-        const safeName = String(r.name || 'صديق').replace(/[<>&"']/g, '');
+        const safeName = escapeHtml(r.name || 'صديق');
 
         if (mbMap && typeof maplibregl !== 'undefined') {
           if (!friendMbMarkers[r.riderId]) {
@@ -5931,14 +5975,14 @@ ${trkpts}
           elFriendsLiveList.innerHTML = others.map(r => {
             const d = formatDistShort(haversineKm(myLat, myLng, r.lat, r.lng));
             const spd = Math.round(r.speedKmh || 0);
-            const safeName = String(r.name || 'صديق').replace(/[<>&"']/g, '');
+            const safeName = escapeHtml(r.name || 'صديق');
             return `
               <div class="flex items-center justify-between gap-2 bg-slate-950/55 border border-white/15 rounded-xl px-3 py-2">
                 <div>
                   <div class="font-black text-orange-300 text-xs">${safeName}</div>
                   <div class="text-[11px] text-white/70">يبعد ${d} • ${spd} كم/س</div>
                 </div>
-                <button type="button" onclick="focusOnFriend(${r.lat}, ${r.lng})" class="px-2.5 py-1.5 rounded-lg bg-orange-500/20 hover:bg-orange-500/35 border border-orange-400/40 text-[11px] font-bold text-orange-200 cursor-pointer">
+                <button type="button" onclick="focusOnFriend(${Number(r.lat)||0}, ${Number(r.lng)||0})" class="px-2.5 py-1.5 rounded-lg bg-orange-500/20 hover:bg-orange-500/35 border border-orange-400/40 text-[11px] font-bold text-orange-200 cursor-pointer">
                   شوفه بالخريطة
                 </button>
               </div>
@@ -6026,7 +6070,7 @@ ${trkpts}
         showToast('ميزة الرحلة الجماعية متاحة داخل تطبيق الأندرويد APK', 'info');
         return;
       }
-      const code = String(Math.floor(100000 + Math.random() * 900000));
+      const code = generateSecureRoomCode(12);
       const payload = JSON.stringify({
         routeData: lastRouteArgs.routeData,
         waypoints: lastRouteArgs.waypoints || [],
@@ -6039,8 +6083,8 @@ ${trkpts}
 
     document.getElementById('btn-join-room')?.addEventListener('click', () => {
       const code = (elFriendJoinCode?.value || '').trim();
-      if (code.length < 4) {
-        showToast('أدخل كود الرحلة الصحيح', 'error');
+      if (code.length < 10 || code.length > 32) {
+        showToast('أدخل كود الرحلة الصحيح (10 إلى 32 حرفاً أو رقماً)', 'error');
         return;
       }
       if (typeof window.AndroidBleBridge === 'undefined' || typeof window.AndroidBleBridge.joinRideRoom !== 'function') {
@@ -6588,8 +6632,8 @@ ${trkpts}
               <div class="flex items-center gap-2 min-w-0">
                 <span class="w-6 text-center font-mono font-black ${row.rank <= 3 ? 'text-amber-300' : 'text-white/60'}">#${row.rank}</span>
                 <div class="truncate">
-                  <div class="font-bold text-white truncate">${lvl} ${ownerTag}${row.displayName} ${badge ? `<span class="text-[10px] text-emerald-300">${badge}</span>` : ''}</div>
-                  <div class="text-[10px] text-white/50 font-mono" dir="ltr">@${row.username} • ${row.totalRides} رحلة</div>
+                  <div class="font-bold text-white truncate">${lvl} ${ownerTag}${escapeHtml(row.displayName)} ${badge ? `<span class="text-[10px] text-emerald-300">${escapeHtml(badge)}</span>` : ''}</div>
+                  <div class="text-[10px] text-white/50 font-mono" dir="ltr">@${escapeHtml(row.username)} • ${Number(row.totalRides || 0)} رحلة</div>
                 </div>
               </div>
               <span class="font-mono font-black text-emerald-300 shrink-0">${metricVal}</span>
@@ -6649,7 +6693,7 @@ ${trkpts}
       const list = document.getElementById('friend-challenges-list');
       const accepted = (friendState.friends || []).filter(f => f.status === 'accepted');
       if (sel) {
-        sel.innerHTML = '<option value="">اختر صديقاً...</option>' + accepted.map(f => `<option value="${f.username}">${f.displayName || f.username} (@${f.username})</option>`).join('');
+        sel.innerHTML = '<option value="">اختر صديقاً...</option>' + accepted.map(f => `<option value="${escapeHtml(f.username)}">${escapeHtml(f.displayName || f.username)} (@${escapeHtml(f.username)})</option>`).join('');
       }
       if (!list) return;
       const activeChals = accepted.filter(f => f.challengeStatus && f.challengeStatus !== 'declined');
@@ -6665,16 +6709,16 @@ ${trkpts}
         if (f.challengeStatus === 'pending' && f.challengeFrom !== friendState.user?.username) {
           return `
             <div class="bg-slate-900 border border-amber-400/40 rounded-xl p-2.5 flex items-center justify-between gap-2 text-xs">
-              <div><b class="text-white">${f.displayName}</b> يتحداك في <b>${tgt} كم</b> هذا الأسبوع!</div>
+              <div><b class="text-white">${escapeHtml(f.displayName)}</b> يتحداك في <b>${tgt} كم</b> هذا الأسبوع!</div>
               <div class="flex gap-1.5">
-                <button onclick="respondChallenge('${f.username}', true)" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black cursor-pointer">قبول</button>
-                <button onclick="respondChallenge('${f.username}', false)" class="px-2 py-1 rounded-lg bg-rose-500/20 text-rose-200 cursor-pointer">رفض</button>
+                <button onclick="respondChallenge('${safeJsArg(f.username)}', true)" class="px-2.5 py-1 rounded-lg bg-emerald-500 text-slate-950 font-black cursor-pointer">قبول</button>
+                <button onclick="respondChallenge('${safeJsArg(f.username)}', false)" class="px-2 py-1 rounded-lg bg-rose-500/20 text-rose-200 cursor-pointer">رفض</button>
               </div>
             </div>`;
         }
         return `
           <div class="bg-slate-900 border border-white/10 rounded-xl p-2.5 text-xs space-y-1">
-            <div class="flex justify-between"><span class="font-bold text-white">تحدي ${tgt} كم مع ${f.displayName}</span><span class="text-[10px] text-sky-300">${f.challengeStatus === 'active' ? 'نشط' : 'بانتظار القبول'}</span></div>
+            <div class="flex justify-between"><span class="font-bold text-white">تحدي ${tgt} كم مع ${escapeHtml(f.displayName)}</span><span class="text-[10px] text-sky-300">${f.challengeStatus === 'active' ? 'نشط' : 'بانتظار القبول'}</span></div>
             <div class="flex justify-between text-[11px] text-white/70"><span>أنت: ${myWKm.toFixed(1)} كم</span><span>صديقك: ${fKm.toFixed(1)} كم</span></div>
           </div>`;
       }).join('');
@@ -6715,8 +6759,9 @@ ${trkpts}
         const lnk = document.getElementById('madar-ann-link');
         if (txt) txt.textContent = ann.text;
         if (lnk) {
-          if (ann.link && ann.link.startsWith('http')) {
-            lnk.href = ann.link;
+          const safeAnnUrl = safeHttpsUrl(ann.link);
+          if (safeAnnUrl) {
+            lnk.href = safeAnnUrl;
             lnk.classList.remove('hidden');
           } else {
             lnk.classList.add('hidden');
@@ -6979,8 +7024,8 @@ ${trkpts}
         }
         const isSafetyAlert = Number(d.safetyRating || 0) > 0 && Number(d.safetyRating || 0) <= 2;
         const title = isSafetyAlert ? 'تنبيه أمان في مسار مدار ⚠️' : `وصل تقييم رحلة جديد ⭐ ${d.overallRating}/5`;
-        const sub = `@${d.username}${d.noteSnippet ? ' • ' + d.noteSnippet : ''}`;
-        banner.innerHTML = `<div class="text-xs font-black ${isSafetyAlert ? 'text-rose-300' : 'text-amber-300'}">${title}</div><div class="text-[11px] text-white/85 truncate mt-0.5">${sub} — اضغط للعرض</div>`;
+        const sub = `@${escapeHtml(d.username)}${d.noteSnippet ? ' • ' + escapeHtml(d.noteSnippet) : ''}`;
+        banner.innerHTML = `<div class="text-xs font-black ${isSafetyAlert ? 'text-rose-300' : 'text-amber-300'}">${escapeHtml(title)}</div><div class="text-[11px] text-white/85 truncate mt-0.5">${sub} — اضغط للعرض</div>`;
         banner.classList.remove('hidden');
         banner.onclick = () => {
           banner.classList.add('hidden');
@@ -7001,8 +7046,8 @@ ${trkpts}
           sumEl.textContent = `${d.count || 0} تقييم • ⭐ ${Number(d.avgOverall || 0).toFixed(1)} • 🛡️ ${Number(d.avgSafety || 0).toFixed(1)}`;
         }
         if (tagsEl) {
-          const pos = (d.topPos || []).join('، ');
-          const neg = (d.topNeg || []).join('، ');
+          const pos = (d.topPos || []).map(escapeHtml).join('، ');
+          const neg = (d.topNeg || []).map(escapeHtml).join('، ');
           tagsEl.innerHTML = `${pos ? `<div>👍 ${pos}</div>` : ''}${neg ? `<div class="text-rose-300">⚠️ ${neg}</div>` : ''}`;
         }
         if (listEl) {
@@ -7010,19 +7055,23 @@ ${trkpts}
             const isHl = admHighlightRideId && it.rideId === admHighlightRideId;
             const lowSafety = Number(it.safetyRating || 0) > 0 && Number(it.safetyRating || 0) <= 2;
             const dt = it.createdAt ? new Date(it.createdAt).toLocaleDateString('ar-SA') : '';
-            const tagsStr = (it.quickTags || []).join(' • ');
+            const tagsStr = (it.quickTags || []).map(escapeHtml).join(' • ');
+            const safeRideId = escapeHtml(it.rideId);
+            const safeUname = escapeHtml(it.username);
+            const safeNote = escapeHtml(it.note);
+            const safeDocPath = safeJsArg(it.docPath);
             return `
-              <div id="adm-fb-item-${it.rideId}" class="bg-slate-900 border ${isHl ? 'ring-2 ring-amber-400 border-amber-400' : (lowSafety ? 'border-rose-500/60' : 'border-white/10')} rounded-xl p-2 text-[11px] space-y-1">
+              <div id="adm-fb-item-${safeRideId}" class="bg-slate-900 border ${isHl ? 'ring-2 ring-amber-400 border-amber-400' : (lowSafety ? 'border-rose-500/60' : 'border-white/10')} rounded-xl p-2 text-[11px] space-y-1">
                 <div class="flex items-center justify-between gap-2">
-                  <span class="font-bold text-white">@${it.username} • ⭐ ${it.overallRating}/5 ${lowSafety ? '⚠️ أمان ' + it.safetyRating : ''}</span>
-                  <span class="text-[10px] text-white/50">${Number(it.actualDistanceKm || 0).toFixed(1)} كم • ${dt}</span>
+                  <span class="font-bold text-white">@${safeUname} • ⭐ ${Number(it.overallRating || 0)}/5 ${lowSafety ? '⚠️ أمان ' + Number(it.safetyRating || 0) : ''}</span>
+                  <span class="text-[10px] text-white/50">${Number(it.actualDistanceKm || 0).toFixed(1)} كم • ${escapeHtml(dt)}</span>
                 </div>
                 ${tagsStr ? `<div class="text-[10px] text-sky-300">${tagsStr}</div>` : ''}
-                ${it.note ? `<div class="text-[11px] text-white/85 bg-slate-950/70 rounded-lg px-2 py-1">${it.note}</div>` : ''}
+                ${safeNote ? `<div class="text-[11px] text-white/85 bg-slate-950/70 rounded-lg px-2 py-1">${safeNote}</div>` : ''}
                 <div class="flex justify-end">
                   ${it.reviewed
                     ? '<span class="text-[10px] text-emerald-400 font-bold">تمت المراجعة ✅</span>'
-                    : `<button onclick="admMarkFbReviewed('${it.docPath}')" class="px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 font-bold text-[10px] cursor-pointer">تمت المراجعة</button>`
+                    : `<button onclick="admMarkFbReviewed('${safeDocPath}')" class="px-2 py-0.5 rounded bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-300 font-bold text-[10px] cursor-pointer">تمت المراجعة</button>`
                   }
                 </div>
               </div>`;
@@ -7073,12 +7122,12 @@ ${trkpts}
             return `
               <div class="bg-slate-900 border ${u.banned ? 'border-rose-500/50' : 'border-white/10'} rounded-xl p-2 text-[11px] flex items-center justify-between gap-2">
                 <div class="min-w-0">
-                  <div class="font-bold text-white truncate">${u.role === 'owner' ? '👑 ' : ''}${u.displayName} <span class="text-white/50 font-mono" dir="ltr">@${u.username}</span></div>
-                  <div class="text-[10px] text-white/50">${Number(u.totalKm || 0).toFixed(1)} كم • ${u.totalRides || 0} رحلة • ${u.platform === 'app' ? '📱 تطبيق' : (u.platform === 'web' ? '🌐 ويب' : '•')} • ${dt}</div>
+                  <div class="font-bold text-white truncate">${u.role === 'owner' ? '👑 ' : ''}${escapeHtml(u.displayName)} <span class="text-white/50 font-mono" dir="ltr">@${escapeHtml(u.username)}</span></div>
+                  <div class="text-[10px] text-white/50">${Number(u.totalKm || 0).toFixed(1)} كم • ${Number(u.totalRides || 0)} رحلة • ${u.platform === 'app' ? '📱 تطبيق' : (u.platform === 'web' ? '🌐 ويب' : '•')} • ${escapeHtml(dt)}</div>
                 </div>
                 <div class="flex gap-1 shrink-0">
-                  <button onclick="admHideLb('${u.username}', ${!u.hiddenFromLeaderboard})" class="px-2 py-1 rounded bg-slate-800 text-sky-300 cursor-pointer">${hideLbl}</button>
-                  ${u.role !== 'owner' ? `<button onclick="admBanUser('${u.username}', ${!u.banned})" class="px-2 py-1 rounded ${u.banned ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'} cursor-pointer">${banLbl}</button>` : ''}
+                  <button onclick="admHideLb('${safeJsArg(u.username)}', ${!u.hiddenFromLeaderboard})" class="px-2 py-1 rounded bg-slate-800 text-sky-300 cursor-pointer">${hideLbl}</button>
+                  ${u.role !== 'owner' ? `<button onclick="admBanUser('${safeJsArg(u.username)}', ${!u.banned})" class="px-2 py-1 rounded ${u.banned ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300'} cursor-pointer">${banLbl}</button>` : ''}
                 </div>
               </div>`;
           }).join('') || '<p class="text-center text-white/45 text-xs py-2">لا توجد نتائج.</p>';
@@ -7088,8 +7137,8 @@ ${trkpts}
         if (rList) {
           rList.innerHTML = (d.rooms || []).map(rm => `
             <div class="bg-slate-900 border border-white/10 rounded-lg px-2.5 py-1.5 text-[11px] flex items-center justify-between">
-              <span>غرفة <b class="font-mono text-amber-300">${rm.roomCode}</b> (${rm.hostName})</span>
-              <button onclick="admDelRoom('${rm.roomCode}')" class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 cursor-pointer">حذف</button>
+              <span>غرفة <b class="font-mono text-amber-300">${escapeHtml(rm.roomCode)}</b> (${escapeHtml(rm.hostName)})</span>
+              <button onclick="admDelRoom('${safeJsArg(rm.roomCode)}')" class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 cursor-pointer">حذف</button>
             </div>`).join('');
         }
 
@@ -7097,7 +7146,7 @@ ${trkpts}
         if (lList) {
           lList.innerHTML = (d.logs || []).map(l => {
             const tm = l.createdAt ? new Date(l.createdAt).toLocaleString('ar-SA') : '';
-            return `<div class="bg-slate-950/60 border border-white/5 rounded px-2 py-1">${l.action} → <b>${l.target}</b> (${tm})</div>`;
+            return `<div class="bg-slate-950/60 border border-white/5 rounded px-2 py-1">${escapeHtml(l.action)} → <b>${escapeHtml(l.target)}</b> (${escapeHtml(tm)})</div>`;
           }).join('') || '<div>لا توجد سجلات بعد.</div>';
         }
       } catch (_) {}
