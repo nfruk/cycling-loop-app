@@ -23,7 +23,7 @@ window.__MADAR_WEB__ = true;
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '7.9.1-web';
+  var APP_VERSION = '8.1-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -859,7 +859,6 @@ window.__MADAR_WEB__ = true;
 })();
 
   </script>
-
   <title>مدار — ملاحة الدراجات 3D</title>
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -1063,6 +1062,8 @@ window.__MADAR_WEB__ = true;
       width: 210vmax !important;
       height: 210vmax !important;
     }
+    .leaflet-control-attribution, .maplibregl-ctrl-attrib { font-size: 9px !important; line-height: 1.2 !important; opacity: 0.68 !important; padding: 1px 4px !important; }
+    .tabular-nums { font-variant-numeric: tabular-nums; unicode-bidi: isolate; }
     #bottom-nav .nav-tab-btn { pointer-events: auto !important; touch-action: manipulation; }
     /* v7.9 sheet fix: advanced-options sheet above bottom nav (z 20000), single light dim, no backdrop blur */
     #adv-options-sheet {
@@ -1380,14 +1381,14 @@ window.__MADAR_WEB__ = true;
           <p class="text-[11px] font-extrabold text-slate-400 mb-1">خيارات المسار الذكية</p>
           <label class="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
             <span>السير عكس السير (المسار الأيسر مواجهة السيارات)</span>
-            <input id="opt-reverse-traffic" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
+            <input id="opt-reverse-traffic" type="checkbox" class="w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
           </label>
           <label class="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
             <span>تفضيل خط الخدمة والطرق الفرعية</span>
             <input id="opt-service-roads" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
           </label>
           <label class="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
-            <span>تجنب الطرق الغير مزفلته (الترابية)</span>
+            <span>تجنب الطرق غير المزفلتة (الترابية)</span>
             <input id="opt-avoid-unpaved" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
           </label>
           <label class="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
@@ -2103,7 +2104,7 @@ window.__MADAR_WEB__ = true;
         </button>
         <button id="ai-act-nouturn" type="button" class="py-2 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-extrabold text-amber-300 flex items-center justify-center gap-1.5 cursor-pointer">
           <i data-lucide="route" class="w-3.5 h-3.5"></i>
-          <span>تقليل الالتفافات (U-Turn)</span>
+          <span>تقليل الالتفافات <span dir="ltr">(U-Turn)</span></span>
         </button>
         <button id="ai-act-calm" type="button" class="py-2 px-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-[11px] font-extrabold text-sky-300 flex items-center justify-center gap-1.5 cursor-pointer">
           <i data-lucide="trees" class="w-3.5 h-3.5"></i>
@@ -2155,6 +2156,9 @@ window.__MADAR_WEB__ = true;
   </div>
 
   <script>
+    if (typeof maplibregl !== 'undefined' && maplibregl.setRTLTextPlugin) {
+      try { maplibregl.setRTLTextPlugin('https://unpkg.com/@mapbox/mapbox-gl-rtl-text@0.2.3/mapbox-gl-rtl-text.min.js', null, true); } catch (_) {}
+    }
     if (window.lucide) lucide.createIcons();
 
     const state = {
@@ -2167,7 +2171,7 @@ window.__MADAR_WEB__ = true;
       nightMode: false,
       mapStyle: 'topo',
       baseZoom: 18.5,
-      allowReverseTraffic: true,
+      allowReverseTraffic: false,
       preferServiceRoads: true,
       avoidUnpaved: true,
       noOverlapLoop: true,
@@ -2731,7 +2735,7 @@ window.__MADAR_WEB__ = true;
           document.head.appendChild(link);
           const sc = document.createElement('script');
           sc.src = 'https://unpkg.com/maplibre-gl@4.7.1/dist/maplibre-gl.js';
-          sc.onload = () => { window._ofmLoading = false; initOrUpdateMapbox(); };
+          sc.onload = () => { window._ofmLoading = false; try { if (window.maplibregl && maplibregl.setRTLTextPlugin) maplibregl.setRTLTextPlugin('https://unpkg.com/@mapbox/mapbox-gl-rtl-text@0.2.3/mapbox-gl-rtl-text.min.js', null, true); } catch (_) {} initOrUpdateMapbox(); };
           sc.onerror = () => {
             window._ofmLoading = false;
             state.useOpenFreeMap = false;
@@ -3102,9 +3106,9 @@ window.__MADAR_WEB__ = true;
     function updatePresetHighlight() {
       document.querySelectorAll('.preset-dist').forEach(btn => {
         const d = Number(btn.dataset.dist);
-        btn.className = d === state.targetKm
-          ? 'preset-dist flex-1 py-1.5 rounded-lg bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition cursor-pointer'
-          : 'preset-dist flex-1 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700 transition cursor-pointer';
+        btn.className = d === Number(state.targetKm)
+          ? 'preset-dist py-2 rounded-xl bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 text-xs font-bold transition cursor-pointer min-h-[40px]'
+          : 'preset-dist py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-xs font-bold text-slate-300 border border-slate-700 transition cursor-pointer min-h-[40px]';
       });
     }
 
@@ -3164,14 +3168,23 @@ window.__MADAR_WEB__ = true;
       const el = document.getElementById(elId);
       if (!el) return;
       try {
-        const sv = localStorage.getItem(lsKey);
-        if (sv === '0') state[key] = false;
-        else if (sv === '1') state[key] = true;
+        if (key === 'allowReverseTraffic' && localStorage.getItem('madar_rev_default_off_v8') !== '1') {
+          state[key] = false;
+          localStorage.setItem(lsKey, '0');
+          localStorage.setItem('madar_rev_default_off_v8', '1');
+        } else {
+          const sv = localStorage.getItem(lsKey);
+          if (sv === '0') state[key] = false;
+          else if (sv === '1') state[key] = true;
+        }
       } catch (e) {}
       el.checked = !!state[key];
       el.addEventListener('change', () => {
         state[key] = !!el.checked;
         try { localStorage.setItem(lsKey, state[key] ? '1' : '0'); } catch (e) {}
+        if (key === 'allowReverseTraffic' && state[key] && typeof showToast === 'function') {
+          showToast('⚠️ تحذير سلامة: فعّلت السير عكس السير — انتبه جيداً للمركبات القادمة', 'error');
+        }
       });
     });
     elSpeed?.addEventListener('change', () => {
@@ -3378,10 +3391,9 @@ window.__MADAR_WEB__ = true;
       const queryPts = state.allowReverseTraffic ? fwdPts.slice().reverse() : fwdPts;
       const coordStr = queryPts.map(p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';');
       const cont = state.noOverlapLoop ? '&continue_straight=true' : '';
-      // Use 'driving' profile when avoiding unpaved/non-existent tracks so OSRM only uses real open paved streets (never dirt tracks or pedestrian cuts)
+      // Use 'driving' profile when avoiding unpaved tracks; avoid unsupported exclude=motorway on public OSRM (caused HTTP 400 + double latency)
       const profile = state.avoidUnpaved ? 'driving' : 'bike';
-      const excl = (profile === 'driving') ? '&exclude=motorway' : '';
-      const url = `https://router.project-osrm.org/route/v1/${profile}/${coordStr}?overview=full&geometries=geojson&steps=true${cont}${excl}`;
+      const url = `https://router.project-osrm.org/route/v1/${profile}/${coordStr}?overview=full&geometries=geojson&steps=true${cont}`;
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timer = ctrl ? setTimeout(() => ctrl.abort(), 9000) : null;
       try {
@@ -3416,11 +3428,20 @@ window.__MADAR_WEB__ = true;
       return h > 0 ? `${String(h).padStart(2, '0')}:${mm}:${ss}` : `${mm}:${ss}`;
     }
 
+    // Single unified Madar calorie formula (480 kcal/hr cycling estimate at user speed)
+    function calculateMadarCalories(distanceKm, speedKmh = (state.speedKmh || 20)) {
+      const km = Math.max(0, Number(distanceKm) || 0);
+      if (km <= 0) return 0;
+      const spd = Math.max(8, Number(speedKmh) || 20);
+      return Math.round((km / spd) * 480);
+    }
+
     function updateStatsDisplay(distanceKm) {
-      const hours = distanceKm / state.speedKmh;
-      const calories = Math.round(hours * 480);
+      const km = Math.max(0, Number(distanceKm) || 0);
+      const hours = km / Math.max(8, state.speedKmh || 20);
+      const calories = calculateMadarCalories(km, state.speedKmh);
       document.getElementById('home-route-stats-grid')?.classList.remove('hidden');
-      elStatDist.textContent = `${distanceKm.toFixed(1)} كم`;
+      elStatDist.textContent = `${km.toFixed(1)} كم`;
       elStatDur.textContent = formatDuration(hours);
       elStatCal.textContent = `${calories}`;
     }
@@ -3570,7 +3591,35 @@ window.__MADAR_WEB__ = true;
         L.marker(wp, { icon }).addTo(waypointLayer).bindPopup(`نقطة عبور ${idx + 1}`);
       });
 
-      map.fitBounds(poly.getBounds(), { padding: [45, 45] });
+      // Fit the full route on BOTH MapLibre (WebGL 3D) AND Leaflet so the whole loop is visible right after generation
+      const _fitAllRouteMaps = (animateNow) => {
+        try {
+          if (typeof mbMap !== 'undefined' && mbMap && typeof isVector3DActive === 'function' && isVector3DActive() && latLngs.length >= 2) {
+            if (mbMap.resize) mbMap.resize();
+            const sdk = (typeof mbEngineType !== 'undefined' && mbEngineType === 'ofm') ? window.maplibregl : (window.mapboxgl || window.maplibregl);
+            if (sdk && sdk.LngLatBounds) {
+              const mbBounds = new sdk.LngLatBounds();
+              latLngs.forEach(pt => mbBounds.extend([pt[1], pt[0]]));
+              if (waypoints && waypoints.length) waypoints.forEach(wp => mbBounds.extend([wp[1], wp[0]]));
+              mbMap.fitBounds(mbBounds, {
+                padding: { top: 44, bottom: 52, left: 36, right: 36 },
+                pitch: 0,
+                bearing: 0,
+                maxZoom: 15.8,
+                duration: animateNow ? 480 : 0
+              });
+            }
+          }
+        } catch (_) {}
+        try {
+          if (typeof map !== 'undefined' && map.invalidateSize) map.invalidateSize(true);
+          const _rBounds = poly.getBounds();
+          map.fitBounds(_rBounds, { padding: [48, 48], maxZoom: 16, animate: !!animateNow });
+        } catch (_) {}
+      };
+      _fitAllRouteMaps(true);
+      setTimeout(() => _fitAllRouteMaps(false), 280);
+      setTimeout(() => _fitAllRouteMaps(false), 750);
 
       const distanceKm = routeData.distance / 1000;
       updateStatsDisplay(distanceKm);
@@ -3743,7 +3792,7 @@ window.__MADAR_WEB__ = true;
       elBtnGenerate.disabled = true;
       elSummaryCard.classList.add('hidden');
       const startMs = Date.now();
-      const BUDGET_MS = 9200;
+      const BUDGET_MS = 15000;
 
       try {
         const baseAngle = (typeof forcedBaseAngle === 'number') ? forcedBaseAngle : Math.random() * 2 * Math.PI;
@@ -3757,11 +3806,9 @@ window.__MADAR_WEB__ = true;
         for (let a = 0; a < dirCount; a++) {
           const ang = baseAngle + a * ((2 * Math.PI) / dirCount);
           const seed = baseSeed + a * 9973;
-          let wps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, 1.0, ang, seed);
-          if (a === 0 && (state.preferServiceRoads || state.avoidUnpaved)) {
-            wps = await snapWaypointsToServiceRoads(wps);
-          }
-          candidates.push({ ang, seed, wps, scale: 1.0 });
+          const initScale = state.targetKm <= 12 ? 0.85 : 1.0;
+          let wps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, initScale, ang, seed);
+          candidates.push({ ang, seed, wps, scale: initScale });
         }
         if (genAbortFlag) return;
 
@@ -3790,12 +3837,12 @@ window.__MADAR_WEB__ = true;
           if (genAbortFlag || (Date.now() - startMs) > BUDGET_MS) break;
           if (best.sc.errRatio <= 0.03) break;
 
-          let curScale = 1.0;
-          let lowScale = 0.25;
-          let highScale = 2.8;
+          let curScale = cand.scale || 1.0;
+          let lowScale = 0.15;
+          let highScale = 3.2;
           let curDist = cand.sc.distKm;
 
-          for (let pass = 1; pass <= 7; pass++) {
+          for (let pass = 1; pass <= 8; pass++) {
             if (genAbortFlag || (Date.now() - startMs) > BUDGET_MS) break;
             const errRatio = Math.abs(curDist - state.targetKm) / state.targetKm;
             if (errRatio <= 0.03 || (errRatio <= 0.05 && pass >= 2)) break;
@@ -3822,10 +3869,11 @@ window.__MADAR_WEB__ = true;
               if (genAbortFlag) return;
               const tunedSc = scoreMadarRouteCandidate(tunedRoute, state.targetKm);
               curDist = tunedSc.distKm;
-              if (tunedSc.totalScore < best.sc.totalScore || (Math.abs(tunedSc.distKm - state.targetKm) < Math.abs(best.sc.distKm - state.targetKm) && tunedSc.errRatio < best.sc.errRatio)) {
+              const strictlyCloser = tunedSc.errRatio < best.sc.errRatio - 0.005;
+              if (strictlyCloser || (tunedSc.errRatio <= 0.05 && tunedSc.totalScore < best.sc.totalScore) || (best.sc.errRatio > 0.05 && tunedSc.errRatio < best.sc.errRatio)) {
                 best = { ...cand, wps: tunedWps, route: tunedRoute, sc: tunedSc, scale: curScale };
               }
-              if (best.sc.errRatio <= 0.03) break;
+              if (best.sc.errRatio <= 0.035) break;
             } catch (_) {
               break;
             }
@@ -3852,12 +3900,17 @@ window.__MADAR_WEB__ = true;
         if (best.sc.fbAdjust < 0) reasonParts.push('ومفضل حسب تقييماتك السابقة');
         lastRouteReasonText = `اخترت هذا المسار لأنه ${reasonParts.join('، ')}.`;
 
+        const elDupOtherDir = document.getElementById('btn-home-other-dir');
         if (finalErr > 0.10) {
           const elApproxTxt = document.getElementById('route-approx-text');
-          if (elApproxTxt) elApproxTxt.textContent = `أقرب مسار متاح ${finalKm.toFixed(1)} كم بدل ${state.targetKm} كم (الطرق في هذه الجهة محدودة)`;
+          const pctDiff = Math.round(((finalKm - state.targetKm) / state.targetKm) * 100);
+          const sign = pctDiff > 0 ? '+' : '';
+          if (elApproxTxt) elApproxTxt.textContent = `أقرب مسار متاح ${finalKm.toFixed(1)} كم (${sign}${pctDiff}%) بدل ${state.targetKm} كم`;
           if (approxBanner) approxBanner.classList.remove('hidden');
-          showToast(`أقرب مسار متاح ${finalKm.toFixed(1)} كم`, 'info');
+          if (elDupOtherDir) elDupOtherDir.classList.add('hidden');
         } else {
+          if (approxBanner) approxBanner.classList.add('hidden');
+          if (elDupOtherDir) elDupOtherDir.classList.remove('hidden');
           showToast(`تم تجهيز المسار (${finalKm.toFixed(1)} كم — دقة ${Math.round((1 - finalErr) * 100)}%)`, 'success');
         }
       } catch (err) {
@@ -4211,13 +4264,16 @@ window.__MADAR_WEB__ = true;
         if (!state.ride.paused) {
           state.ride.elapsedSec += 1;
           elHudTimer.textContent = formatTimer(state.ride.elapsedSec);
-          // Calculate live calories per second (Keytel HR formula if watch connected, else MET cycling)
-          let kcalPerSec = 480 / 3600;
-          if (state.currentBpm && state.currentBpm > 45) {
-            const kcalPerMin = Math.max(2, (-55.0969 + (0.6309 * state.currentBpm) + (0.1988 * 75) + (0.2017 * 28)) / 4.184);
-            kcalPerSec = kcalPerMin / 60;
+          // Calculate live calories only while actually moving (prevents fake 1 kcal at 0.0 km)
+          const isMovingNow = (state.ride.coveredKm > 0.01) || (state.currentBpm && state.currentBpm > 45);
+          if (isMovingNow) {
+            let kcalPerSec = 480 / 3600;
+            if (state.currentBpm && state.currentBpm > 45) {
+              const kcalPerMin = Math.max(2, (-55.0969 + (0.6309 * state.currentBpm) + (0.1988 * 75) + (0.2017 * 28)) / 4.184);
+              kcalPerSec = kcalPerMin / 60;
+            }
+            state.ride.caloriesBurned += kcalPerSec;
           }
-          state.ride.caloriesBurned += kcalPerSec;
           if (elHudCals) elHudCals.textContent = `${Math.round(state.ride.caloriesBurned)}`;
         }
       }, 1000);
@@ -4287,7 +4343,7 @@ window.__MADAR_WEB__ = true;
 
       const covered = state.ride.coveredKm;
       const secs = state.ride.elapsedSec;
-      const calories = state.ride.caloriesBurned > 0 ? Math.round(state.ride.caloriesBurned) : Math.round((secs / 3600) * 480);
+      const calories = (covered <= 0.01) ? 0 : (state.ride.caloriesBurned > 0 ? Math.round(state.ride.caloriesBurned) : calculateMadarCalories(covered, state.speedKmh));
 
       state.ride.active = false;
       updateCompletedSegmentsVisibility(0);
@@ -4329,6 +4385,15 @@ window.__MADAR_WEB__ = true;
       elSummaryCard.classList.remove('hidden');
       speakArabic('تم إكمال الرحلة بنجاح');
 
+      const isTinyTrial = (covered < 0.1 && secs < 120);
+      if (isTinyTrial) {
+        if (typeof showToast === 'function') showToast('رحلة قصيرة جداً (< 0.1 كم / دقيقتين) — لم تُحفظ في الإحصائيات أو المتصدرين', 'info');
+        const btnShareSummary = elSummaryCard ? elSummaryCard.querySelector('#btn-share-ride, [id*="share"]') : null;
+        if (btnShareSummary) btnShareSummary.classList.add('hidden');
+        return;
+      }
+      const _btnShareOk = elSummaryCard ? elSummaryCard.querySelector('#btn-share-ride, [id*="share"]') : null;
+      if (_btnShareOk) _btnShareOk.classList.remove('hidden');
       if (typeof syncUserStatsToCloud === 'function') syncUserStatsToCloud(covered);
       const rideId = 'ride_' + Date.now();
       const avgSpd = secs > 0 ? Number(((covered / secs) * 3600).toFixed(1)) : 0;
@@ -4543,8 +4608,7 @@ ${trkpts}
       const coordStr = queryPts.map(p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';');
       const cont = state.noOverlapLoop ? '&continue_straight=true' : '';
       const profile = state.avoidUnpaved ? 'driving' : 'bike';
-      const excl = (profile === 'driving') ? '&exclude=motorway' : '';
-      const url = `https://router.project-osrm.org/route/v1/${profile}/${coordStr}?overview=full&geometries=geojson&steps=true${cont}${excl}`;
+      const url = `https://router.project-osrm.org/route/v1/${profile}/${coordStr}?overview=full&geometries=geojson&steps=true${cont}`;
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timer = ctrl ? setTimeout(() => ctrl.abort(), 9000) : null;
       try {
@@ -4772,7 +4836,7 @@ ${trkpts}
       if (mode === 'calm') {
         state.preferServiceRoads = true;
         state.avoidUnpaved = true;
-        state.allowReverseTraffic = true;
+        state.allowReverseTraffic = false;
         state.noOverlapLoop = true;
         const c1 = document.getElementById('opt-service-roads');
         const c2 = document.getElementById('opt-avoid-unpaved');
@@ -4780,7 +4844,7 @@ ${trkpts}
         const c4 = document.getElementById('opt-no-overlap');
         if (c1) c1.checked = true;
         if (c2) c2.checked = true;
-        if (c3) c3.checked = true;
+        if (c3) c3.checked = false;
         if (c4) c4.checked = true;
       }
 
@@ -4832,8 +4896,11 @@ ${trkpts}
           sugBtn.onclick = async () => {
             state.targetKm = Number(prefs.usualKm);
             state.preferServiceRoads = Boolean(prefs.preferServiceRoads);
-            elDistSlider.value = String(state.targetKm);
-            elDistVal.textContent = String(state.targetKm);
+            const _ds = document.getElementById('distance-slider');
+            const _dv = document.getElementById('distance-value');
+            if (_ds) _ds.value = String(state.targetKm);
+            if (_dv) _dv.textContent = String(state.targetKm);
+            if (typeof updatePresetHighlight === 'function') updatePresetHighlight();
             const c1 = document.getElementById('opt-service-roads');
             if (c1) c1.checked = state.preferServiceRoads;
             if (elAiModal) elAiModal.classList.add('hidden');
@@ -4875,7 +4942,7 @@ ${trkpts}
         return;
       }
       const advice = m.uturns > 1
-        ? 'يوجد أكثر من التفاف (U-Turn) في المسار، أنصحك بالضغط على «تقليل الالتفافات».'
+        ? 'يوجد أكثر من التفاف <span dir="ltr">(U-Turn)</span> في المسار، أنصحك بالضغط على «تقليل الالتفافات».'
         : 'المسار انسيابي وآمن جداً ومناسب لسرعتك المحددة.';
       appendAiMsg(`<b>تقرير المسار:</b><br>• التقييم العام: <b>${m.score}%</b><br>• الطول الفعلي: <b>${m.distKm.toFixed(1)} كم</b> (فرق ${m.errPct}% عن المطلوب)<br>• عدد المنعطفات: <b>${m.totalSteps}</b> (الالتفافات: ${m.uturns})<br>• توصية الذكاء الاصطناعي: ${advice}`);
     });
@@ -4899,8 +4966,12 @@ ${trkpts}
         if (kmMatch) {
           const newKm = Math.max(3, Math.min(100, Math.round(parseFloat(kmMatch[1]))));
           state.targetKm = newKm;
-          elDistSlider.value = String(newKm);
-          elDistVal.textContent = String(newKm);
+          const _ds = document.getElementById('distance-slider');
+          const _dv = document.getElementById('distance-value');
+          if (_ds) _ds.value = String(newKm);
+          if (_dv) _dv.textContent = String(newKm);
+          if (typeof updatePresetHighlight === 'function') updatePresetHighlight();
+          if (typeof updateRouteEstimatesCard === 'function') updateRouteEstimatesCard(newKm);
           changes.push(`المسافة ${newKm} كم`);
         }
         if (q.includes('هادئ') || q.includes('خدم') || q.includes('امان') || q.includes('أمان') || q.includes('زحم')) {
@@ -4930,10 +5001,14 @@ ${trkpts}
 
         const summaryTxt = changes.length ? `فهمت طلبك (${changes.join(' • ')}). جاري توليد أدق مسار...` : 'جاري تحسين وبناء أفضل مسار مناسب لك...';
         appendAiMsg(summaryTxt);
-        await handleGenerate(null);
-        refreshAiScoreCard();
-        refreshAiPersonalAndReason();
-        if (lastRouteReasonText) appendAiMsg(lastRouteReasonText);
+        try {
+          await handleGenerate(null);
+          refreshAiScoreCard();
+          refreshAiPersonalAndReason();
+          if (lastRouteReasonText) appendAiMsg(lastRouteReasonText);
+        } catch (aiErr) {
+          appendAiMsg('تعذر توليد المسار حالياً، تأكد من الاتصال بالإنترنت ثم حاول مجدداً. <button type="button" class="underline font-bold text-amber-300 mr-1" onclick="handleGenerate(null)">إعادة المحاولة</button>');
+        }
       });
     }
 
@@ -5828,7 +5903,9 @@ ${trkpts}
         let score = 100 - rainPenalty;
         if (temp > 35) score -= Math.min(35, (temp - 35) * 3);
         else if (temp < 10) score -= Math.min(25, (10 - temp) * 2);
-        if (wind > 20) score -= Math.min(30, (wind - 20) * 1.5);
+        const effWind = Math.max(wind, gusts * 0.85);
+        if (effWind > 15) score -= Math.min(35, (effWind - 15) * 1.8);
+        if (hum > 70) score -= Math.min(18, (hum - 70) * 0.6);
         score = Math.max(10, Math.min(100, Math.round(score)));
 
         let advice = 'وقت مثالي للركوب 🚴';
@@ -5866,14 +5943,18 @@ ${trkpts}
 
     function updateRiderLevelCard() {
       const hist = state.history || [];
-      let totalKm = 0;
+      let localTotalKm = 0;
       let longestKm = 0;
       hist.forEach(h => {
         const k = Number(h.actualKm || 0);
-        totalKm += k;
+        localTotalKm += k;
         if (k > longestKm) longestKm = k;
       });
-      const ridesCount = hist.length;
+      const localRides = hist.length;
+      let cloudKm = 0, cloudRides = 0;
+      try { if (friendState && friendState.user) { cloudKm = Number(friendState.user.totalKm || 0); cloudRides = Number(friendState.user.totalRides || 0); } } catch (_) {}
+      const totalKm = Math.max(localTotalKm, cloudKm);
+      const ridesCount = Math.max(localRides, cloudRides);
 
       const levels = [
         { min: 0, name: '🌱 مبتدئ', nextMin: 50, nextName: '🚴 هاوٍ' },
@@ -5913,7 +5994,7 @@ ${trkpts}
 
     function updateRouteEstimatesCard(distKm) {
       const km = Number(distKm || 0);
-      const cal = Math.round(km * 35);
+      const cal = (typeof calculateMadarCalories === "function") ? calculateMadarCalories(km, state.speedKmh) : Math.round((km / 20) * 480);
       const water = Math.round(km * 45);
       const min20 = Math.round((km / 20) * 60);
       const min25 = Math.round((km / 25) * 60);
