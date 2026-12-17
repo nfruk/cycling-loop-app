@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -20,10 +20,11 @@
 // Console Web app registration (project madar-ebb8d). If it is null, the web
 // copy stays in guest mode exactly as before.
 window.__MADAR_WEB__ = true;
+window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && firebase.auth && firebase.auth(); var u = a && a.currentUser; return u ? u.getIdToken() : Promise.resolve(null); } catch(e){ return Promise.resolve(null); } };
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.5-beta-web';
+  var APP_VERSION = '8.6-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -842,7 +843,7 @@ window.__MADAR_WEB__ = true;
   window.__MADAR_WEB_ACCOUNTS__ = !!CONFIG;
 
   document.addEventListener('DOMContentLoaded', function () {
-    ['btn-watch-connect', 'btn-check-update', 'app-update-banner'].forEach(function (id) {
+    ['btn-watch-connect'].forEach(function (id) {
       var el = document.getElementById(id);
       if (el) el.style.display = 'none';
     });
@@ -1136,6 +1137,286 @@ window.__MADAR_WEB__ = true;
     @keyframes fadeSlideIn {
       from { opacity: 0.65; transform: translateY(4px); }
       to { opacity: 1; transform: translateY(0); }
+    }
+
+    /* ==================== Madar v8.6 — Liquid Glass Theme (Inspired, NOT copied) ==================== */
+    :root {
+      --md-bg: #04121f;
+      --md-bg-2: #06231c;
+      --md-glass: rgba(13, 38, 48, 0.55);
+      --md-glass-strong: rgba(10, 30, 40, 0.84);
+      --md-glass-border: rgba(125, 211, 252, 0.28);
+      --md-glass-highlight: rgba(255, 255, 255, 0.35);
+      --md-accent: #10b981;
+      --md-accent-2: #34d399;
+      --md-sky: #38bdf8;
+      --md-text: #f0fdf9;
+      --md-text-2: #b8c4d4;
+      --md-warn: #f59e0b;
+      --md-radius: 24px;
+      --md-radius-sm: 18px;
+      --md-blur: 14px;
+      --md-shadow: 0 10px 30px rgba(2, 6, 23, 0.45);
+    }
+
+    body.ui-v2 {
+      background-color: var(--md-bg) !important;
+      background-image:
+        radial-gradient(circle at 88% 8%, rgba(16, 185, 129, 0.16) 0%, transparent 42%),
+        radial-gradient(circle at 12% 86%, rgba(56, 189, 248, 0.12) 0%, transparent 40%),
+        linear-gradient(180deg, var(--md-bg) 0%, var(--md-bg-2) 100%) !important;
+      background-attachment: fixed !important;
+      color: var(--md-text) !important;
+      padding-bottom: calc(92px + env(safe-area-inset-bottom, 0px)) !important;
+    }
+
+    /* Primary top-level glass cards (<=8 visible concurrently for smooth mid-range Android perf) */
+    body.ui-v2 #main-header,
+    body.ui-v2 #home-bottom-card,
+    body.ui-v2 #app-update-banner,
+    body.ui-v2 #ride-summary-card,
+    body.ui-v2 #view-settings > div,
+    body.ui-v2 #view-ai > div,
+    body.ui-v2 #view-community > div:first-child {
+      background: var(--md-glass) !important;
+      backdrop-filter: blur(var(--md-blur)) saturate(1.2);
+      -webkit-backdrop-filter: blur(var(--md-blur)) saturate(1.2);
+      border: 1px solid var(--md-glass-border) !important;
+      border-radius: var(--md-radius) !important;
+      box-shadow:
+        inset 0 1px 0 var(--md-glass-highlight),
+        var(--md-shadow) !important;
+    }
+
+    /* Weather / status pills in header */
+    body.ui-v2 #weather-card,
+    body.ui-v2 #btn-wx-pill,
+    body.ui-v2 [id*="weather-pill"] {
+      background: var(--md-glass-strong) !important;
+      border: 1px solid var(--md-glass-border) !important;
+      border-radius: 999px !important;
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+    }
+
+    /* Map container: crisp glass frame, ZERO filter/dim on map tiles themselves */
+    body.ui-v2 #view-home #map-wrapper {
+      border-radius: var(--md-radius) !important;
+      border: 1px solid var(--md-glass-border) !important;
+      box-shadow:
+        inset 0 1px 0 var(--md-glass-highlight),
+        var(--md-shadow) !important;
+      overflow: hidden !important;
+    }
+    body.ui-v2 #map,
+    body.ui-v2 #mapbox-container {
+      filter: none !important;
+    }
+
+    /* Floating controls over map: strong opaque glass pills (no heavy blur over moving map) */
+    body.ui-v2 #map-wrapper button,
+    body.ui-v2 #btn-locate-me,
+    body.ui-v2 #btn-toggle-layers,
+    body.ui-v2 #btn-map-style-quick {
+      background: var(--md-glass-strong) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border: 1px solid var(--md-glass-border) !important;
+      color: var(--md-text) !important;
+      border-radius: 999px !important;
+    }
+
+    /* Long scrollable list cards & rows: semi-opaque WITHOUT per-row backdrop-filter for 60fps */
+    body.ui-v2 #history-list > *,
+    body.ui-v2 #leaderboard-list > *,
+    body.ui-v2 #adm-users-list > *,
+    body.ui-v2 #adm-fb-list > *,
+    body.ui-v2 #adm-rooms-list > *,
+    body.ui-v2 #steps-list > * {
+      background: var(--md-glass-strong) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border: 1px solid rgba(125, 211, 252, 0.16) !important;
+      border-radius: var(--md-radius-sm) !important;
+    }
+
+    /* Primary CTA buttons: solid emerald gradient, dark bold text, ONE controlled glow, >=52px touch */
+    body.ui-v2 #btn-generate,
+    body.ui-v2 #btn-start-ride {
+      min-height: 52px !important;
+      border-radius: 999px !important;
+      background: linear-gradient(135deg, var(--md-accent) 0%, var(--md-accent-2) 100%) !important;
+      color: #022c22 !important;
+      font-weight: 900 !important;
+      border: 1px solid rgba(255, 255, 255, 0.35) !important;
+      box-shadow:
+        inset 0 1px 0 rgba(255, 255, 255, 0.45),
+        0 8px 24px rgba(16, 185, 129, 0.32) !important;
+      transition: transform 0.16s ease, filter 0.16s ease !important;
+    }
+    body.ui-v2 #btn-generate:active,
+    body.ui-v2 #btn-start-ride:active {
+      transform: scale(0.985) !important;
+      filter: brightness(1.06);
+    }
+
+    /* Distance preset pills: glassy unselected, solid emerald dark-text selected */
+    body.ui-v2 .dist-preset,
+    body.ui-v2 .preset-btn {
+      border-radius: 999px !important;
+      background: rgba(13, 38, 48, 0.65) !important;
+      border: 1px solid var(--md-glass-border) !important;
+      color: var(--md-text) !important;
+      transition: background 0.16s ease, color 0.16s ease, transform 0.15s ease !important;
+    }
+    body.ui-v2 .dist-preset.bg-emerald-500,
+    body.ui-v2 .preset-btn.bg-emerald-500,
+    body.ui-v2 .dist-preset.active,
+    body.ui-v2 .preset-btn.active {
+      background: linear-gradient(135deg, var(--md-accent), var(--md-accent-2)) !important;
+      color: #022c22 !important;
+      border-color: rgba(255, 255, 255, 0.4) !important;
+      font-weight: 900 !important;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.28) !important;
+    }
+
+    /* Range slider thumb glow (only active control) */
+    body.ui-v2 input[type="range"]::-webkit-slider-thumb {
+      box-shadow: 0 0 12px rgba(52, 211, 153, 0.65) !important;
+    }
+    body.ui-v2 input[type="range"]::-moz-range-thumb {
+      box-shadow: 0 0 12px rgba(52, 211, 153, 0.65) !important;
+    }
+
+    /* Inputs: semi-opaque strong surface, crisp cyan focus ring */
+    body.ui-v2 input[type="text"],
+    body.ui-v2 input[type="number"],
+    body.ui-v2 input[type="password"],
+    body.ui-v2 input[type="email"],
+    body.ui-v2 select,
+    body.ui-v2 textarea {
+      background: var(--md-glass-strong) !important;
+      border: 1px solid rgba(125, 211, 252, 0.24) !important;
+      border-radius: 14px !important;
+      color: var(--md-text) !important;
+    }
+    body.ui-v2 input:focus,
+    body.ui-v2 select:focus,
+    body.ui-v2 textarea:focus {
+      outline: none !important;
+      border-color: var(--md-sky) !important;
+      box-shadow: 0 0 0 2px rgba(56, 189, 248, 0.35) !important;
+    }
+
+    /* Bottom Sheet: strong glass surface, stays above floating bottom nav */
+    body.ui-v2 #adv-options-sheet > div {
+      background: var(--md-glass-strong) !important;
+      border-top: 1px solid var(--md-glass-border) !important;
+      border-radius: 26px 26px 0 0 !important;
+      box-shadow: inset 0 1px 0 var(--md-glass-highlight), 0 -12px 32px rgba(2, 6, 23, 0.55) !important;
+    }
+
+    /* Floating Pill 5-Tab Bottom Navigation (Madar's 5 equal tabs, NO giant center button) */
+    body.ui-v2 #bottom-nav {
+      position: fixed !important;
+      bottom: max(10px, env(safe-area-inset-bottom, 0px)) !important;
+      left: 10px !important;
+      right: 10px !important;
+      z-index: 20000 !important;
+      pointer-events: auto !important;
+      border-radius: 999px !important;
+      background: rgba(10, 30, 40, 0.80) !important;
+      backdrop-filter: blur(var(--md-blur)) saturate(1.25) !important;
+      -webkit-backdrop-filter: blur(var(--md-blur)) saturate(1.25) !important;
+      border: 1px solid var(--md-glass-border) !important;
+      box-shadow:
+        inset 0 1px 0 var(--md-glass-highlight),
+        0 12px 30px rgba(2, 6, 23, 0.55) !important;
+      padding: 4px 6px !important;
+      overflow: hidden !important;
+    }
+    body.ui-v2 .nav-tab-btn {
+      min-height: 50px !important;
+      border-radius: 999px !important;
+      color: var(--md-text-2) !important;
+      font-size: 11px !important;
+      transition: color 0.16s ease, background 0.16s ease, transform 0.15s ease !important;
+    }
+    body.ui-v2 .nav-tab-btn.active {
+      color: #022c22 !important;
+      background: linear-gradient(135deg, var(--md-accent) 0%, var(--md-accent-2) 100%) !important;
+      font-weight: 800 !important;
+      box-shadow: 0 4px 14px rgba(16, 185, 129, 0.30) !important;
+    }
+    body.ui-v2 .nav-tab-btn.active .nav-dot {
+      opacity: 0 !important;
+    }
+
+    /* Fullscreen Ride HUD: maximum sunlight legibility, ZERO heavy blur over moving map */
+    body.ride-fullscreen #fs-top-hud,
+    body.ride-fullscreen #fs-bottom-hud {
+      background: rgba(6, 18, 28, 0.90) !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border: 1px solid var(--md-glass-border) !important;
+      border-radius: 20px !important;
+    }
+
+    /* Fallback when backdrop-filter is unsupported */
+    @supports not (backdrop-filter: blur(1px)) {
+      body.ui-v2 #main-header,
+      body.ui-v2 #home-bottom-card,
+      body.ui-v2 #app-update-banner,
+      body.ui-v2 #ride-summary-card,
+      body.ui-v2 #view-settings > div,
+      body.ui-v2 #view-ai > div,
+      body.ui-v2 #view-community > div:first-child,
+      body.ui-v2 #bottom-nav {
+        background: var(--md-glass-strong) !important;
+      }
+    }
+
+    /* High-clarity sunlight mode (user toggle in Settings) & reduced transparency */
+    body.ui-v2.high-clarity #main-header,
+    body.ui-v2.high-clarity #home-bottom-card,
+    body.ui-v2.high-clarity #app-update-banner,
+    body.ui-v2.high-clarity #ride-summary-card,
+    body.ui-v2.high-clarity #view-settings > div,
+    body.ui-v2.high-clarity #view-ai > div,
+    body.ui-v2.high-clarity #view-community > div:first-child,
+    body.ui-v2.high-clarity #bottom-nav {
+      background: #0a1924 !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border-color: rgba(148, 163, 184, 0.45) !important;
+      box-shadow: none !important;
+    }
+    body.ui-v2.high-clarity #btn-generate,
+    body.ui-v2.high-clarity #btn-start-ride,
+    body.ui-v2.high-clarity .nav-tab-btn.active {
+      box-shadow: none !important;
+    }
+
+    @media (prefers-reduced-transparency: reduce) {
+      body.ui-v2 #main-header,
+      body.ui-v2 #home-bottom-card,
+      body.ui-v2 #app-update-banner,
+      body.ui-v2 #ride-summary-card,
+      body.ui-v2 #view-settings > div,
+      body.ui-v2 #view-ai > div,
+      body.ui-v2 #view-community > div:first-child,
+      body.ui-v2 #bottom-nav {
+        background: var(--md-glass-strong) !important;
+        backdrop-filter: none !important;
+        -webkit-backdrop-filter: none !important;
+      }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      body.ui-v2 *,
+      body.ui-v2 *::before,
+      body.ui-v2 *::after {
+        transition-duration: 0.01ms !important;
+        animation-duration: 0.01ms !important;
+      }
     }
   </style>
 </head>
@@ -1462,7 +1743,11 @@ window.__MADAR_WEB__ = true;
         </button>
         <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
-          <span id="app-version-label" class="font-mono text-slate-400">v8.5</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v8.6</span>
+        </button>
+        <button id="btn-high-clarity" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-emerald-300 flex items-center justify-between gap-2 transition cursor-pointer">
+          <span class="flex items-center gap-1.5"><i data-lucide="sun" class="w-3.5 h-3.5"></i> وضع الوضوح العالي للشمس</span>
+          <span id="high-clarity-state" class="font-mono text-slate-300">مطفأ</span>
         </button>
         <!-- Hidden Developer-Only Location Picker (unlocked via 5 taps on version label or ?dev=1) -->
         <div id="dev-location-panel" class="hidden mt-2 bg-slate-950 border border-amber-500/40 rounded-xl p-3 space-y-2.5 text-[11px]">
@@ -5132,8 +5417,34 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.5';
-    const MADAR_BUILT_CODE = 80;
+    const MADAR_BUILT_VERSION = '8.6';
+    const MADAR_BUILT_CODE = 81;
+
+    // v8.6 Theme-only preference: optional high-clarity sunlight mode (removes glass blur/glow)
+    (function initMadarHighClarityToggle() {
+      const KEY = 'madar_high_clarity_v1';
+      const apply = (on) => {
+        document.body.classList.toggle('high-clarity', !!on);
+        const lbl = document.getElementById('high-clarity-state');
+        if (lbl) lbl.textContent = on ? 'مفعّل' : 'مطفأ';
+      };
+      const read = () => { try { return localStorage.getItem(KEY) === '1'; } catch (_) { return false; } };
+      const bind = () => {
+        apply(read());
+        const btn = document.getElementById('btn-high-clarity');
+        if (btn && !btn._hcBound) {
+          btn._hcBound = true;
+          btn.addEventListener('click', () => {
+            const next = !read();
+            try { localStorage.setItem(KEY, next ? '1' : '0'); } catch (_) {}
+            apply(next);
+            if (typeof showToast === 'function') showToast(next ? 'تم تفعيل وضع الوضوح العالي للشمس' : 'تم العودة إلى ثيم زجاج سائل', 'info');
+          });
+        }
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bind);
+      else setTimeout(bind, 120);
+    })();
 
     function escapeHtml(val) {
       return String(val ?? '')
