@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.3.1-web';
+  var APP_VERSION = '8.4-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -1455,8 +1455,27 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         </button>
         <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
-          <span id="app-version-label" class="font-mono text-slate-400">v5.0</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v8.4</span>
         </button>
+        <!-- Hidden Developer-Only Location Picker (unlocked via 5 taps on version label or ?dev=1) -->
+        <div id="dev-location-panel" class="hidden mt-2 bg-slate-950 border border-amber-500/40 rounded-xl p-3 space-y-2.5 text-[11px]">
+          <div class="flex items-center justify-between">
+            <span class="font-extrabold text-amber-300">وضع المطور: اختيار مدينة/نقطة بداية</span>
+            <button id="btn-dev-hide" type="button" class="text-[10px] text-slate-400 hover:text-white cursor-pointer">إخفاء</button>
+          </div>
+          <div class="flex gap-1.5">
+            <input id="dev-place-input" type="text" placeholder="ابحث عن مدينة أو مكان (مثال: جدة، الرياض)" class="flex-1 bg-slate-900 border border-slate-700 rounded-lg px-2.5 py-1.5 text-xs text-white placeholder-slate-500 outline-none" />
+            <button id="btn-dev-place-search" type="button" class="px-3 py-1.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-black text-xs cursor-pointer">بحث</button>
+          </div>
+          <div id="dev-place-results" class="hidden space-y-1 max-h-40 overflow-y-auto"></div>
+          <div class="flex flex-wrap gap-1.5 pt-1">
+            <button type="button" data-dev-city="21.3891,39.8579,مكة المكرمة" class="dev-city-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">مكة</button>
+            <button type="button" data-dev-city="21.5433,39.1728,جدة" class="dev-city-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">جدة</button>
+            <button type="button" data-dev-city="24.7136,46.6753,الرياض" class="dev-city-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">الرياض</button>
+            <button type="button" data-dev-city="26.4207,50.0888,الدمام" class="dev-city-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">الدمام</button>
+            <button type="button" data-dev-city="18.2164,42.5053,أبها" class="dev-city-btn px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer">أبها</button>
+          </div>
+        </div>
       </div>
 
       <!-- Ride Summary Card -->
@@ -2652,6 +2671,10 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         let colorIdx = 0;
         let segNum = 1;
         let layerIdx = 0;
+        let lastBadgePtMb = null;
+        const _routeKmMb = (routeData.distance || 0) / 1000;
+        const minBadgeSpacingMb = Math.min(300, Math.max(110, (_routeKmMb * 1000) / 22));
+        const minMarkerDistMb = minBadgeSpacingMb * 0.6;
         routeData.legs.forEach(leg => {
           (leg.steps || []).forEach(st => {
             if (st.geometry && st.geometry.coordinates && st.geometry.coordinates.length >= 2) {
@@ -2674,7 +2697,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
                   'line-opacity': 0.96
                 }
               });
-              if (st.distance > 25) {
+              if ((Number(st.distance)||0) >= minMarkerDistMb) {
                 const curSegRef = { segNum, layerId: sid, sourceId: sid, coords: st.geometry.coordinates, marker: null };
                 mbSegItems.push(curSegRef);
                 const coords = st.geometry.coordinates;
@@ -2699,14 +2722,20 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
                   const shifted = offsetLatLngByMeters(badgePt[1], badgePt[0], badgeBrg, lane * 6.5);
                   badgePt = [shifted[1], shifted[0]];
                 }
-                const el = document.createElement('div');
-                el.style.cssText = `min-width:30px;height:30px;padding:0 7px;border-radius:999px;background:${segColor};color:#fff;border:2.5px solid #020617;font-size:15px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.8);`;
-                el.textContent = segNum;
-                const mk = new sdk.Marker({ element: el }).setLngLat(badgePt).addTo(mbMap);
-                mbTurnMarkers.push(mk);
-                curSegRef.marker = mk;
-                segNum++;
-                colorIdx++;
+                const tooCloseMb = lastBadgePtMb && (haversineKm(lastBadgePtMb[1], lastBadgePtMb[0], badgePt[1], badgePt[0]) * 1000 < minBadgeSpacingMb);
+                if (!tooCloseMb) {
+                  const el = document.createElement('div');
+                  el.style.cssText = `min-width:16px;height:16px;padding:0 3px;border-radius:999px;background:${segColor};color:#fff;border:1px solid #020617;font-size:9px;font-weight:900;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,0.75);`;
+                  el.textContent = segNum;
+                  const mk = new sdk.Marker({ element: el }).setLngLat(badgePt).addTo(mbMap);
+                  mbTurnMarkers.push(mk);
+                  curSegRef.marker = mk;
+                  lastBadgePtMb = badgePt;
+                  segNum++;
+                  colorIdx++;
+                } else {
+                  curSegRef.segNum = Math.max(1, segNum - 1);
+                }
               } else {
                 mbSegItems.push({ segNum: Math.max(1, segNum - 1), layerId: sid, sourceId: sid, coords: st.geometry.coordinates, marker: null });
               }
@@ -2831,7 +2860,9 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
             if (state.ride.active && ev && ev.originalEvent) state.ride.followMap = false;
           });
           mbMap.on('click', (e) => {
-            if (!state.ride.active) setStartPoint(e.lngLat.lat, e.lngLat.lng);
+            if (state.ride.active) return;
+            updateStartPoint(e.lngLat.lat, e.lngLat.lng, 'نقطة محددة على الخريطة');
+            if (typeof showToast === 'function') showToast('تم تحديث نقطة البداية والنهاية', 'success');
           });
           mbMap.on('style.load', () => {
             try {
@@ -3101,6 +3132,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       if (typeof updateWeatherCard === 'function') updateWeatherCard(state.startLat, state.startLng);
       elStartLabel.textContent = label || 'موقع مخصص على الخريطة';
     }
+    window.setStartPoint = updateStartPoint;
 
     map.on('click', (e) => {
       if (state.ride.active) return;
@@ -3506,6 +3538,10 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         let colorIdx = 0;
         let segNum = 1;
         let cumDistM = 0;
+        let lastBadgePt = null;
+        const _routeKmLf = routeData.distance / 1000;
+        const minBadgeSpacingM = Math.min(300, Math.max(110, (_routeKmLf * 1000) / 22));
+        const minMarkerDistM = minBadgeSpacingM * 0.6;
         routeData.legs.forEach((leg) => {
           if (leg.steps) {
             leg.steps.forEach((st) => {
@@ -3529,8 +3565,8 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
                   opacity: 0.98,
                   lineJoin: 'round'
                 }).addTo(routeLayer);
-                if (st.distance > 25) {
-                  const offsetKm = Math.min(0.020, (st.distance / 1000) * 0.25);
+                if (stDistM >= minMarkerDistM) {
+                  const offsetKm = Math.min(0.020, (stDistM / 1000) * 0.25);
                   let badgePt = stLatLngs[0];
                   let walkedKm = 0;
                   for (let k = 0; k < stLatLngs.length - 1; k++) {
@@ -3545,16 +3581,38 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
                     walkedKm += segLen;
                     badgePt = b;
                   }
-                  const numIcon = L.divIcon({
-                    className: 'seg-num-badge',
-                    html: `<div style="min-width:30px;height:30px;padding:0 7px;border-radius:999px;background:${segColor};color:#ffffff;border:2.5px solid #020617;font-size:15px;font-weight:900;display:flex;align-items:center;justify-content:center;box-shadow:0 2px 8px rgba(0,0,0,0.8);">${segNum}</div>`,
-                    iconSize: [30, 30],
-                    iconAnchor: [15, 15]
-                  });
-                  const lfMarker = L.marker(badgePt, { icon: numIcon, interactive: false, zIndexOffset: 250 }).addTo(routeArrowsLayer);
-                  routeSegments.push({ segNum, segColor, coords: stLatLngs, rawCoords: rawLatLngs, cumStartM: segStartM, cumEndM: cumDistM, name: translateManeuver(st), lfCasing, lfPoly, lfMarker });
-                  segNum++;
-                  colorIdx++;
+                  const tooClose = lastBadgePt && (haversineKm(lastBadgePt[0], lastBadgePt[1], badgePt[0], badgePt[1]) * 1000 < minBadgeSpacingM);
+                  if (!tooClose) {
+                    const numIcon = L.divIcon({
+                      className: 'seg-num-badge',
+                      html: `<div style="min-width:16px;height:16px;padding:0 3px;border-radius:999px;background:${segColor};color:#ffffff;border:1px solid #020617;font-size:9px;font-weight:900;line-height:1;display:flex;align-items:center;justify-content:center;box-shadow:0 1px 3px rgba(0,0,0,0.75);">${segNum}</div>`,
+                      iconSize: [16, 16],
+                      iconAnchor: [8, 8]
+                    });
+                    const lfMarker = L.marker(badgePt, { icon: numIcon, interactive: false, zIndexOffset: 250 }).addTo(routeArrowsLayer);
+                    const distStr = stDistM >= 1000 ? `${(stDistM / 1000).toFixed(2)} كم` : `${Math.round(stDistM)} م`;
+                    const loc = st.maneuver && st.maneuver.location ? [st.maneuver.location[1], st.maneuver.location[0]] : badgePt;
+                    routeSegments.push({
+                      segNum,
+                      segColor,
+                      coords: stLatLngs,
+                      rawCoords: rawLatLngs,
+                      cumStartM: segStartM,
+                      cumEndM: cumDistM,
+                      distM: stDistM,
+                      distStr,
+                      loc,
+                      modifier: st.maneuver ? (st.maneuver.modifier || '') : '',
+                      type: st.maneuver ? (st.maneuver.type || '') : '',
+                      name: translateManeuver(st),
+                      lfCasing,
+                      lfPoly,
+                      lfMarker
+                    });
+                    lastBadgePt = badgePt;
+                    segNum++;
+                    colorIdx++;
+                  }
                 }
                 drewStepColors = true;
               }
@@ -3645,24 +3703,17 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       updateStatsDisplay(distanceKm);
       if (typeof updateRouteEstimatesCard === 'function') updateRouteEstimatesCard(distanceKm);
 
-      const steps = [];
-      if (routeData.legs) {
-        let stepCumM = 0;
-        routeData.legs.forEach((leg) => {
-          if (leg.steps) {
-            leg.steps.forEach((s) => {
-              const sDist = Number(s.distance) || 0;
-              if (sDist > 15 || (s.maneuver && s.maneuver.type === 'arrive')) {
-                const name = translateManeuver(s);
-                const distStr = sDist >= 1000 ? `${(sDist / 1000).toFixed(2)} كم` : `${Math.round(sDist)} م`;
-                const loc = s.maneuver && s.maneuver.location ? [s.maneuver.location[1], s.maneuver.location[0]] : null;
-                steps.push({ name, distStr, loc, cumM: stepCumM, endM: stepCumM + sDist, modifier: s.maneuver ? (s.maneuver.modifier || '') : '', type: s.maneuver ? (s.maneuver.type || '') : '' });
-              }
-              stepCumM += sDist;
-            });
-          }
-        });
-      }
+      // Unified single source of truth: steps list matches numbered map markers 1:1
+      const steps = routeSegments.map(seg => ({
+        segNum: seg.segNum,
+        name: seg.name,
+        distStr: seg.distStr || '',
+        loc: seg.loc || null,
+        cumM: seg.cumStartM,
+        endM: seg.cumEndM,
+        modifier: seg.modifier || '',
+        type: seg.type || ''
+      }));
 
       state.currentRoute = { coords: latLngs, waypoints, distanceKm, steps, segments: routeSegments };
       elBtnGpx.disabled = false;
@@ -3735,6 +3786,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       const overlap = state.noOverlapLoop ? computeRouteOverlapScore(route) : 0;
 
       let uturns = 0;
+      let tunnels = 0;
       let serviceSteps = 0;
       let majorSteps = 0;
       const legs = route.legs || [];
@@ -3744,6 +3796,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
           if (mod === 'uturn') uturns++;
           const ref = (s.ref || '').toString();
           const name = (s.name || '').toString();
+          if (/نفق|tunnel|underpass/i.test(name) || /tunnel|underpass/i.test(ref)) tunnels++;
           if (state.preferServiceRoads && (name.includes('خدمة') || name.toLowerCase().includes('service') || s.driving_side)) {
             serviceSteps++;
           }
@@ -3770,20 +3823,28 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         }
       }
 
-      // Diversity check against most recent ride
+      // Diversity check against last 3 rides to avoid repeating the same loop
       let diversityPenalty = 0;
-      if (state.history && state.history[0] && Array.isArray(state.history[0].coords) && state.history[0].coords.length > 4 && coords.length > 4) {
-        const hMid = state.history[0].coords[Math.floor(state.history[0].coords.length / 2)];
+      if (state.history && state.history.length > 0 && coords.length > 4) {
         const cMid = coords[Math.floor(coords.length / 2)];
-        if (haversineKm(hMid[0], hMid[1], cMid[1], cMid[0]) < 0.25) diversityPenalty = 5;
+        for (const h of state.history.slice(0, 3)) {
+          if (h && Array.isArray(h.coords) && h.coords.length > 4) {
+            const hMid = h.coords[Math.floor(h.coords.length / 2)];
+            if (haversineKm(hMid[0], hMid[1], cMid[1], cMid[0]) < 0.35) {
+              diversityPenalty += 18;
+              break;
+            }
+          }
+        }
       }
 
-      const distPenalty = errRatio * 140;
-      const overlapPenalty = overlap * 1.6;
-      const uturnPenalty = uturns * 6;
+      const distPenalty = errRatio * 260;
+      const overlapPenalty = overlap * 2.8;
+      const uturnPenalty = uturns * 12;
+      const tunnelPenalty = tunnels * 14;
       const serviceBonus = Math.min(8, serviceSteps * 0.5);
-      const totalScore = distPenalty + overlapPenalty + uturnPenalty + fbAdjust + diversityPenalty - serviceBonus;
-      return { totalScore, distKm, errRatio, uturns, overlap, fbAdjust };
+      const totalScore = distPenalty + overlapPenalty + uturnPenalty + tunnelPenalty + fbAdjust + diversityPenalty - serviceBonus;
+      return { totalScore, distKm, errRatio, uturns, tunnels, overlap, fbAdjust };
     }
 
     function setGenProgress(msg) {
@@ -3812,7 +3873,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       elBtnGenerate.disabled = true;
       elSummaryCard.classList.add('hidden');
       const startMs = Date.now();
-      const BUDGET_MS = 15000;
+      const BUDGET_MS = 17000;
 
       try {
         const baseAngle = (typeof forcedBaseAngle === 'number') ? forcedBaseAngle : Math.random() * 2 * Math.PI;
@@ -3826,7 +3887,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         for (let a = 0; a < dirCount; a++) {
           const ang = baseAngle + a * ((2 * Math.PI) / dirCount);
           const seed = baseSeed + a * 9973;
-          const initScale = state.targetKm <= 12 ? 0.85 : 1.0;
+          const initScale = state.targetKm <= 5 ? 0.72 : (state.targetKm <= 12 ? 0.85 : 1.0);
           let wps = generateLoopWaypoints(state.startLat, state.startLng, state.targetKm, state.numWaypoints, initScale, ang, seed);
           candidates.push({ ang, seed, wps, scale: initScale });
         }
@@ -3858,14 +3919,14 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
           if (best.sc.errRatio <= 0.03) break;
 
           let curScale = cand.scale || 1.0;
-          let lowScale = 0.15;
-          let highScale = 3.2;
+          let lowScale = 0.12;
+          let highScale = 3.0;
           let curDist = cand.sc.distKm;
 
           for (let pass = 1; pass <= 8; pass++) {
             if (genAbortFlag || (Date.now() - startMs) > BUDGET_MS) break;
             const errRatio = Math.abs(curDist - state.targetKm) / state.targetKm;
-            if (errRatio <= 0.03 || (errRatio <= 0.05 && pass >= 2)) break;
+            if (errRatio <= 0.03 || (errRatio <= 0.045 && pass >= 3)) break;
 
             attemptCounter++;
             setGenProgress(`أبحث عن مسار ${state.targetKm} كم… المحاولة ${attemptCounter}`);
@@ -4369,6 +4430,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       updateCompletedSegmentsVisibility(0);
       riddenLayer.setStyle({ opacity: 0.95 });
       if (nextTurnMarker) { map.removeLayer(nextTurnMarker); nextTurnMarker = null; }
+      if (riderMarker) { try { map.removeLayer(riderMarker); } catch (_) {} riderMarker = null; }
       state.ride.watchId = null;
 
       state.currentBearing = 0;
@@ -4401,29 +4463,49 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
           <div class="font-extrabold text-amber-400 text-sm mt-0.5">${calories}</div>
         </div>
       `;
-      window.lastCompletedRide = { km: covered, secs, calories, coords: (state.currentRoute && state.currentRoute.coords) || [] };
+      const isSimPreview = !!state.ride.simulating;
+      const summaryHeading = elSummaryCard ? elSummaryCard.querySelector('h2') : null;
+      const btnShareAch = document.getElementById('btn-share-achievement');
+      const btnShareApp = document.getElementById('btn-share-app-summary');
+
+      if (isSimPreview) {
+        if (summaryHeading) {
+          summaryHeading.className = 'text-sm font-extrabold text-amber-400 flex items-center gap-1.5';
+          summaryHeading.textContent = 'انتهت المعاينة الحية — لم تُحفظ كرحلة';
+        }
+        elSummaryCard.className = 'bg-slate-900 border border-amber-500/50 rounded-2xl p-4 shadow-lg space-y-3';
+        if (btnShareAch) btnShareAch.classList.add('hidden');
+        if (btnShareApp) btnShareApp.classList.add('hidden');
+      } else {
+        if (summaryHeading) {
+          summaryHeading.className = 'text-sm font-extrabold text-emerald-400 flex items-center gap-1.5';
+          summaryHeading.innerHTML = '<i data-lucide="award" class="w-5 h-5"></i> ملخص الرحلة المكتملة';
+          if (typeof lucide !== 'undefined' && lucide.createIcons) lucide.createIcons();
+        }
+        elSummaryCard.className = 'bg-slate-900 border border-emerald-500/50 rounded-2xl p-4 shadow-lg space-y-3';
+        if (btnShareAch) btnShareAch.classList.remove('hidden');
+        if (btnShareApp) btnShareApp.classList.remove('hidden');
+        window.lastCompletedRide = { km: covered, secs, calories, coords: (state.currentRoute && state.currentRoute.coords) || [] };
+      }
+
       elSummaryCard.classList.remove('hidden');
-      speakArabic('تم إكمال الرحلة بنجاح');
+      speakArabic(isSimPreview ? 'انتهت المعاينة الحية' : 'تم إكمال الرحلة بنجاح');
 
       setTimeout(() => {
         try { if (typeof window._fitAllRouteMaps === 'function') window._fitAllRouteMaps(false); } catch (_) {}
       }, 280);
-      if (state.ride.simulating) {
+      if (isSimPreview) {
         state.ride.simulating = false;
         if (typeof showToast === 'function') showToast('انتهت المعاينة الحية — لم تُحفظ كرحلة ولم تُحتسب في الإحصائيات', 'info');
-        const btnShareSim = elSummaryCard ? elSummaryCard.querySelector('#btn-share-ride, [id*="share"]') : null;
-        if (btnShareSim) btnShareSim.classList.add('hidden');
         return;
       }
       const isTinyTrial = (covered < 0.1 && secs < 120);
       if (isTinyTrial) {
         if (typeof showToast === 'function') showToast('رحلة قصيرة جداً (< 0.1 كم / دقيقتين) — لم تُحفظ في الإحصائيات أو المتصدرين', 'info');
-        const btnShareSummary = elSummaryCard ? elSummaryCard.querySelector('#btn-share-ride, [id*="share"]') : null;
-        if (btnShareSummary) btnShareSummary.classList.add('hidden');
+        if (btnShareAch) btnShareAch.classList.add('hidden');
+        if (btnShareApp) btnShareApp.classList.add('hidden');
         return;
       }
-      const _btnShareOk = elSummaryCard ? elSummaryCard.querySelector('#btn-share-ride, [id*="share"]') : null;
-      if (_btnShareOk) _btnShareOk.classList.remove('hidden');
       if (typeof syncUserStatsToCloud === 'function') syncUserStatsToCloud(covered);
       const rideId = 'ride_' + Date.now();
       const avgSpd = secs > 0 ? Number(((covered / secs) * 3600).toFixed(1)) : 0;
@@ -5043,8 +5125,122 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.3.1';
-    const MADAR_BUILT_CODE = 78;
+    const MADAR_BUILT_VERSION = '8.4';
+    const MADAR_BUILT_CODE = 79;
+
+    // Hidden Developer Mode (city/place start picker without GPS) — never shown to regular users
+    (function initHiddenDevLocationPicker() {
+      const DEV_KEY = 'madar_dev_mode_v1';
+      let urlDev = null;
+      try {
+        const sp = new URLSearchParams(window.location.search || '');
+        if (sp.get('dev') === '1') { localStorage.setItem(DEV_KEY, '1'); urlDev = true; }
+        else if (sp.get('dev') === '0') { localStorage.removeItem(DEV_KEY); urlDev = false; }
+      } catch (_) {}
+
+      const isDevEnabled = () => {
+        if (urlDev === true) return true;
+        if (urlDev === false) return false;
+        try { return localStorage.getItem(DEV_KEY) === '1'; } catch (_) { return false; }
+      };
+
+      const applyDevPanelVisibility = () => {
+        const panel = document.getElementById('dev-location-panel');
+        if (!panel) return;
+        // v8.4 beta fix: panel was trapped in hidden #planner-column (same trap as developer accounts)
+        const settingsView = document.getElementById('view-settings');
+        if (settingsView && panel.closest('#planner-column')) settingsView.appendChild(panel);
+        const on = isDevEnabled();
+        panel.classList.toggle('hidden', !on);
+        panel.style.display = on ? 'block' : 'none';
+      };
+
+      let tapCount = 0;
+      let tapTimer = null;
+      const bindDevUnlock = () => {
+        applyDevPanelVisibility();
+        const verEl = document.getElementById('app-version-label');
+        if (verEl && !verEl._devBound) {
+          verEl._devBound = true;
+          verEl.addEventListener('click', (ev) => {
+            tapCount++;
+            clearTimeout(tapTimer);
+            tapTimer = setTimeout(() => { tapCount = 0; }, 2600);
+            if (tapCount >= 5) {
+              ev.preventDefault();
+              ev.stopPropagation();
+              tapCount = 0;
+              try { localStorage.setItem(DEV_KEY, '1'); } catch (_) {}
+              applyDevPanelVisibility();
+              if (typeof showToast === 'function') showToast('تم تفعيل وضع المطور لاختيار المدينة', 'info');
+            }
+          });
+        }
+        document.getElementById('btn-dev-hide')?.addEventListener('click', () => {
+          try { localStorage.removeItem(DEV_KEY); } catch (_) {}
+          applyDevPanelVisibility();
+          if (typeof showToast === 'function') showToast('تم إخفاء وضع المطور', 'info');
+        });
+        document.querySelectorAll('.dev-city-btn').forEach(btn => {
+          btn.addEventListener('click', () => {
+            const parts = (btn.getAttribute('data-dev-city') || '').split(',');
+            if (parts.length < 3) return;
+            const lat = parseFloat(parts[0]);
+            const lng = parseFloat(parts[1]);
+            const name = parts.slice(2).join(',');
+            if (!isNaN(lat) && !isNaN(lng) && typeof updateStartPoint === 'function') {
+              updateStartPoint(lat, lng, `مطور: ${name}`);
+              try { map.setView([lat, lng], 14); } catch (_) {}
+              if (typeof mbMap !== 'undefined' && mbMap) { try { mbMap.easeTo({ center: [lng, lat], zoom: 14, duration: 400 }); } catch (_) {} }
+              if (typeof showToast === 'function') showToast(`تم نقل البداية إلى ${name}`, 'success');
+            }
+          });
+        });
+        const btnSearch = document.getElementById('btn-dev-place-search');
+        const inputEl = document.getElementById('dev-place-input');
+        const resEl = document.getElementById('dev-place-results');
+        const runSearch = async () => {
+          const q = (inputEl?.value || '').trim();
+          if (!q || !resEl) return;
+          resEl.classList.remove('hidden');
+          resEl.innerHTML = '<div class="text-slate-400 px-2 py-1">جاري البحث…</div>';
+          try {
+            const url = `https://nominatim.openstreetmap.org/search?format=json&limit=5&accept-language=ar&q=${encodeURIComponent(q)}`;
+            const resp = await fetch(url);
+            if (!resp.ok) throw new Error('HTTP ' + resp.status);
+            const items = await resp.json();
+            if (!Array.isArray(items) || items.length === 0) {
+              resEl.innerHTML = '<div class="text-amber-300 px-2 py-1">لم يُعثر على نتائج مطابقة</div>';
+              return;
+            }
+            resEl.innerHTML = items.map((it, idx) =>
+              `<button type="button" data-idx="${idx}" class="w-full text-right px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 cursor-pointer truncate">${(it.display_name || q).slice(0, 65)}</button>`
+            ).join('');
+            resEl.querySelectorAll('button[data-idx]').forEach(b => {
+              b.addEventListener('click', () => {
+                const chosen = items[Number(b.getAttribute('data-idx'))];
+                const lat = parseFloat(chosen.lat);
+                const lng = parseFloat(chosen.lon);
+                const label = (chosen.name || chosen.display_name || q).slice(0, 38);
+                if (!isNaN(lat) && !isNaN(lng) && typeof updateStartPoint === 'function') {
+                  updateStartPoint(lat, lng, `مطور: ${label}`);
+                  try { map.setView([lat, lng], 14); } catch (_) {}
+                  if (typeof mbMap !== 'undefined' && mbMap) { try { mbMap.easeTo({ center: [lng, lat], zoom: 14, duration: 400 }); } catch (_) {} }
+                  resEl.classList.add('hidden');
+                  if (typeof showToast === 'function') showToast(`تم نقل البداية إلى ${label}`, 'success');
+                }
+              });
+            });
+          } catch (_) {
+            resEl.innerHTML = '<div class="text-rose-300 px-2 py-1">تعذّر الاتصال بخدمة البحث</div>';
+          }
+        };
+        btnSearch?.addEventListener('click', runSearch);
+        inputEl?.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } });
+      };
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', bindDevUnlock);
+      else setTimeout(bindDevUnlock, 200);
+    })();
     let pendingUpdateApkUrl = '';
     let pendingUpdateVersion = '';
     let isWebReloadUpdate = false;
@@ -6626,22 +6822,43 @@ ${trkpts}
         if (res.ok) sessionStorage.setItem(flagKey, '1');
       } catch (_) {}
     }
-    async function madarAuthHeaders() {
+    let _madarNativeIdTokenResolve = null;
+    window.onFirebaseIdTokenReady = function(token) {
+      if (_madarNativeIdTokenResolve) {
+        const fn = _madarNativeIdTokenResolve;
+        _madarNativeIdTokenResolve = null;
+        fn(typeof token === 'string' && token.trim() ? token.trim() : '');
+      }
+    };
+    async function getNativeFirebaseIdToken() {
       try {
         if (typeof window.__MADAR_GET_ID_TOKEN__ === 'function') {
           const t = await window.__MADAR_GET_ID_TOKEN__();
-          if (t) return { 'Authorization': 'Bearer ' + t };
+          if (t) return t;
+        }
+        if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.getFirebaseIdToken === 'function') {
+          const direct = window.AndroidBleBridge.getFirebaseIdToken();
+          if (typeof direct === 'string' && direct.trim()) return direct.trim();
+          return await new Promise((resolve) => {
+            _madarNativeIdTokenResolve = resolve;
+            setTimeout(() => {
+              if (_madarNativeIdTokenResolve) { _madarNativeIdTokenResolve = null; resolve(''); }
+            }, 3000);
+          });
         }
       } catch (_) {}
-      return {};
+      return '';
     }
     async function fetchOwnerPresenceAndVisits() {
       try {
         const now = Date.now();
-        const authH = await madarAuthHeaders();
+        const idToken = await getNativeFirebaseIdToken();
+        const reqOpts = idToken
+          ? { cache: 'no-store', headers: { 'Authorization': `Bearer ${idToken}` } }
+          : { cache: 'no-store' };
         const [pRes, vRes] = await Promise.all([
-          fetch(`${MADAR_FS_BASE}/presence?pageSize=200`, { cache: 'no-store', headers: authH }),
-          fetch(`${MADAR_FS_BASE}/dailyVisits?pageSize=300`, { cache: 'no-store', headers: authH })
+          fetch(`${MADAR_FS_BASE}/presence?pageSize=200`, reqOpts),
+          fetch(`${MADAR_FS_BASE}/dailyVisits?pageSize=300`, reqOpts)
         ]);
         if (pRes.ok) {
           const pd = await pRes.json();
@@ -7549,6 +7766,8 @@ ${trkpts}
         });
         const socialAccCard = Array.from(document.querySelectorAll('#planner-column > div')).find(d => d.textContent.includes('حسابات المطور') || d.textContent.includes('admanxa') || d.textContent.includes('nfruk'));
         if (socialAccCard) views.settings.appendChild(socialAccCard);
+        const devPanel = document.getElementById('dev-location-panel');
+        if (devPanel) views.settings.appendChild(devPanel); // v8.4 beta fix: rescue from hidden planner-column; stays hidden unless dev mode
       } catch (_) {}
 
       document.getElementById('btn-home-quick-ai')?.addEventListener('click', () => window.switchMainNav('ai'));
