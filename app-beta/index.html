@@ -20,10 +20,11 @@
 // Console Web app registration (project madar-ebb8d). If it is null, the web
 // copy stays in guest mode exactly as before.
 window.__MADAR_WEB__ = true;
+window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && firebase.auth && firebase.auth(); var u = a && a.currentUser; return u ? u.getIdToken() : Promise.resolve(null); } catch(e){ return Promise.resolve(null); } };
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.2-beta-web';
+  var APP_VERSION = '8.3.1-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -1246,7 +1247,7 @@ window.__MADAR_WEB__ = true;
                 <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_10px_#34d399]"></span>
                 <span>مواجهة السير</span>
               </div>
-              <span id="live-seg-badge" class="hidden text-sm sm:text-base font-black px-3.5 py-1 rounded-full text-white border-2 border-white/45 shadow-lg">الخط 1</span>
+              <span id="live-seg-badge" class="hidden text-sm sm:text-base font-black px-3.5 py-1 rounded-full text-white border-2 border-white/45 shadow-lg">الخطوة 1</span>
               <span id="fs-friend-pill" class="hidden text-xs sm:text-sm font-black px-3 py-1 rounded-full bg-orange-500/25 text-orange-200 border border-orange-400/50 shadow flex items-center gap-1.5"><i data-lucide="users" class="w-3.5 h-3.5 text-orange-300"></i><span id="fs-friend-pill-text">متصل</span></span>
             </div>
 
@@ -1974,6 +1975,23 @@ window.__MADAR_WEB__ = true;
             <div class="bg-slate-950/75 border border-white/10 rounded-xl p-2">
               <div class="text-white/60">الغرف النشطة</div>
               <div id="adm-stat-rooms" class="font-mono font-black text-sky-300 text-sm">—</div>
+            </div>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center text-[11px]">
+            <div class="bg-slate-950/75 border border-emerald-400/30 rounded-xl p-2">
+              <div class="text-white/60">متصل الآن</div>
+              <div id="adm-stat-online" class="font-mono font-black text-emerald-300 text-sm">—</div>
+              <div id="adm-stat-online-sub" class="text-[9px] text-white/45 mt-0.5">تطبيق / ويب</div>
+            </div>
+            <div class="bg-slate-950/75 border border-sky-400/30 rounded-xl p-2">
+              <div class="text-white/60">زيارات اليوم</div>
+              <div id="adm-stat-visits-day" class="font-mono font-black text-sky-300 text-sm">—</div>
+              <div id="adm-stat-visits-day-sub" class="text-[9px] text-white/45 mt-0.5">تطبيق / ويب</div>
+            </div>
+            <div class="bg-slate-950/75 border border-indigo-400/30 rounded-xl p-2">
+              <div class="text-white/60">زيارات الأسبوع</div>
+              <div id="adm-stat-visits-week" class="font-mono font-black text-indigo-300 text-sm">—</div>
+              <div id="adm-stat-visits-week-sub" class="text-[9px] text-white/45 mt-0.5">تطبيق / ويب</div>
             </div>
           </div>
           <div class="bg-slate-950/75 border border-white/10 rounded-xl px-3 py-2 flex items-center justify-between text-xs">
@@ -3450,7 +3468,9 @@ window.__MADAR_WEB__ = true;
       const m = step.maneuver || {};
       const mod = m.modifier || '';
       const type = m.type || '';
-      const road = step.name ? ` إلى ${step.name}` : '';
+      const rawRoad = String(step.name || '').trim();
+      const shortRoad = rawRoad.length > 38 ? rawRoad.slice(0, 36).trim() + '…' : rawRoad;
+      const road = shortRoad ? ` إلى ${shortRoad}` : '';
       if (type === 'arrive') return 'وصلت إلى نقطة النهاية!';
       if (type === 'depart') return `انطلق${road}`;
       if (mod.includes('right')) return `اتجه يميناً${road}`;
@@ -3592,7 +3612,7 @@ window.__MADAR_WEB__ = true;
       });
 
       // Fit the full route on BOTH MapLibre (WebGL 3D) AND Leaflet so the whole loop is visible right after generation
-      const _fitAllRouteMaps = (animateNow) => {
+      const _fitAllRouteMaps = window._fitAllRouteMaps = (animateNow) => {
         try {
           if (typeof mbMap !== 'undefined' && mbMap && typeof isVector3DActive === 'function' && isVector3DActive() && latLngs.length >= 2) {
             if (mbMap.resize) mbMap.resize();
@@ -4123,7 +4143,7 @@ window.__MADAR_WEB__ = true;
         const activeSeg = segs[curSi];
         if (activeSeg) {
           elSegBadge.classList.remove('hidden');
-          elSegBadge.textContent = `الخط ${activeSeg.segNum} / ${segs.length}`;
+          elSegBadge.textContent = `الخطوة ${activeSeg.segNum} / ${segs.length}`;
           elSegBadge.style.backgroundColor = activeSeg.segColor;
           updateCompletedSegmentsVisibility(activeSeg.segNum, lat, lng);
         }
@@ -4385,6 +4405,16 @@ window.__MADAR_WEB__ = true;
       elSummaryCard.classList.remove('hidden');
       speakArabic('تم إكمال الرحلة بنجاح');
 
+      setTimeout(() => {
+        try { if (typeof window._fitAllRouteMaps === 'function') window._fitAllRouteMaps(false); } catch (_) {}
+      }, 280);
+      if (state.ride.simulating) {
+        state.ride.simulating = false;
+        if (typeof showToast === 'function') showToast('انتهت المعاينة الحية — لم تُحفظ كرحلة ولم تُحتسب في الإحصائيات', 'info');
+        const btnShareSim = elSummaryCard ? elSummaryCard.querySelector('#btn-share-ride, [id*="share"]') : null;
+        if (btnShareSim) btnShareSim.classList.add('hidden');
+        return;
+      }
       const isTinyTrial = (covered < 0.1 && secs < 120);
       if (isTinyTrial) {
         if (typeof showToast === 'function') showToast('رحلة قصيرة جداً (< 0.1 كم / دقيقتين) — لم تُحفظ في الإحصائيات أو المتصدرين', 'info');
@@ -4799,7 +4829,7 @@ ${trkpts}
       if (!routeObj || !routeObj.steps) return null;
       let uturns = 0;
       let sharpTurns = 0;
-      let totalSteps = routeObj.steps.length;
+      let totalSteps = (routeObj.segments && routeObj.segments.length > 0) ? routeObj.segments.length : routeObj.steps.length;
       routeObj.steps.forEach(s => {
         const m = (s.modifier || '').toLowerCase();
         if (m === 'uturn') uturns++;
@@ -5013,8 +5043,8 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.2';
-    const MADAR_BUILT_CODE = 76;
+    const MADAR_BUILT_VERSION = '8.3.1';
+    const MADAR_BUILT_CODE = 78;
     let pendingUpdateApkUrl = '';
     let pendingUpdateVersion = '';
     let isWebReloadUpdate = false;
@@ -6530,10 +6560,137 @@ ${trkpts}
     document.getElementById('tab-social-admin')?.addEventListener('click', () => switchSocialTab('admin'));
 
     let admHighlightRideId = '';
+    // --- Free Owner Presence & Visits Analytics (No Blaze / No Location / No Extra PII) ---
+    const MADAR_FS_BASE = 'https://firestore.googleapis.com/v1/projects/madar-ebb8d/databases/(default)/documents';
+    function getMadarPlatform() {
+      if (window.__MADAR_WEB__) return 'web';
+      return (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.getAppVersion === 'function') ? 'app' : 'web';
+    }
+    function getMadarSessionId() {
+      try {
+        let sid = sessionStorage.getItem('madar_sess_id');
+        if (!sid) {
+          sid = 's_' + Math.random().toString(36).slice(2, 10) + '_' + Date.now().toString(36);
+          sessionStorage.setItem('madar_sess_id', sid);
+        }
+        return sid;
+      } catch (_) {
+        return 's_' + Date.now().toString(36);
+      }
+    }
+    function madarTodayKey() {
+      const d = new Date();
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`;
+    }
+    async function sendMadarPresenceBeat() {
+      try {
+        const sid = getMadarSessionId();
+        const plat = getMadarPlatform();
+        const now = Date.now();
+        const uname = (typeof friendState !== 'undefined' && friendState.user && friendState.user.username) ? String(friendState.user.username) : '';
+        await fetch(`${MADAR_FS_BASE}/presence/${encodeURIComponent(sid)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fields: {
+              platform: { stringValue: plat },
+              isGuest: { booleanValue: !uname },
+              username: { stringValue: uname },
+              lastSeenMs: { integerValue: String(now) },
+              expiresAtMs: { integerValue: String(now + 120000) }
+            }
+          })
+        });
+      } catch (_) {}
+    }
+    async function recordMadarDailyVisitOnce() {
+      try {
+        const day = madarTodayKey();
+        const flagKey = 'madar_visit_counted_' + day;
+        if (sessionStorage.getItem(flagKey) === '1') return;
+        const sid = getMadarSessionId();
+        const plat = getMadarPlatform();
+        const isGuest = !(typeof friendState !== 'undefined' && friendState.user && friendState.user.username);
+        const res = await fetch(`${MADAR_FS_BASE}/dailyVisits/${encodeURIComponent(day + '_' + sid)}`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            fields: {
+              day: { stringValue: day },
+              platform: { stringValue: plat },
+              isGuest: { booleanValue: isGuest },
+              createdAtMs: { integerValue: String(Date.now()) }
+            }
+          })
+        });
+        if (res.ok) sessionStorage.setItem(flagKey, '1');
+      } catch (_) {}
+    }
+    async function madarAuthHeaders() {
+      try {
+        if (typeof window.__MADAR_GET_ID_TOKEN__ === 'function') {
+          const t = await window.__MADAR_GET_ID_TOKEN__();
+          if (t) return { 'Authorization': 'Bearer ' + t };
+        }
+      } catch (_) {}
+      return {};
+    }
+    async function fetchOwnerPresenceAndVisits() {
+      try {
+        const now = Date.now();
+        const authH = await madarAuthHeaders();
+        const [pRes, vRes] = await Promise.all([
+          fetch(`${MADAR_FS_BASE}/presence?pageSize=200`, { cache: 'no-store', headers: authH }),
+          fetch(`${MADAR_FS_BASE}/dailyVisits?pageSize=300`, { cache: 'no-store', headers: authH })
+        ]);
+        if (pRes.ok) {
+          const pd = await pRes.json();
+          let appOn = 0, webOn = 0;
+          (pd.documents || []).forEach(doc => {
+            const f = doc.fields || {};
+            const exp = Number((f.expiresAtMs && f.expiresAtMs.integerValue) || 0);
+            if (exp > now) {
+              const p = f.platform && f.platform.stringValue;
+              if (p === 'app') appOn++; else webOn++;
+            }
+          });
+          const elO = document.getElementById('adm-stat-online');
+          const elOS = document.getElementById('adm-stat-online-sub');
+          if (elO) elO.textContent = String(appOn + webOn);
+          if (elOS) elOS.textContent = `تطبيق ${appOn} • ويب ${webOn}`;
+        }
+        if (vRes.ok) {
+          const vd = await vRes.json();
+          const today = madarTodayKey();
+          const weekAgo = now - 7 * 24 * 60 * 60 * 1000;
+          let dApp = 0, dWeb = 0, wApp = 0, wWeb = 0;
+          (vd.documents || []).forEach(doc => {
+            const f = doc.fields || {};
+            const day = (f.day && f.day.stringValue) || '';
+            const ts = Number((f.createdAtMs && f.createdAtMs.integerValue) || 0);
+            const p = f.platform && f.platform.stringValue;
+            if (day === today) { if (p === 'app') dApp++; else dWeb++; }
+            if (ts >= weekAgo) { if (p === 'app') wApp++; else wWeb++; }
+          });
+          const elD = document.getElementById('adm-stat-visits-day');
+          const elDS = document.getElementById('adm-stat-visits-day-sub');
+          const elW = document.getElementById('adm-stat-visits-week');
+          const elWS = document.getElementById('adm-stat-visits-week-sub');
+          if (elD) elD.textContent = String(dApp + dWeb);
+          if (elDS) elDS.textContent = `تطبيق ${dApp} • ويب ${dWeb}`;
+          if (elW) elW.textContent = String(wApp + wWeb);
+          if (elWS) elWS.textContent = `تطبيق ${wApp} • ويب ${wWeb}`;
+        }
+      } catch (_) {}
+    }
+    setTimeout(() => { recordMadarDailyVisitOnce(); sendMadarPresenceBeat(); }, 3500);
+    setInterval(sendMadarPresenceBeat, 45000);
+
     function loadAdminDashboard(q) {
       if (!friendState.isOwner || !friendState.user) return;
       window.AndroidBleBridge?.fetchAdminDashboard(friendState.user.username, q || '');
       window.AndroidBleBridge?.fetchAdminFeedbacks?.();
+      fetchOwnerPresenceAndVisits();
       try {
         const sRaw = window.AndroidBleBridge?.getOwnerNotifSettings?.();
         if (sRaw) {
@@ -6700,7 +6857,7 @@ ${trkpts}
               <div class="bg-slate-900 border ${u.banned ? 'border-rose-500/50' : 'border-white/10'} rounded-xl p-2 text-[11px] flex items-center justify-between gap-2">
                 <div class="min-w-0">
                   <div class="font-bold text-white truncate">${u.role === 'owner' ? '👑 ' : ''}${u.displayName} <span class="text-white/50 font-mono" dir="ltr">@${u.username}</span></div>
-                  <div class="text-[10px] text-white/50">${Number(u.totalKm || 0).toFixed(1)} كم • ${u.totalRides || 0} رحلة • ${dt}</div>
+                  <div class="text-[10px] text-white/50">${Number(u.totalKm || 0).toFixed(1)} كم • ${u.totalRides || 0} رحلة • ${u.platform === 'app' ? '📱 تطبيق' : (u.platform === 'web' ? '🌐 ويب' : '•')} • ${dt}</div>
                 </div>
                 <div class="flex gap-1 shrink-0">
                   <button onclick="admHideLb('${u.username}', ${!u.hiddenFromLeaderboard})" class="px-2 py-1 rounded bg-slate-800 text-sky-300 cursor-pointer">${hideLbl}</button>
@@ -7390,7 +7547,7 @@ ${trkpts}
           const el = document.getElementById(id);
           if (el && setAboutCard) setAboutCard.appendChild(el);
         });
-        const socialAccCard = Array.from(document.querySelectorAll('#planner-column > div')).find(d => d.textContent.includes('حساباتنا') || d.textContent.includes('تيك توك'));
+        const socialAccCard = Array.from(document.querySelectorAll('#planner-column > div')).find(d => d.textContent.includes('حسابات المطور') || d.textContent.includes('admanxa') || d.textContent.includes('nfruk'));
         if (socialAccCard) views.settings.appendChild(socialAccCard);
       } catch (_) {}
 
