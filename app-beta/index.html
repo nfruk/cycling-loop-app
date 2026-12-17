@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.4-beta-web';
+  var APP_VERSION = '8.6.5-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -1987,7 +1987,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         </button>
         <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
-          <span id="app-version-label" class="font-mono text-slate-400">v8.6.4</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v8.6.5</span>
         </button>
         <button id="btn-high-clarity" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-emerald-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="sun" class="w-3.5 h-3.5"></i> وضع الوضوح العالي للشمس</span>
@@ -4044,12 +4044,14 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       return (Math.atan2(y, x) * toDeg + 360) % 360;
     }
 
-    function computeTurnMetrics(stepOrManeuver, headingOverrideDeg = null) {
+    // v8.6.5: STRICT intrinsic route-geometry turn calculation.
+    // liveHeading / map rotation are ACCEPTED ONLY for diagnostics — they NEVER override bearingBefore!
+    function computeTurnMetrics(stepOrManeuver, diagnosticHeadingDeg = null) {
       const m = (stepOrManeuver && stepOrManeuver.maneuver) ? stepOrManeuver.maneuver : (stepOrManeuver || {});
       const type = String(m.type || stepOrManeuver?.type || '').toLowerCase().trim();
       const mod = String(m.modifier || stepOrManeuver?.modifier || '').toLowerCase().trim();
-      if (type === 'arrive') return { dir: 'arrive', delta: 0, bearingBefore: null, bearingAfter: null, headingUsed: headingOverrideDeg };
-      if (type === 'depart') return { dir: 'straight', delta: 0, bearingBefore: null, bearingAfter: null, headingUsed: headingOverrideDeg };
+      if (type === 'arrive') return { dir: 'arrive', delta: 0, bearingBefore: null, bearingAfter: null, source: 'type:arrive', headingDeg: diagnosticHeadingDeg };
+      if (type === 'depart') return { dir: 'straight', delta: 0, bearingBefore: null, bearingAfter: null, source: 'type:depart', headingDeg: diagnosticHeadingDeg };
 
       const bbChord = (typeof stepOrManeuver?.chordBearingBefore === 'number' && isFinite(stepOrManeuver.chordBearingBefore))
         ? stepOrManeuver.chordBearingBefore : null;
@@ -4061,13 +4063,19 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       const baOsrm = (typeof m.bearing_after === 'number' && isFinite(m.bearing_after)) ? m.bearing_after :
                      (typeof stepOrManeuver?.bearingAfter === 'number' && isFinite(stepOrManeuver.bearingAfter) ? stepOrManeuver.bearingAfter : null);
 
-      const bb = (typeof headingOverrideDeg === 'number' && isFinite(headingOverrideDeg))
-        ? headingOverrideDeg
-        : (bbChord !== null ? bbChord : bbOsrm);
-      const ba = baChord !== null ? baChord : baOsrm;
+      let bb = null, ba = null, source = 'modifier';
+      if (bbChord !== null && baChord !== null) {
+        bb = bbChord; ba = baChord; source = 'chord';
+      } else if (bbOsrm !== null && baOsrm !== null) {
+        bb = bbOsrm; ba = baOsrm; source = 'osrm';
+      } else if (bbChord !== null && baOsrm !== null) {
+        bb = bbChord; ba = baOsrm; source = 'chord+osrm';
+      } else if (bbOsrm !== null && baChord !== null) {
+        bb = bbOsrm; ba = baChord; source = 'osrm+chord';
+      }
 
       if (bb !== null && ba !== null && isFinite(bb) && isFinite(ba)) {
-        // Compass clockwise delta: + = RIGHT of travel direction, - = LEFT of travel direction
+        // Compass clockwise delta: + = RIGHT of travel along route, - = LEFT of travel along route
         const delta = ((ba - bb + 540) % 360) - 180;
         let dir = 'straight';
         if (Math.abs(delta) >= 135) dir = 'uturn';
@@ -4075,15 +4083,15 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         else if (delta >= 22) dir = 'slight-right';
         else if (delta <= -55) dir = 'left';
         else if (delta <= -22) dir = 'slight-left';
-        return { dir, delta, bearingBefore: bb, bearingAfter: ba, headingUsed: headingOverrideDeg };
+        return { dir, delta, bearingBefore: bb, bearingAfter: ba, source, headingDeg: diagnosticHeadingDeg };
       }
 
-      if (mod === 'uturn' || mod.includes('u-turn')) return { dir: 'uturn', delta: 180, bearingBefore: bb, bearingAfter: ba, headingUsed: headingOverrideDeg };
-      if (mod.includes('slight') && mod.includes('right')) return { dir: 'slight-right', delta: 35, bearingBefore: bb, bearingAfter: ba, headingUsed: headingOverrideDeg };
-      if (mod.includes('slight') && mod.includes('left')) return { dir: 'slight-left', delta: -35, bearingBefore: bb, bearingAfter: ba, headingUsed: headingOverrideDeg };
-      if (mod.includes('right')) return { dir: 'right', delta: 90, bearingBefore: bb, bearingAfter: ba, headingUsed: headingOverrideDeg };
-      if (mod.includes('left')) return { dir: 'left', delta: -90, bearingBefore: bb, bearingAfter: ba, headingUsed: headingOverrideDeg };
-      return { dir: 'straight', delta: 0, bearingBefore: bb, bearingAfter: ba, headingUsed: headingOverrideDeg };
+      if (mod === 'uturn' || mod.includes('u-turn')) return { dir: 'uturn', delta: 180, bearingBefore: bb, bearingAfter: ba, source, headingDeg: diagnosticHeadingDeg };
+      if (mod.includes('slight') && mod.includes('right')) return { dir: 'slight-right', delta: 35, bearingBefore: bb, bearingAfter: ba, source, headingDeg: diagnosticHeadingDeg };
+      if (mod.includes('slight') && mod.includes('left')) return { dir: 'slight-left', delta: -35, bearingBefore: bb, bearingAfter: ba, source, headingDeg: diagnosticHeadingDeg };
+      if (mod.includes('right')) return { dir: 'right', delta: 90, bearingBefore: bb, bearingAfter: ba, source, headingDeg: diagnosticHeadingDeg };
+      if (mod.includes('left')) return { dir: 'left', delta: -90, bearingBefore: bb, bearingAfter: ba, source, headingDeg: diagnosticHeadingDeg };
+      return { dir: 'straight', delta: 0, bearingBefore: bb, bearingAfter: ba, source, headingDeg: diagnosticHeadingDeg };
     }
 
     function computeTurnDirection(stepOrManeuver, headingOverrideDeg = null) {
@@ -4203,6 +4211,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         let segNum = 1;
         let cumDistM = 0;
         let lastBadgePt = null;
+        let prevStepRawLatLngs = null;
         const _routeKmLf = routeData.distance / 1000;
         const minBadgeSpacingM = Math.min(300, Math.max(110, (_routeKmLf * 1000) / 22));
         const minMarkerDistM = minBadgeSpacingM * 0.6;
@@ -4270,9 +4279,9 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
                       type: st.maneuver ? (st.maneuver.type || '') : '',
                       bearingBefore: (st.maneuver && typeof st.maneuver.bearing_before === 'number') ? st.maneuver.bearing_before : null,
                       bearingAfter: (st.maneuver && typeof st.maneuver.bearing_after === 'number') ? st.maneuver.bearing_after : null,
-                      chordBearingBefore: (routeSegments.length > 0 && routeSegments[routeSegments.length - 1].rawCoords && routeSegments[routeSegments.length - 1].rawCoords.length >= 2)
+                      chordBearingBefore: (prevStepRawLatLngs && prevStepRawLatLngs.length >= 2)
                         ? (() => {
-                            const pc = routeSegments[routeSegments.length - 1].rawCoords;
+                            const pc = prevStepRawLatLngs;
                             const endPt = pc[pc.length - 1];
                             let backPt = pc[pc.length - 2];
                             for (let bi = pc.length - 2; bi >= 0; bi--) {
@@ -4306,6 +4315,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
                     colorIdx++;
                   }
                 }
+                prevStepRawLatLngs = rawLatLngs;
                 drewStepColors = true;
               }
             });
@@ -4949,11 +4959,30 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 
       if (activeNextStep && activeNextStep.loc) {
         elLiveNextDist.textContent = activeNextDistM >= 1000 ? `${(activeNextDistM / 1000).toFixed(1)} كم` : `${activeNextDistM} م`;
-        // Use live smoothed rider heading when close to the turn (<180m) so arrow/text match screen-up direction
-        const liveHeading = (activeNextDistM <= 180 && typeof state.currentBearing === 'number' && isFinite(state.currentBearing) && state.currentBearing > 0)
-          ? state.currentBearing
+        // Pass live heading strictly for developer diagnostics — NEVER overrides intrinsic route turn direction!
+        const liveHeading = (typeof state.currentBearing === 'number' && isFinite(state.currentBearing))
+          ? Math.round(state.currentBearing)
           : null;
         const turnMetrics = computeTurnMetrics(activeNextStep, liveHeading);
+        try {
+          if (localStorage.getItem('madar_dev_mode_v1') === '1') {
+            let dbgEl = document.getElementById('dev-turn-debug');
+            if (!dbgEl) {
+              const hud = document.getElementById('fs-top-hud');
+              if (hud) {
+                dbgEl = document.createElement('div');
+                dbgEl.id = 'dev-turn-debug';
+                dbgEl.dir = 'ltr';
+                dbgEl.className = 'mt-1.5 px-2.5 py-1 rounded-lg bg-black/80 text-amber-300 font-mono text-[10px] text-center pointer-events-none';
+                hud.appendChild(dbgEl);
+              }
+            }
+            if (dbgEl) {
+              const f = v => (typeof v === 'number' && isFinite(v)) ? Math.round(v) + '°' : '—';
+              dbgEl.textContent = `h=${f(liveHeading)} cb=${f(activeNextStep.chordBearingBefore)} ca=${f(activeNextStep.chordBearingAfter)} ob=${f(activeNextStep.bearingBefore)} oa=${f(activeNextStep.bearingAfter)} Δ=${f(turnMetrics.delta)} src=${turnMetrics.source} dir=${turnMetrics.dir}`;
+            }
+          }
+        } catch (_) {}
         const resolvedInst = formatTurnInstruction(turnMetrics.dir, activeNextStep.roadSuffix || '');
         elLiveNextInst.textContent = resolvedInst;
         activeNextStep._resolvedInst = resolvedInst;
@@ -5834,8 +5863,8 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.4';
-    const MADAR_BUILT_CODE = 85;
+    const MADAR_BUILT_VERSION = '8.6.5';
+    const MADAR_BUILT_CODE = 86;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
