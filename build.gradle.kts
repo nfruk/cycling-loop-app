@@ -28,8 +28,8 @@ android {
         applicationId = "com.cyclingloop.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 76
-        versionName = "8.2"
+        versionCode = 78
+        versionName = "8.3.1"
     }
 
     signingConfigs {
