@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.10-beta-web';
+  var APP_VERSION = '8.6.11-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -148,7 +148,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       } catch (e) { bridge.shareText('إنجازي في مدار', caption); }
     },
 
-    // v8.6.10 strict separation (web): login never creates, signup never logs in existing
+    // v8.6.11 strict separation (web): login never creates, signup never logs in existing
     loginExistingUser: function (usernameRaw, pin, emailRaw) {
       var uname = unameOf(usernameRaw);
       var email = String(emailRaw || '').trim().toLowerCase();
@@ -1435,7 +1435,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 24px rgba(2, 6, 23, 0.55) !important;
     }
 
-    /* v8.6.10: developer turn diagnostic never shown to users (Ryan saw orange text on web) */
+    /* v8.6.11: developer turn diagnostic never shown to users (Ryan saw orange text on web) */
     #dev-turn-debug { display: none !important; }
 
     /* Fallback when backdrop-filter is unsupported */
@@ -2054,7 +2054,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         </button>
         <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
-          <span id="app-version-label" class="font-mono text-slate-400">v8.6.10</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v8.6.11</span>
         </button>
         <button id="btn-high-clarity" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-emerald-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="sun" class="w-3.5 h-3.5"></i> وضع الوضوح العالي للشمس</span>
@@ -2363,7 +2363,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         <button id="btn-close-friends" type="button" class="text-xs text-white/75 hover:text-white px-2.5 py-1 rounded-lg bg-white/10 cursor-pointer">إغلاق</button>
       </div>
 
-      <!-- Auth Card (Shown when logged out — v8.6.10 separated Login / Signup tabs + Guest mode) -->
+      <!-- Auth Card (Shown when logged out — v8.6.11 separated Login / Signup tabs + Guest mode) -->
       <div id="auth-card" class="space-y-3 bg-slate-950/55 border border-white/15 rounded-2xl p-4">
         <div class="grid grid-cols-2 gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-white/10" role="tablist">
           <button id="tab-auth-login" type="button" role="tab" aria-selected="true" class="py-2 rounded-lg text-xs font-black bg-emerald-500 text-slate-950 cursor-pointer transition">تسجيل الدخول</button>
@@ -3305,27 +3305,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       const turnPalette = ['#10b981', '#f97316', '#06b6d4', '#ec4899', '#eab308', '#8b5cf6'];
       if (!isFallback && routeData.legs && routeData.legs.length > 0) {
         assignParallelLanes(routeData);
-        // v8.6.7: Draw continuous dark casing + full base route underneath colored step segments so there are never visual gaps
-        if (routeData.geometry && routeData.geometry.coordinates && routeData.geometry.coordinates.length >= 2) {
-          mbMap.addSource('mb-route-base', {
-            type: 'geojson',
-            data: { type: 'Feature', geometry: routeData.geometry }
-          });
-          mbMap.addLayer({
-            id: 'mb-route-base-casing',
-            type: 'line',
-            source: 'mb-route-base',
-            layout: { 'line-join': 'round', 'line-cap': 'round' },
-            paint: { 'line-color': '#020617', 'line-width': 10, 'line-opacity': 0.72 }
-          });
-          mbMap.addLayer({
-            id: 'mb-route-base-line',
-            type: 'line',
-            source: 'mb-route-base',
-            layout: { 'line-join': 'round', 'line-cap': 'round' },
-            paint: { 'line-color': '#10b981', 'line-width': 5.5, 'line-opacity': 0.35 }
-          });
-        }
+        // v8.6.11: Removed fixed mb-route-base-casing / mb-route-base-line layers (caused dark-green line under/after colored segments)
         let colorIdx = 0;
         let segNum = 1;
         let layerIdx = 0;
@@ -4344,8 +4324,8 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
           preloadRouteTiles(latLngs);
         } catch (e) {}
       }
-      // Continuous subtle base casing + line prevents any visual gaps between colored step segments
-      const poly = L.polyline(latLngs, { color: '#020617', weight: 10, opacity: isFallback ? 0 : 0.45, lineJoin: 'round', lineCap: 'round', interactive: false }).addTo(routeLayer);
+      // v8.6.11: Invisible bounds-only helper (no fixed base line drawn under/after colored step segments)
+      const poly = L.polyline(latLngs, { color: '#020617', weight: 10, opacity: 0, lineJoin: 'round', lineCap: 'round', interactive: false }).addTo(routeLayer);
 
       // High-contrast distinct color at EVERY turn (step) so intersections are never confusing!
       const turnPalette = ['#10b981', '#f97316', '#06b6d4', '#ec4899', '#eab308', '#8b5cf6'];
@@ -4428,7 +4408,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
                     curveDeltaDeg: navCurve, roadSuffix: navRoad
                   };
                   navStep.name = formatTurnInstruction(computeTurnMetrics(navStep).dir, navRoad);
-                  // v8.6.10: intermediate leg arrive/depart (waypoints) must never announce
+                  // v8.6.11: intermediate leg arrive/depart (waypoints) must never announce
                   // «وصلت إلى نقطة النهاية» mid-route — only the final arrive counts.
                   const _isFinalStep = legIdx === routeData.legs.length - 1 && stepIdx === (leg.steps.length - 1);
                   const _isFirstStep = legIdx === 0 && stepIdx === 0;
@@ -5084,7 +5064,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
             // Single smoothed shortest-angle bearing drives both Leaflet (--map-bearing) and MapLibre (easeTo)
             state.currentBearing = smoothShortestBearing(state.currentBearing, rawBearing, 0.28);
             document.documentElement.style.setProperty('--map-bearing', `${-state.currentBearing.toFixed(1)}deg`);
-            // v8.6.10: buildings re-render at most ~1/sec (was every 250ms tick -> phone hang)
+            // v8.6.11: buildings re-render at most ~1/sec (was every 250ms tick -> phone hang)
             if (typeof buildings3DLayer !== 'undefined' && nowMs - (state.ride._lastBldgMs || 0) > 900) {
               state.ride._lastBldgMs = nowMs; buildings3DLayer.render();
             }
@@ -5099,7 +5079,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       if (typeof pushMyLocationToRoom === "function") pushMyLocationToRoom(lat, lng, state.currentBearing || 0, state.ride.currentSpeedKmh || 0);
       state.ride.lastTimeMs = nowMs;
       state.ride.riddenCoords.push([lat, lng]);
-      // v8.6.10: redraw ridden polyline at most ~1/sec (growing array every tick is O(n^2))
+      // v8.6.11: redraw ridden polyline at most ~1/sec (growing array every tick is O(n^2))
       if (nowMs - (state.ride._lastRiddenMs || 0) > 900) {
         state.ride._lastRiddenMs = nowMs;
         riddenLayer.setLatLngs(state.ride.riddenCoords);
@@ -5139,7 +5119,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         }
         state.ride.currentStepIdx = curStepIdx;
         activeNextIdx = Math.min(stepsArr.length - 1, curStepIdx + 1);
-        // v8.6.10 safety: never show arrive before the last maneuver
+        // v8.6.11 safety: never show arrive before the last maneuver
         while (activeNextIdx < stepsArr.length - 1 && stepsArr[activeNextIdx] && stepsArr[activeNextIdx].type === 'arrive') activeNextIdx++;
         activeNextStep = stepsArr[activeNextIdx];
         const elSegBadge = document.getElementById('live-seg-badge');
@@ -5194,7 +5174,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
           const _segLabel = `الخطوة ${activeSeg.segNum} / ${segs.length}`;
           if (elSegBadge.textContent !== _segLabel) elSegBadge.textContent = _segLabel;
           elSegBadge.style.backgroundColor = activeSeg.segColor;
-          // v8.6.10: segment layer setData/trim for every segment at most ~1/sec or on
+          // v8.6.11: segment layer setData/trim for every segment at most ~1/sec or on
           // segment change (was every 250ms tick -> main-thread hang on phone WebView)
           if (activeSeg.segNum !== state.ride._lastSegVisNum || nowMs - (state.ride._lastSegVisMs || 0) > 900) {
             state.ride._lastSegVisNum = activeSeg.segNum;
@@ -5261,7 +5241,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
           ? Math.round(state.currentBearing)
           : null;
         const turnMetrics = computeTurnMetrics(activeNextStep, liveHeading);
-        // v8.6.10: orange dev-turn-debug line removed entirely
+        // v8.6.11: orange dev-turn-debug line removed entirely
         const resolvedInst = formatTurnInstruction(turnMetrics.dir, activeNextStep.roadSuffix || '');
         elLiveNextInst.textContent = resolvedInst;
         activeNextStep._resolvedInst = resolvedInst;
@@ -5595,7 +5575,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
           setTimeout(() => openRideFeedbackModal(rideRecord, false), 450);
         }
       } else {
-        // v8.6.10: Guest finished a real ride — hold data safely without saving to any account or stats yet!
+        // v8.6.11: Guest finished a real ride — hold data safely without saving to any account or stats yet!
         window._pendingGuestRide = { ...rideRecord, _awaitingAuth: false };
         try { sessionStorage.setItem('madar_pending_guest_ride_v1', JSON.stringify(window._pendingGuestRide)); } catch (_) {}
         if (elSavedBadge) elSavedBadge.classList.add('hidden');
@@ -6212,8 +6192,8 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.10';
-    const MADAR_BUILT_CODE = 91;
+    const MADAR_BUILT_VERSION = '8.6.11';
+    const MADAR_BUILT_CODE = 92;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -6679,7 +6659,7 @@ ${trkpts}
       }
     }
 
-    // v8.6.10: Strict Login / Signup tab separation, Guest Mode, & Pending Guest Ride Auto-Save
+    // v8.6.11: Strict Login / Signup tab separation, Guest Mode, & Pending Guest Ride Auto-Save
     let currentAuthTab = 'login'; // 'login' | 'signup'
 
     function showAuthError(msg, switchTarget = null, switchLabel = '') {
