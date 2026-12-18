@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="مدار" />
+  <meta name="apple-mobile-web-app-title" content="مدار تجريبي" />
   <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/nfruk/cycling-loop-app/main/ic_launcher.png" />
   <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/nfruk/cycling-loop-app/main/ic_launcher.png" />
 <script>
@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.11-web';
+  var APP_VERSION = '8.6.12-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -931,7 +931,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 })();
 
   </script>
-  <title>مدار — ملاحة الدراجات 3D</title>
+  <title>مدار تجريبي — ملاحة الدراجات 3D</title>
   <meta http-equiv="Content-Security-Policy" content="default-src 'self' data: blob: https: file:; script-src 'self' 'unsafe-inline' 'unsafe-eval' https://cdn.tailwindcss.com https://www.gstatic.com https://unpkg.com https://cdn.jsdelivr.net https://api.mapbox.com; style-src 'self' 'unsafe-inline' https://unpkg.com https://fonts.googleapis.com https://api.mapbox.com; font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self' https: wss:; worker-src 'self' blob:; object-src 'none'; base-uri 'self';" />
   <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
@@ -1798,6 +1798,19 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 
   <!-- Main Content -->
         <!-- PRO FULL-SCREEN OVERLAY TOP: Liquid Glass Turn-by-Turn HUD -->
+        <!-- v8.6.12: Paused-Motion Alert Banner (never auto-resumes) -->
+        <div id="paused-motion-banner" class="hidden fixed top-24 left-3 right-3 z-[10015] max-w-md mx-auto bg-amber-950/95 border border-amber-400/70 rounded-2xl px-3.5 py-2.5 shadow-2xl flex items-center justify-between gap-2.5 pointer-events-auto">
+          <div class="text-xs font-extrabold text-amber-200 leading-snug">الرحلة متوقفة مؤقتاً — استئناف؟</div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <button id="btn-resume-from-motion" type="button" class="px-3 py-1.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-[11px] cursor-pointer">استئناف</button>
+            <button id="btn-dismiss-motion-alert" type="button" class="px-2 py-1.5 rounded-xl bg-white/10 hover:bg-white/20 text-white/80 font-bold text-[11px] cursor-pointer">إغلاق</button>
+          </div>
+        </div>
+        <!-- v8.6.12: Lightweight Hydration / Fueling Reminder Pill (non-blocking) -->
+        <div id="fuel-reminder-pill" class="hidden fixed top-36 left-1/2 -translate-x-1/2 z-[10010] max-w-[90vw] bg-cyan-950/92 border border-cyan-400/55 rounded-full px-3.5 py-1.5 shadow-xl flex items-center gap-2 pointer-events-auto">
+          <span id="fuel-reminder-text" class="text-[11px] font-bold text-cyan-100 whitespace-nowrap">تذكير: خذ رشفة ماء</span>
+          <button id="btn-close-fuel-reminder" type="button" class="text-cyan-300 hover:text-white text-xs font-black px-1 cursor-pointer">×</button>
+        </div>
         <div id="fs-top-hud" class="hidden fixed top-3 left-3 right-3 z-[9999] max-w-xl mx-auto pointer-events-none">
           <div class="liquid-glass-card rounded-[28px] px-3 py-2.5 flex items-center justify-between gap-2.5 pointer-events-auto">
             <!-- Glowing Blue Navigation Orb (Right in RTL) -->
@@ -2054,7 +2067,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         </button>
         <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
-          <span id="app-version-label" class="font-mono text-slate-400">v8.6.11</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v8.6.12</span>
         </button>
         <button id="btn-high-clarity" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-emerald-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="sun" class="w-3.5 h-3.5"></i> وضع الوضوح العالي للشمس</span>
@@ -2091,6 +2104,10 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
           <button id="btn-close-summary" type="button" class="text-xs text-slate-400 hover:text-white cursor-pointer">إغلاق</button>
         </div>
         <div id="summary-stats" class="grid grid-cols-3 gap-2 text-center text-xs"></div>
+        <div id="summary-ride-story" class="hidden bg-slate-950/75 border border-cyan-500/30 rounded-xl p-3 space-y-1.5 text-xs">
+          <div class="font-extrabold text-cyan-300 flex items-center gap-1.5">قصة رحلتك</div>
+          <ul id="summary-ride-story-list" class="space-y-1 text-[11px] text-slate-200 leading-relaxed list-disc pr-4"></ul>
+        </div>
         <div id="summary-guest-save-bar" class="hidden bg-amber-500/10 border border-amber-400/35 rounded-xl p-2.5 space-y-2">
           <div class="text-[11px] font-bold text-amber-200">أكملت الرحلة كضيف — هل تريد حفظها في حسابك؟</div>
           <div class="grid grid-cols-2 gap-2">
@@ -5039,8 +5056,153 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
     window.getEffectiveSimSpeedKmh = getEffectiveSimSpeedKmh;
     window.smoothShortestBearing = smoothShortestBearing;
 
+    // v8.6.12: 1) Paused-motion detector (filters GPS jitter, NEVER auto-resumes)
+    function evaluatePausedMotion(lat, lng, speedMs = null, nowMs = Date.now()) {
+      if (!state.ride || !state.ride.active || !state.ride.paused || state.ride.simulating) return { alert: false, reason: 'not_paused_gps' };
+      if (state.ride.pauseMotionCooldownUntil && nowMs < state.ride.pauseMotionCooldownUntil) return { alert: false, reason: 'cooldown' };
+      if (state.ride.pauseMotionAlertShown) return { alert: false, reason: 'already_shown' };
+      if (!state.ride.pauseAnchorPos) {
+        state.ride.pauseAnchorPos = [lat, lng];
+        state.ride.pauseMotionStreak = 0;
+        return { alert: false, reason: 'anchor_set' };
+      }
+      const distM = haversineKm(state.ride.pauseAnchorPos[0], state.ride.pauseAnchorPos[1], lat, lng) * 1000;
+      const spdKmh = (speedMs !== null && isFinite(speedMs) && speedMs >= 0) ? (speedMs * 3.6) : 0;
+      // Ignore tiny GPS drift (< 35m) or implausible teleport (>= 500m)
+      if (distM >= 500) {
+        state.ride.pauseAnchorPos = [lat, lng];
+        state.ride.pauseMotionStreak = 0;
+        return { alert: false, reason: 'outlier_reset' };
+      }
+      const clearMove = (distM >= 35 && spdKmh >= 6.5) || (distM >= 55);
+      if (clearMove) {
+        state.ride.pauseMotionStreak = (state.ride.pauseMotionStreak || 0) + 1;
+        if (state.ride.pauseMotionStreak >= 2 || distM >= 60) {
+          state.ride.pauseMotionAlertShown = true;
+          return { alert: true, distM: Math.round(distM), spdKmh: Number(spdKmh.toFixed(1)) };
+        }
+        return { alert: false, reason: 'confirming' };
+      } else {
+        state.ride.pauseMotionStreak = 0;
+        return { alert: false, reason: 'jitter_ignored', distM: Math.round(distM), spdKmh: Number(spdKmh.toFixed(1)) };
+      }
+    }
+    window.evaluatePausedMotion = evaluatePausedMotion;
+
+    function showPausedMotionBanner() {
+      const el = document.getElementById('paused-motion-banner');
+      if (el) el.classList.remove('hidden');
+      if (typeof speakArabic === 'function') speakArabic('الرحلة متوقفة مؤقتاً، هل تريد الاستئناف؟');
+    }
+    function hidePausedMotionBanner() {
+      const el = document.getElementById('paused-motion-banner');
+      if (el) el.classList.add('hidden');
+    }
+
+    // v8.6.12: 2) Lightweight Hydration / Fueling Reminder (active non-paused rides only)
+    function isFuelRemindersEnabled() {
+      try {
+        const raw = localStorage.getItem('madar_fuel_reminders_v1');
+        return raw === null ? true : raw === '1';
+      } catch (_) { return true; }
+    }
+    function checkFuelHydrationReminder(activeElapsedSec) {
+      if (!isFuelRemindersEnabled()) return null;
+      if (!state.ride || !state.ride.active || state.ride.paused) return null;
+      const sec = Math.floor(Number(activeElapsedSec) || 0);
+      if (sec < 1200) return null; // first reminder at 20 min
+      const lastFuel = Number(state.ride.lastFuelReminderSec || 0);
+      if (sec - lastFuel < 900) return null; // minimum 15-min anti-spam cooldown
+      if (sec % 2700 === 0 || (sec >= 2700 && sec - lastFuel >= 2700)) {
+        state.ride.lastFuelReminderSec = sec;
+        return { type: 'fuel', msg: 'تذكير خفيف: خذ وجبة خفيفة أو تمر/جل للطاقة' };
+      }
+      if (sec % 1200 === 0 || (sec - lastFuel >= 1200)) {
+        state.ride.lastFuelReminderSec = sec;
+        return { type: 'water', msg: 'تذكير خفيف: خذ رشفة ماء للحفاظ على نشاطك' };
+      }
+      return null;
+    }
+    window.checkFuelHydrationReminder = checkFuelHydrationReminder;
+
+    let _fuelPillTimer = null;
+    function showFuelReminderPill(msg) {
+      const pill = document.getElementById('fuel-reminder-pill');
+      const txt = document.getElementById('fuel-reminder-text');
+      if (!pill || !txt) return;
+      txt.textContent = msg;
+      pill.classList.remove('hidden');
+      clearTimeout(_fuelPillTimer);
+      _fuelPillTimer = setTimeout(() => pill.classList.add('hidden'), 8000);
+    }
+    function hideFuelReminderPill() {
+      clearTimeout(_fuelPillTimer);
+      document.getElementById('fuel-reminder-pill')?.classList.add('hidden');
+    }
+
+    // v8.6.12: 3) Local "قصة رحلتك" builder (ZERO external AI, factual data only)
+    function buildRideStory(currentRide, previousRides = []) {
+      const lines = [];
+      const km = Number(currentRide?.actualKm || 0);
+      const secs = Math.max(0, Math.round(Number(currentRide?.secs || 0)));
+      const avgSpd = secs >= 10 && km > 0 ? Number(((km / secs) * 3600).toFixed(1)) : null;
+
+      const durText = typeof formatTimer === 'function' ? formatTimer(secs) : `${secs} ث`;
+      lines.push(`أكملت ${km.toFixed(2)} كم خلال ${durText}${avgSpd !== null ? ` بمتوسط ${avgSpd} كم/س` : ''}.`);
+
+      const validPrev = (Array.isArray(previousRides) ? previousRides : [])
+        .filter(r => r && r.rideId !== currentRide?.rideId && Number(r.actualKm || 0) >= 0.1);
+
+      if (validPrev.length === 0) {
+        lines.push('هذه أول رحلة مسجّلة لك في مدار — نقطة بداية رائعة!');
+        lines.push('في رحلتك القادمة سنقارن المسافة والإيقاع تلقائياً بتقدمك.');
+        return lines;
+      }
+
+      const prevMaxKm = Math.max(...validPrev.map(r => Number(r.actualKm || 0)));
+      if (km > prevMaxKm + 0.05) {
+        lines.push(`رقم شخصي جديد: أطول رحلة لك حتى الآن (تجاوزت رقمك السابق ${prevMaxKm.toFixed(2)} كم).`);
+      }
+
+      // Find most similar previous ride by distance (within 40%)
+      let closest = null;
+      let bestDiff = Infinity;
+      for (const r of validPrev) {
+        const d = Math.abs(Number(r.actualKm || 0) - km);
+        if (d < bestDiff) { bestDiff = d; closest = r; }
+      }
+      if (closest && km > 0 && bestDiff / Math.max(km, Number(closest.actualKm || 0.1)) <= 0.40) {
+        const cKm = Number(closest.actualKm || 0);
+        const cSecs = Number(closest.secs || 0);
+        const cSpd = (cSecs >= 30 && cKm > 0) ? ((cKm / cSecs) * 3600) : null;
+        if (avgSpd !== null && cSpd !== null && secs >= 30) {
+          const spdDiff = avgSpd - cSpd;
+          if (Math.abs(spdDiff) >= 0.5) {
+            const word = spdDiff > 0 ? 'أسرع' : 'أهدأ';
+            lines.push(`مقارنة برحلة مشابهة (${cKm.toFixed(2)} كم): إيقاعك ${word} بـ ${Math.abs(spdDiff).toFixed(1)} كم/س.`);
+          } else {
+            lines.push(`مقارنة برحلة مشابهة (${cKm.toFixed(2)} كم): حافظت على نفس الإيقاع تقريباً (${cSpd.toFixed(1)} كم/س).`);
+          }
+        } else {
+          lines.push(`مقارنة برحلة مشابهة (${cKm.toFixed(2)} كم): الفارق في المسافة ${bestDiff.toFixed(2)} كم.`);
+        }
+      }
+
+      const maxSpd = Number(currentRide?.maxSpeedKmh || 0);
+      if (maxSpd >= 5 && avgSpd !== null && maxSpd >= avgSpd) {
+        lines.push(`أعلى سرعة مسجّلة في هذه الرحلة: ${maxSpd.toFixed(1)} كم/س.`);
+      }
+      return lines;
+    }
+    window.buildRideStory = buildRideStory;
+
     function updateRiderPosition(lat, lng, speedMs = null) {
-      if (!state.ride.active || state.ride.paused) return;
+      if (!state.ride.active) return;
+      if (state.ride.paused) {
+        const mv = evaluatePausedMotion(lat, lng, speedMs, Date.now());
+        if (mv && mv.alert) showPausedMotionBanner();
+        return;
+      }
 
       const nowMs = Date.now();
       if (!riderMarker) {
@@ -5297,6 +5459,13 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       state.ride.currentSegIdx = 0;
       state.ride.currentStepIdx = 0;
       state.ride.simMeters = 0;
+      state.ride.pauseAnchorPos = null;
+      state.ride.pauseMotionStreak = 0;
+      state.ride.pauseMotionAlertShown = false;
+      state.ride.pauseMotionCooldownUntil = 0;
+      state.ride.lastFuelReminderSec = 0;
+      hidePausedMotionBanner();
+      hideFuelReminderPill();
       if (typeof updateCompletedSegmentsVisibility === 'function') updateCompletedSegmentsVisibility(0);
       riddenLayer.setStyle({ opacity: 0 });
       riddenLayer.setLatLngs([]);
@@ -5361,6 +5530,8 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
             state.ride.caloriesBurned += kcalPerSec;
           }
           if (elHudCals) elHudCals.textContent = `${Math.round(state.ride.caloriesBurned)}`;
+          const fuelRem = checkFuelHydrationReminder(state.ride.elapsedSec);
+          if (fuelRem) showFuelReminderPill(fuelRem.msg);
         }
       }, 1000);
 
@@ -5446,6 +5617,8 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       state.ride.active = false;
       state.ride.paused = false;
       if (typeof syncPauseButtonUI === 'function') syncPauseButtonUI();
+      hidePausedMotionBanner();
+      hideFuelReminderPill();
       updateCompletedSegmentsVisibility(0);
       riddenLayer.setStyle({ opacity: 0.95 });
       if (nextTurnMarker) { map.removeLayer(nextTurnMarker); nextTurnMarker = null; }
@@ -5504,6 +5677,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         if (btnShareApp) btnShareApp.classList.add('hidden');
         document.getElementById('summary-guest-save-bar')?.classList.add('hidden');
         document.getElementById('summary-saved-badge')?.classList.add('hidden');
+        document.getElementById('summary-ride-story')?.classList.add('hidden');
       } else {
         if (summaryHeading) {
           summaryHeading.className = 'text-sm font-extrabold text-emerald-400 flex items-center gap-1.5';
@@ -5557,6 +5731,17 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         duration: formatTimer(secs),
         time: new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })
       };
+      // v8.6.12: Populate local "قصة رحلتك" card for both signed-in users and guests
+      try {
+        const storyBox = document.getElementById('summary-ride-story');
+        const storyList = document.getElementById('summary-ride-story-list');
+        if (storyBox && storyList && typeof buildRideStory === 'function') {
+          const prevList = (state.history || []).filter(r => r && r.rideId !== rideRecord.rideId);
+          const storyLines = buildRideStory(rideRecord, prevList);
+          storyList.innerHTML = storyLines.map(line => `<li>${escapeHtml(line)}</li>`).join('');
+          storyBox.classList.remove('hidden');
+        }
+      } catch (_) {}
       const elGuestSaveBar = document.getElementById('summary-guest-save-bar');
       const elSavedBadge = document.getElementById('summary-saved-badge');
       const isSignedIn = !!(friendState && friendState.user && friendState.user.username);
@@ -5605,11 +5790,41 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
     elBtnPause?.addEventListener('click', () => {
       if (!state.ride.active) return;
       state.ride.paused = !state.ride.paused;
-      if (!state.ride.paused && state.ride.simulating) {
-        state.ride.lastSimTickMs = Date.now();
+      if (state.ride.paused) {
+        state.ride.pauseAnchorPos = state.ride.lastPos ? [...state.ride.lastPos] : null;
+        state.ride.pauseMotionStreak = 0;
+        state.ride.pauseMotionAlertShown = false;
+      } else {
+        state.ride.pauseAnchorPos = null;
+        state.ride.pauseMotionStreak = 0;
+        state.ride.pauseMotionAlertShown = false;
+        hidePausedMotionBanner();
+        if (state.ride.simulating) state.ride.lastSimTickMs = Date.now();
       }
       syncPauseButtonUI();
     });
+
+    document.getElementById('btn-resume-from-motion')?.addEventListener('click', () => {
+      if (!state.ride.active || !state.ride.paused) return;
+      state.ride.paused = false;
+      state.ride.pauseAnchorPos = null;
+      state.ride.pauseMotionStreak = 0;
+      state.ride.pauseMotionAlertShown = false;
+      hidePausedMotionBanner();
+      if (state.ride.simulating) state.ride.lastSimTickMs = Date.now();
+      syncPauseButtonUI();
+      if (typeof showToast === 'function') showToast('تم استئناف الرحلة', 'success');
+    });
+
+    document.getElementById('btn-dismiss-motion-alert')?.addEventListener('click', () => {
+      hidePausedMotionBanner();
+      state.ride.pauseMotionAlertShown = false;
+      state.ride.pauseMotionStreak = 0;
+      state.ride.pauseAnchorPos = state.ride.lastPos ? [...state.ride.lastPos] : null;
+      state.ride.pauseMotionCooldownUntil = Date.now() + 120000; // 2 min cooldown
+    });
+
+    document.getElementById('btn-close-fuel-reminder')?.addEventListener('click', hideFuelReminderPill);
 
     elBtnFinish?.addEventListener('click', finishRide);
     elBtnCloseSummary?.addEventListener('click', () => {
@@ -6192,8 +6407,8 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.11';
-    const MADAR_BUILT_CODE = 92;
+    const MADAR_BUILT_VERSION = '8.6.12';
+    const MADAR_BUILT_CODE = 93;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -9042,6 +9257,10 @@ ${trkpts}
               <span>الخيارات الذكية ونقطة البداية</span>
             </div>
             <button id="btn-set-open-adv" type="button" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 cursor-pointer">تعديل خيارات المسار المتقدمة</button>
+            <label class="flex items-center justify-between pt-2 border-t border-slate-800 cursor-pointer">
+              <span class="text-xs font-bold text-slate-200">تذكير الشرب والأكل أثناء الرحلة</span>
+              <input id="chk-fuel-reminders" type="checkbox" checked class="w-4 h-4 accent-cyan-400 cursor-pointer" />
+            </label>
           </div>
           <div id="set-about-card" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
             <div class="flex items-center gap-2 text-sm font-black text-white">
@@ -9070,6 +9289,14 @@ ${trkpts}
         const setAdvCard = document.getElementById('set-adv-card');
         const startBox = document.getElementById('start-coords')?.closest('.bg-slate-950\\/70');
         if (startBox && setAdvCard) setAdvCard.appendChild(startBox);
+        const chkFuel = document.getElementById('chk-fuel-reminders');
+        if (chkFuel) {
+          try { chkFuel.checked = localStorage.getItem('madar_fuel_reminders_v1') !== '0'; } catch (_) {}
+          chkFuel.addEventListener('change', () => {
+            try { localStorage.setItem('madar_fuel_reminders_v1', chkFuel.checked ? '1' : '0'); } catch (_) {}
+            if (!chkFuel.checked) hideFuelReminderPill();
+          });
+        }
 
         const homeUpdateBanner = document.getElementById('app-update-banner');
         if (homeUpdateBanner && views.home) {
