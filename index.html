@@ -507,7 +507,7 @@
       box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.25), 0 8px 24px rgba(2, 6, 23, 0.55) !important;
     }
 
-    /* v8.6.9: developer turn diagnostic never shown to users (Ryan saw orange text on web) */
+    /* v8.6.11: developer turn diagnostic never shown to users (Ryan saw orange text on web) */
     #dev-turn-debug { display: none !important; }
 
     /* Fallback when backdrop-filter is unsupported */
@@ -1126,7 +1126,7 @@
         </button>
         <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
-          <span id="app-version-label" class="font-mono text-slate-400">v8.6.9</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v8.6.11</span>
         </button>
         <button id="btn-high-clarity" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-emerald-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="sun" class="w-3.5 h-3.5"></i> وضع الوضوح العالي للشمس</span>
@@ -1163,6 +1163,14 @@
           <button id="btn-close-summary" type="button" class="text-xs text-slate-400 hover:text-white cursor-pointer">إغلاق</button>
         </div>
         <div id="summary-stats" class="grid grid-cols-3 gap-2 text-center text-xs"></div>
+        <div id="summary-guest-save-bar" class="hidden bg-amber-500/10 border border-amber-400/35 rounded-xl p-2.5 space-y-2">
+          <div class="text-[11px] font-bold text-amber-200">أكملت الرحلة كضيف — هل تريد حفظها في حسابك؟</div>
+          <div class="grid grid-cols-2 gap-2">
+            <button id="btn-summary-save-guest" type="button" class="py-2 px-2.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer">حفظ في حسابي</button>
+            <button id="btn-summary-defer-guest" type="button" class="py-2 px-2.5 rounded-lg bg-white/10 hover:bg-white/15 text-white/85 font-bold text-xs cursor-pointer">لاحقاً / عدم الحفظ</button>
+          </div>
+        </div>
+        <div id="summary-saved-badge" class="hidden text-[11px] font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 rounded-lg px-2.5 py-1.5 text-center">تم حفظ الرحلة في حسابك بنجاح</div>
         <div class="grid grid-cols-2 gap-2 pt-1">
           <button id="btn-share-achievement" type="button" class="py-2.5 px-3 rounded-xl bg-gradient-to-l from-emerald-500 to-cyan-500 hover:brightness-110 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer">
             <i data-lucide="image" class="w-4 h-4"></i>
@@ -1427,24 +1435,38 @@
         <button id="btn-close-friends" type="button" class="text-xs text-white/75 hover:text-white px-2.5 py-1 rounded-lg bg-white/10 cursor-pointer">إغلاق</button>
       </div>
 
-      <!-- Auth Card (Shown when logged out) -->
+      <!-- Auth Card (Shown when logged out — v8.6.11 separated Login / Signup tabs + Guest mode) -->
       <div id="auth-card" class="space-y-3 bg-slate-950/55 border border-white/15 rounded-2xl p-4">
-        <div class="text-xs font-black text-amber-300 flex items-center gap-1.5">
-          <i data-lucide="user-plus" class="w-4 h-4"></i>
-          <span>حسابك في مدار (تسجيل دخول أو حساب جديد)</span>
+        <div class="grid grid-cols-2 gap-1.5 bg-slate-900/90 p-1 rounded-xl border border-white/10" role="tablist">
+          <button id="tab-auth-login" type="button" role="tab" aria-selected="true" class="py-2 rounded-lg text-xs font-black bg-emerald-500 text-slate-950 cursor-pointer transition">تسجيل الدخول</button>
+          <button id="tab-auth-signup" type="button" role="tab" aria-selected="false" class="py-2 rounded-lg text-xs font-bold text-white/75 hover:text-white cursor-pointer transition">إنشاء حساب</button>
         </div>
+        <div id="auth-pending-ride-banner" class="hidden text-[11px] font-bold text-emerald-200 bg-emerald-500/15 border border-emerald-400/35 rounded-xl px-3 py-2">
+          رحلتك المكتملة محفوظة مؤقتاً — أكمل الدخول أو إنشاء الحساب ليتم حفظها تلقائياً دون إعادة الرحلة.
+        </div>
+        <div id="auth-mode-hint" class="text-[11px] text-white/70">للحسابات الموجودة فقط. إن لم يكن لديك حساب فانتقل إلى «إنشاء حساب».</div>
         <div class="space-y-2">
-          <input id="auth-username" type="text" placeholder="اسم المستخدم بالإنجليزي (مثلاً: ryan)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-400" />
-          <input id="auth-displayname" type="text" placeholder="اسمك الظاهر للأصدقاء (مثلاً: ريان)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-400" />
-          <input id="auth-pin" type="password" maxlength="32" placeholder="كلمة المرور (6 أحرف أو أرقام على الأقل)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-orange-400" />
-          <input id="auth-recovery" type="email" placeholder="البريد الإلكتروني (لإنشاء حساب أو الدخول من جهاز جديد)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
+          <input id="auth-username" type="text" placeholder="اسم المستخدم بالإنجليزي (مثلاً: ryan)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-400" />
+          <input id="auth-displayname" type="text" placeholder="اسمك الظاهر للأصدقاء (مثلاً: ريان)" class="hidden w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400" />
+          <input id="auth-pin" type="password" maxlength="32" placeholder="كلمة المرور (6 أحرف أو أرقام على الأقل)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-400" />
+          <input id="auth-recovery" type="email" placeholder="البريد الإلكتروني (اختياري للدخول من جهاز جديد)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
         </div>
-        <button id="btn-auth-submit" type="button" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-orange-500 to-amber-500 hover:brightness-110 text-slate-950 font-black text-sm cursor-pointer">
-          دخول / إنشاء حساب
+        <div id="auth-error-box" class="hidden text-xs font-bold text-rose-200 bg-rose-500/15 border border-rose-400/35 rounded-xl px-3 py-2 space-y-1.5">
+          <div id="auth-error-text"></div>
+          <button id="auth-error-switch" type="button" class="hidden text-[11px] font-black text-amber-300 underline underline-offset-4 cursor-pointer"></button>
+        </div>
+        <button id="btn-auth-submit" type="button" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 text-slate-950 font-black text-sm cursor-pointer">
+          تسجيل الدخول
         </button>
-        <button id="btn-open-recovery" type="button" class="w-full text-center text-xs font-bold text-sky-300 hover:text-sky-200 underline underline-offset-4 pt-1 cursor-pointer">
-          نسيت كلمة المرور أو اسم المستخدم؟
-        </button>
+        <div class="flex items-center justify-between gap-2 pt-0.5">
+          <button id="btn-open-recovery" type="button" class="text-[11px] font-bold text-sky-300 hover:text-sky-200 underline underline-offset-4 cursor-pointer">
+            نسيت كلمة المرور؟
+          </button>
+          <button id="btn-continue-guest" type="button" class="px-3 py-1.5 rounded-lg bg-white/10 hover:bg-white/15 border border-white/15 text-[11px] font-bold text-white/90 cursor-pointer">
+            المتابعة كضيف
+          </button>
+        </div>
+        <p class="text-[10px] text-white/50 text-center">يمكنك تجربة التطبيق وتوليد المسارات وبدء الرحلات كضيف؛ الحفظ الدائم والمزامنة يحتاجان حساباً فقط.</p>
       </div>
 
       <!-- Account & Password Recovery Card (Free Unlimited Email) -->
@@ -2355,27 +2377,7 @@
       const turnPalette = ['#10b981', '#f97316', '#06b6d4', '#ec4899', '#eab308', '#8b5cf6'];
       if (!isFallback && routeData.legs && routeData.legs.length > 0) {
         assignParallelLanes(routeData);
-        // v8.6.7: Draw continuous dark casing + full base route underneath colored step segments so there are never visual gaps
-        if (routeData.geometry && routeData.geometry.coordinates && routeData.geometry.coordinates.length >= 2) {
-          mbMap.addSource('mb-route-base', {
-            type: 'geojson',
-            data: { type: 'Feature', geometry: routeData.geometry }
-          });
-          mbMap.addLayer({
-            id: 'mb-route-base-casing',
-            type: 'line',
-            source: 'mb-route-base',
-            layout: { 'line-join': 'round', 'line-cap': 'round' },
-            paint: { 'line-color': '#020617', 'line-width': 10, 'line-opacity': 0.72 }
-          });
-          mbMap.addLayer({
-            id: 'mb-route-base-line',
-            type: 'line',
-            source: 'mb-route-base',
-            layout: { 'line-join': 'round', 'line-cap': 'round' },
-            paint: { 'line-color': '#10b981', 'line-width': 5.5, 'line-opacity': 0.35 }
-          });
-        }
+        // v8.6.11: Removed fixed mb-route-base-casing / mb-route-base-line layers (caused dark-green line under/after colored segments)
         let colorIdx = 0;
         let segNum = 1;
         let layerIdx = 0;
@@ -3394,8 +3396,8 @@
           preloadRouteTiles(latLngs);
         } catch (e) {}
       }
-      // Continuous subtle base casing + line prevents any visual gaps between colored step segments
-      const poly = L.polyline(latLngs, { color: '#020617', weight: 10, opacity: isFallback ? 0 : 0.45, lineJoin: 'round', lineCap: 'round', interactive: false }).addTo(routeLayer);
+      // v8.6.11: Invisible bounds-only helper (no fixed base line drawn under/after colored step segments)
+      const poly = L.polyline(latLngs, { color: '#020617', weight: 10, opacity: 0, lineJoin: 'round', lineCap: 'round', interactive: false }).addTo(routeLayer);
 
       // High-contrast distinct color at EVERY turn (step) so intersections are never confusing!
       const turnPalette = ['#10b981', '#f97316', '#06b6d4', '#ec4899', '#eab308', '#8b5cf6'];
@@ -3478,7 +3480,7 @@
                     curveDeltaDeg: navCurve, roadSuffix: navRoad
                   };
                   navStep.name = formatTurnInstruction(computeTurnMetrics(navStep).dir, navRoad);
-                  // v8.6.9: intermediate leg arrive/depart (waypoints) must never announce
+                  // v8.6.11: intermediate leg arrive/depart (waypoints) must never announce
                   // «وصلت إلى نقطة النهاية» mid-route — only the final arrive counts.
                   const _isFinalStep = legIdx === routeData.legs.length - 1 && stepIdx === (leg.steps.length - 1);
                   const _isFirstStep = legIdx === 0 && stepIdx === 0;
@@ -4134,7 +4136,7 @@
             // Single smoothed shortest-angle bearing drives both Leaflet (--map-bearing) and MapLibre (easeTo)
             state.currentBearing = smoothShortestBearing(state.currentBearing, rawBearing, 0.28);
             document.documentElement.style.setProperty('--map-bearing', `${-state.currentBearing.toFixed(1)}deg`);
-            // v8.6.9: buildings re-render at most ~1/sec (was every 250ms tick -> phone hang)
+            // v8.6.11: buildings re-render at most ~1/sec (was every 250ms tick -> phone hang)
             if (typeof buildings3DLayer !== 'undefined' && nowMs - (state.ride._lastBldgMs || 0) > 900) {
               state.ride._lastBldgMs = nowMs; buildings3DLayer.render();
             }
@@ -4149,7 +4151,7 @@
       if (typeof pushMyLocationToRoom === "function") pushMyLocationToRoom(lat, lng, state.currentBearing || 0, state.ride.currentSpeedKmh || 0);
       state.ride.lastTimeMs = nowMs;
       state.ride.riddenCoords.push([lat, lng]);
-      // v8.6.9: redraw ridden polyline at most ~1/sec (growing array every tick is O(n^2))
+      // v8.6.11: redraw ridden polyline at most ~1/sec (growing array every tick is O(n^2))
       if (nowMs - (state.ride._lastRiddenMs || 0) > 900) {
         state.ride._lastRiddenMs = nowMs;
         riddenLayer.setLatLngs(state.ride.riddenCoords);
@@ -4189,7 +4191,7 @@
         }
         state.ride.currentStepIdx = curStepIdx;
         activeNextIdx = Math.min(stepsArr.length - 1, curStepIdx + 1);
-        // v8.6.9 safety: never show arrive before the last maneuver
+        // v8.6.11 safety: never show arrive before the last maneuver
         while (activeNextIdx < stepsArr.length - 1 && stepsArr[activeNextIdx] && stepsArr[activeNextIdx].type === 'arrive') activeNextIdx++;
         activeNextStep = stepsArr[activeNextIdx];
         const elSegBadge = document.getElementById('live-seg-badge');
@@ -4244,7 +4246,7 @@
           const _segLabel = `الخطوة ${activeSeg.segNum} / ${segs.length}`;
           if (elSegBadge.textContent !== _segLabel) elSegBadge.textContent = _segLabel;
           elSegBadge.style.backgroundColor = activeSeg.segColor;
-          // v8.6.9: segment layer setData/trim for every segment at most ~1/sec or on
+          // v8.6.11: segment layer setData/trim for every segment at most ~1/sec or on
           // segment change (was every 250ms tick -> main-thread hang on phone WebView)
           if (activeSeg.segNum !== state.ride._lastSegVisNum || nowMs - (state.ride._lastSegVisMs || 0) > 900) {
             state.ride._lastSegVisNum = activeSeg.segNum;
@@ -4311,7 +4313,7 @@
           ? Math.round(state.currentBearing)
           : null;
         const turnMetrics = computeTurnMetrics(activeNextStep, liveHeading);
-        // v8.6.9: orange dev-turn-debug line removed entirely
+        // v8.6.11: orange dev-turn-debug line removed entirely
         const resolvedInst = formatTurnInstruction(turnMetrics.dir, activeNextStep.roadSuffix || '');
         elLiveNextInst.textContent = resolvedInst;
         activeNextStep._resolvedInst = resolvedInst;
@@ -4572,6 +4574,8 @@
         elSummaryCard.className = 'bg-slate-900 border border-amber-500/50 rounded-2xl p-4 shadow-lg space-y-3';
         if (btnShareAch) btnShareAch.classList.add('hidden');
         if (btnShareApp) btnShareApp.classList.add('hidden');
+        document.getElementById('summary-guest-save-bar')?.classList.add('hidden');
+        document.getElementById('summary-saved-badge')?.classList.add('hidden');
       } else {
         if (summaryHeading) {
           summaryHeading.className = 'text-sm font-extrabold text-emerald-400 flex items-center gap-1.5';
@@ -4609,7 +4613,6 @@
         if (btnShareApp) btnShareApp.classList.add('hidden');
         return;
       }
-      if (typeof syncUserStatsToCloud === 'function') syncUserStatsToCloud(covered);
       const rideId = 'ride_' + Date.now();
       const avgSpd = secs > 0 ? Number(((covered / secs) * 3600).toFixed(1)) : 0;
       const maxSpd = Number((state.ride.maxSpeedKmh || avgSpd).toFixed(1));
@@ -4626,12 +4629,30 @@
         duration: formatTimer(secs),
         time: new Date().toLocaleTimeString('ar-SA', { hour: '2-digit', minute: '2-digit' })
       };
-      state.history.unshift(rideRecord);
-      state.history = state.history.slice(0, 6);
-      try { localStorage.setItem('cycling_loop_history_v2', JSON.stringify(state.history)); } catch (e) {}
-      renderHistory();
-      if ((covered >= 1.0 || secs >= 300) && typeof openRideFeedbackModal === 'function') {
-        setTimeout(() => openRideFeedbackModal(rideRecord, false), 450);
+      const elGuestSaveBar = document.getElementById('summary-guest-save-bar');
+      const elSavedBadge = document.getElementById('summary-saved-badge');
+      const isSignedIn = !!(friendState && friendState.user && friendState.user.username);
+      if (isSignedIn) {
+        if (elGuestSaveBar) elGuestSaveBar.classList.add('hidden');
+        if (elSavedBadge) elSavedBadge.classList.remove('hidden');
+        if (typeof commitRideToAccount === 'function') commitRideToAccount(rideRecord, false);
+        else {
+          if (typeof syncUserStatsToCloud === 'function') syncUserStatsToCloud(covered);
+          state.history.unshift(rideRecord);
+          state.history = state.history.slice(0, 6);
+          try { localStorage.setItem('cycling_loop_history_v2', JSON.stringify(state.history)); } catch (e) {}
+          renderHistory();
+        }
+        if ((covered >= 1.0 || secs >= 300) && typeof openRideFeedbackModal === 'function') {
+          setTimeout(() => openRideFeedbackModal(rideRecord, false), 450);
+        }
+      } else {
+        // v8.6.11: Guest finished a real ride — hold data safely without saving to any account or stats yet!
+        window._pendingGuestRide = { ...rideRecord, _awaitingAuth: false };
+        try { sessionStorage.setItem('madar_pending_guest_ride_v1', JSON.stringify(window._pendingGuestRide)); } catch (_) {}
+        if (elSavedBadge) elSavedBadge.classList.add('hidden');
+        if (elGuestSaveBar) elGuestSaveBar.classList.remove('hidden');
+        if (typeof showToast === 'function') showToast('انتهت رحلتك كضيف — اختر «حفظ في حسابي» أو «لاحقاً»', 'info');
       }
     }
 
@@ -5243,8 +5264,8 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.9';
-    const MADAR_BUILT_CODE = 86;
+    const MADAR_BUILT_VERSION = '8.6.11';
+    const MADAR_BUILT_CODE = 92;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -5710,30 +5731,174 @@ ${trkpts}
       }
     }
 
-    // Auth Actions
+    // v8.6.11: Strict Login / Signup tab separation, Guest Mode, & Pending Guest Ride Auto-Save
+    let currentAuthTab = 'login'; // 'login' | 'signup'
+
+    function showAuthError(msg, switchTarget = null, switchLabel = '') {
+      const box = document.getElementById('auth-error-box');
+      const txt = document.getElementById('auth-error-text');
+      const sw = document.getElementById('auth-error-switch');
+      if (txt) txt.textContent = msg || 'حدث خطأ أثناء العملية';
+      if (box) box.classList.remove('hidden');
+      if (sw) {
+        if (switchTarget) {
+          sw.textContent = switchLabel || (switchTarget === 'signup' ? 'انتقل إلى إنشاء حساب' : 'انتقل إلى تسجيل الدخول');
+          sw.dataset.target = switchTarget;
+          sw.classList.remove('hidden');
+        } else {
+          sw.classList.add('hidden');
+        }
+      }
+    }
+
+    function clearAuthError() {
+      document.getElementById('auth-error-box')?.classList.add('hidden');
+    }
+
+    function setAuthTab(mode) {
+      currentAuthTab = mode === 'signup' ? 'signup' : 'login';
+      const isSignup = currentAuthTab === 'signup';
+      const tabLogin = document.getElementById('tab-auth-login');
+      const tabSignup = document.getElementById('tab-auth-signup');
+      const hint = document.getElementById('auth-mode-hint');
+      const submitBtn = document.getElementById('btn-auth-submit');
+      const recInput = document.getElementById('auth-recovery');
+      if (tabLogin) {
+        tabLogin.setAttribute('aria-selected', isSignup ? 'false' : 'true');
+        tabLogin.className = isSignup
+          ? 'py-2 rounded-lg text-xs font-bold text-white/75 hover:text-white cursor-pointer transition'
+          : 'py-2 rounded-lg text-xs font-black bg-emerald-500 text-slate-950 cursor-pointer transition';
+      }
+      if (tabSignup) {
+        tabSignup.setAttribute('aria-selected', isSignup ? 'true' : 'false');
+        tabSignup.className = isSignup
+          ? 'py-2 rounded-lg text-xs font-black bg-amber-400 text-slate-950 cursor-pointer transition'
+          : 'py-2 rounded-lg text-xs font-bold text-white/75 hover:text-white cursor-pointer transition';
+      }
+      if (elAuthDisplayName) elAuthDisplayName.classList.toggle('hidden', !isSignup);
+      if (recInput) {
+        recInput.placeholder = isSignup
+          ? 'البريد الإلكتروني (مطلوب لإنشاء الحساب واسترجاعه)'
+          : 'البريد الإلكتروني (اختياري للدخول من جهاز جديد)';
+      }
+      if (hint) {
+        hint.textContent = isSignup
+          ? 'للحسابات الجديدة فقط. إن كان لديك حساب مسجّل مسبقاً فانتقل إلى «تسجيل الدخول».'
+          : 'للحسابات الموجودة فقط. إن لم يكن لديك حساب فانتقل إلى «إنشاء حساب».';
+      }
+      if (submitBtn) {
+        submitBtn.textContent = isSignup ? 'إنشاء حساب جديد' : 'تسجيل الدخول';
+        submitBtn.className = isSignup
+          ? 'w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:brightness-110 text-slate-950 font-black text-sm cursor-pointer'
+          : 'w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 text-slate-950 font-black text-sm cursor-pointer';
+      }
+      clearAuthError();
+      const pendingBanner = document.getElementById('auth-pending-ride-banner');
+      if (pendingBanner) pendingBanner.classList.toggle('hidden', !(window._pendingGuestRide && window._pendingGuestRide._awaitingAuth));
+    }
+    window.setAuthTab = setAuthTab;
+
+    function commitRideToAccount(rideRecord, fromGuestUpgrade = false) {
+      if (!rideRecord) return false;
+      const km = Number(rideRecord.actualKm || 0);
+      if (typeof syncUserStatsToCloud === 'function') syncUserStatsToCloud(km);
+      const exists = (state.history || []).some(r => r && r.rideId === rideRecord.rideId);
+      if (!exists) {
+        const cleanRec = { ...rideRecord };
+        delete cleanRec._awaitingAuth;
+        state.history.unshift(cleanRec);
+        state.history = state.history.slice(0, 6);
+        try { localStorage.setItem('cycling_loop_history_v2', JSON.stringify(state.history)); } catch (e) {}
+      }
+      if (typeof renderHistory === 'function') renderHistory();
+      if (fromGuestUpgrade) {
+        document.getElementById('summary-guest-save-bar')?.classList.add('hidden');
+        document.getElementById('summary-saved-badge')?.classList.remove('hidden');
+        try { sessionStorage.removeItem('madar_pending_guest_ride_v1'); } catch (_) {}
+        window._pendingGuestRide = null;
+      }
+      return true;
+    }
+    window.commitRideToAccount = commitRideToAccount;
+
+    document.getElementById('tab-auth-login')?.addEventListener('click', () => setAuthTab('login'));
+    document.getElementById('tab-auth-signup')?.addEventListener('click', () => setAuthTab('signup'));
+    document.getElementById('auth-error-switch')?.addEventListener('click', (e) => {
+      const target = e.currentTarget?.dataset?.target;
+      if (target) setAuthTab(target);
+    });
+
+    document.getElementById('btn-continue-guest')?.addEventListener('click', () => {
+      friendState.guestMode = true;
+      try { localStorage.setItem('madar_guest_mode', '1'); } catch (_) {}
+      document.getElementById('friends-modal')?.classList.add('hidden');
+      if (typeof showToast === 'function') {
+        showToast('أنت تتصفح كضيف — الحفظ الدائم والمزامنة متاحان عند تسجيل الدخول', 'info');
+      }
+    });
+
+    document.getElementById('btn-summary-save-guest')?.addEventListener('click', () => {
+      if (!window._pendingGuestRide) {
+        try {
+          const saved = JSON.parse(sessionStorage.getItem('madar_pending_guest_ride_v1') || 'null');
+          if (saved) window._pendingGuestRide = saved;
+        } catch (_) {}
+      }
+      if (window._pendingGuestRide) {
+        window._pendingGuestRide._awaitingAuth = true;
+        try { sessionStorage.setItem('madar_pending_guest_ride_v1', JSON.stringify(window._pendingGuestRide)); } catch (_) {}
+      }
+      setAuthTab('login');
+      document.getElementById('friends-modal')?.classList.remove('hidden');
+    });
+
+    document.getElementById('btn-summary-defer-guest')?.addEventListener('click', () => {
+      if (window._pendingGuestRide) window._pendingGuestRide._awaitingAuth = false;
+      document.getElementById('summary-guest-save-bar')?.classList.add('hidden');
+      if (typeof showToast === 'function') {
+        showToast('لم تُحفظ الرحلة في أي حساب — يمكنك مراجعة الملخص هنا قبل إغلاقه', 'info');
+      }
+    });
+
+    // Strict Auth Submit Handler
     document.getElementById('btn-auth-submit')?.addEventListener('click', () => {
+      clearAuthError();
       const uname = (elAuthUsername?.value || '').trim().toLowerCase().replace(/^@/, '');
       const dname = (elAuthDisplayName?.value || '').trim() || uname;
       const pin = (elAuthPin?.value || '').trim();
+      const rec = (document.getElementById('auth-recovery')?.value || '').trim().toLowerCase();
       if (uname.length < 3) {
-        showToast('اسم المستخدم يجب أن يكون 3 أحرف إنجليزية على الأقل', 'error');
+        showAuthError('اسم المستخدم يجب أن يكون 3 أحرف إنجليزية على الأقل.');
         return;
       }
       if (pin.length < 6) {
-        showToast('أدخل كلمة مرور من 6 أحرف أو أرقام على الأقل', 'error');
+        showAuthError('أدخل كلمة مرور من 6 أحرف أو أرقام على الأقل.');
         return;
       }
-      if (typeof window.AndroidBleBridge === 'undefined' || typeof window.AndroidBleBridge.registerOrLoginUser !== 'function') {
-        showToast('تسجيل الحساب متاح داخل تطبيق الأندرويد APK', 'info');
+      if (currentAuthTab === 'signup' && (!rec.includes('@') || !rec.includes('.'))) {
+        showAuthError('أدخل بريداً إلكترونياً صحيحاً لإنشاء الحساب واسترجاعه مجاناً.');
         return;
       }
-      showToast('جاري التحقق من الحساب...', 'info');
-      const rec = (document.getElementById('auth-recovery')?.value || '').trim().toLowerCase();
-      window.AndroidBleBridge.registerOrLoginUser(uname, dname, pin, rec);
+      if (typeof window.AndroidBleBridge === 'undefined') {
+        showAuthError('تسجيل الدخول وإنشاء الحساب متاحان داخل تطبيق الأندرويد APK — يمكنك المتابعة كضيف لتجربة التطبيق.');
+        return;
+      }
+      if (currentAuthTab === 'login' && typeof window.AndroidBleBridge.loginExistingUser === 'function') {
+        showToast('جاري التحقق من بيانات الدخول...', 'info');
+        window.AndroidBleBridge.loginExistingUser(uname, pin, rec);
+      } else if (currentAuthTab === 'signup' && typeof window.AndroidBleBridge.registerNewUser === 'function') {
+        showToast('جاري إنشاء حسابك الجديد...', 'info');
+        window.AndroidBleBridge.registerNewUser(uname, dname, pin, rec);
+      } else if (typeof window.AndroidBleBridge.registerOrLoginUser === 'function') {
+        // Fallback only for older APK bridges missing strict endpoints
+        showToast('جاري التحقق من الحساب...', 'info');
+        window.AndroidBleBridge.registerOrLoginUser(uname, dname, pin, rec);
+      }
     });
 
     document.getElementById('btn-auth-logout')?.addEventListener('click', () => {
       friendState.user = null;
+      friendState.guestMode = false;
       friendState.friends = [];
       friendState.invites = [];
       friendState.isOwner = false;
@@ -5746,16 +5911,27 @@ ${trkpts}
       showToast('تم تسجيل الخروج', 'info');
     });
 
-    window.onAuthResult = (success, msg, profileJson) => {
+    window.onAuthResult = (success, msg, profileJson, mode = '', errorCode = '') => {
       if (!success) {
-        showToast(msg || 'فشل تسجيل الدخول', 'error');
+        const effMode = mode || currentAuthTab;
+        if (errorCode === 'USER_NOT_FOUND' || (effMode === 'login' && String(msg || '').includes('غير موجود'))) {
+          showAuthError(msg || 'الحساب غير موجود. تأكد من اسم المستخدم أو أنشئ حساباً جديداً.', 'signup', 'انتقل إلى إنشاء حساب');
+        } else if (errorCode === 'EMAIL_EXISTS' || errorCode === 'USERNAME_EXISTS' || (effMode === 'signup' && String(msg || '').includes('مسجّل مسبقاً'))) {
+          showAuthError(msg || 'هذا البريد أو اسم المستخدم مسجّل مسبقاً.', 'login', 'انتقل إلى تسجيل الدخول');
+        } else {
+          showAuthError(msg || (effMode === 'signup' ? 'تعذر إنشاء الحساب.' : 'فشل تسجيل الدخول.'));
+        }
+        showToast(msg || 'فشلت العملية', 'error');
         return;
       }
+      clearAuthError();
       try {
         const prof = JSON.parse(profileJson);
         friendState.user = prof;
+        friendState.guestMode = false;
         friendState.riderId = prof.username;
         friendState.myName = prof.displayName || prof.username;
+        localStorage.removeItem('madar_guest_mode');
         localStorage.setItem('madar_user_profile', JSON.stringify(prof));
         localStorage.setItem('madar_rider_id', prof.username);
         localStorage.setItem('madar_rider_name', friendState.myName);
@@ -5764,7 +5940,18 @@ ${trkpts}
           window.AndroidBleBridge.listenToMySocial(prof.username);
           window.AndroidBleBridge.checkAdminAndAnnouncement?.(prof.username);
         }
-        showToast(msg || 'أهلاً بك في مجتمع مدار!', 'success');
+        // Auto-save pending guest ride if user authenticated from the post-ride summary save button!
+        let pendingRide = window._pendingGuestRide;
+        if (!pendingRide) {
+          try { pendingRide = JSON.parse(sessionStorage.getItem('madar_pending_guest_ride_v1') || 'null'); } catch (_) {}
+        }
+        if (pendingRide && pendingRide._awaitingAuth) {
+          commitRideToAccount(pendingRide, true);
+          document.getElementById('friends-modal')?.classList.add('hidden');
+          showToast('تم حفظ رحلتك تلقائياً في حسابك!', 'success');
+        } else {
+          showToast(msg || 'أهلاً بك في مجتمع مدار!', 'success');
+        }
       } catch (e) {}
     };
 
