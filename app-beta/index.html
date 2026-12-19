@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.21-beta-web';
+  var APP_VERSION = '8.6.22-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -2071,7 +2071,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         </button>
         <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
-          <span id="app-version-label" class="font-mono text-slate-400">v8.6.16</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v8.6.22</span>
         </button>
         <button id="btn-high-clarity" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-emerald-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="sun" class="w-3.5 h-3.5"></i> وضع الوضوح العالي للشمس</span>
@@ -3736,31 +3736,111 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
     let _madarVoiceQueue = [];
     let _madarVoiceGen = 0;
     let _madarVoiceWatchdog = null;
+    let _madarVoiceFallbackText = '';
     window.__madarVoicePlayed = [];
+    window.__madarVoiceLog = [];
+    function _logVoiceEvent(backend, names, errMsg = '') {
+      try {
+        window.__madarVoiceLog.push({ ts: Date.now(), backend, names: Array.isArray(names) ? names.slice() : [names], err: errMsg || '' });
+        if (window.__madarVoiceLog.length > 60) window.__madarVoiceLog.shift();
+      } catch (_) {}
+    }
+    function _getSharedVoiceAudio() {
+      if (!_madarVoiceAudio) {
+        try {
+          _madarVoiceAudio = new Audio();
+          _madarVoiceAudio.preload = 'auto';
+        } catch (_) { return null; }
+      }
+      return _madarVoiceAudio;
+    }
+    // Prime HTML5 Audio on user gesture for Web / older WebViews
+    function unlockVoiceAudio() {
+      try {
+        if (window.AndroidBleBridge && typeof window.AndroidBleBridge.playVoiceClipQueue === 'function') return true;
+        const a = _getSharedVoiceAudio();
+        if (!a || !MADAR_VOICE_CLIPS || !MADAR_VOICE_CLIPS.dist_10) return false;
+        a.muted = true;
+        a.src = 'data:audio/mpeg;base64,' + MADAR_VOICE_CLIPS.dist_10;
+        const p = a.play();
+        const done = () => { try { a.pause(); a.currentTime = 0; a.muted = false; } catch (_) {} };
+        if (p && typeof p.then === 'function') p.then(done).catch(() => { try { a.muted = false; } catch (_) {} });
+        else done();
+        return true;
+      } catch (_) { return false; }
+    }
+    window.unlockVoiceAudio = unlockVoiceAudio;
+    function _fallbackNativeTts(text) {
+      if (!text) return false;
+      try {
+        if (window.AndroidBleBridge && typeof window.AndroidBleBridge.speakText === 'function') {
+          const ok = window.AndroidBleBridge.speakText(String(text));
+          if (ok) { _logVoiceEvent('native-tts-fallback', text); return true; }
+        }
+      } catch (_) {}
+      return false;
+    }
     function _playNextVoiceClip(gen) {
       if (gen !== _madarVoiceGen) return; // stale callback from a replaced announcement
       if (_madarVoiceWatchdog) { clearTimeout(_madarVoiceWatchdog); _madarVoiceWatchdog = null; }
       const name = _madarVoiceQueue.shift();
-      if (!name) { _madarVoiceAudio = null; return; }
+      if (!name) return;
+      if (!MADAR_VOICE_CLIPS || !MADAR_VOICE_CLIPS[name]) { _playNextVoiceClip(gen); return; }
       try {
-        const audio = new Audio('data:audio/mpeg;base64,' + MADAR_VOICE_CLIPS[name]);
+        const audio = _getSharedVoiceAudio() || new Audio();
         _madarVoiceAudio = audio;
+        audio.onended = null;
+        audio.onerror = null;
+        audio.muted = false;
+        audio.src = 'data:audio/mpeg;base64,' + MADAR_VOICE_CLIPS[name];
         window.__madarVoicePlayed.push(name);
+        _logVoiceEvent('web-audio', name);
         let advanced = false;
-        const advance = () => { if (!advanced) { advanced = true; _playNextVoiceClip(gen); } };
-        audio.onended = advance;
-        audio.onerror = advance;
+        const advance = (err) => {
+          if (gen !== _madarVoiceGen || advanced) return;
+          advanced = true;
+          if (_madarVoiceWatchdog) { clearTimeout(_madarVoiceWatchdog); _madarVoiceWatchdog = null; }
+          if (err && (err.name === 'NotAllowedError' || err.name === 'AbortError' || String(err).includes('NotAllowedError'))) {
+            _logVoiceEvent('web-audio-blocked', name, String(err.name || err));
+            // Do NOT silently die when WebView blocks autoplay — fall back to native Android TTS!
+            if (_madarVoiceFallbackText && _fallbackNativeTts(_madarVoiceFallbackText)) {
+              _madarVoiceQueue = [];
+              return;
+            }
+          }
+          _playNextVoiceClip(gen);
+        };
+        audio.onended = () => advance(null);
+        audio.onerror = () => advance('media_error');
         // Watchdog: if 'ended' never fires (seen in some WebViews), move on
-        // instead of silently swallowing every later announcement.
-        _madarVoiceWatchdog = setTimeout(advance, 9000);
+        _madarVoiceWatchdog = setTimeout(() => advance('watchdog_timeout'), 9000);
+        try { if (typeof audio.load === 'function') audio.load(); } catch (_) {}
         const p = audio.play();
-        if (p && typeof p.catch === 'function') p.catch(advance);
-      } catch (e) { _playNextVoiceClip(gen); }
+        if (p && typeof p.catch === 'function') p.catch(err => advance(err));
+      } catch (e) {
+        _logVoiceEvent('web-audio-exception', name, String(e));
+        _playNextVoiceClip(gen);
+      }
     }
-    function playVoiceClips(names) {
+    function playVoiceClips(names, fallbackText = '') {
       if (!names || !names.length) return false;
-      // New announcement replaces any clip still playing (like TTS cancel before).
+      // v8.6.22: Prefer native Android MediaPlayer queue reading assets/voice/*.mp3
+      // (zero WebView autoplay/gesture expiry, proper AudioFocus ducking, single reused player).
+      try {
+        if (window.AndroidBleBridge && typeof window.AndroidBleBridge.playVoiceClipQueue === 'function') {
+          const ok = window.AndroidBleBridge.playVoiceClipQueue(JSON.stringify(names), String(fallbackText || ''));
+          if (ok) {
+            names.forEach(n => window.__madarVoicePlayed.push(n));
+            _logVoiceEvent('native-mp3', names);
+            return true;
+          }
+        }
+      } catch (e) {
+        _logVoiceEvent('native-mp3-err', names, String(e));
+      }
+      // Web / older APK fallback: hardened single reusable Audio element
       _madarVoiceGen++;
+      _madarVoiceFallbackText = String(fallbackText || '');
       if (_madarVoiceWatchdog) { clearTimeout(_madarVoiceWatchdog); _madarVoiceWatchdog = null; }
       try { if (_madarVoiceAudio) { _madarVoiceAudio.onended = null; _madarVoiceAudio.onerror = null; _madarVoiceAudio.pause(); } } catch (e) {}
       _madarVoiceQueue = names.slice();
@@ -3795,7 +3875,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
     function speakArabic(text) {
       if (!state.voiceEnabled || !text) return false;
       const clips = voiceClipsForText(text);
-      if (clips && playVoiceClips(clips)) return true;
+      if (clips && playVoiceClips(clips, String(text))) return true;
       try {
         if (window.AndroidBleBridge && typeof window.AndroidBleBridge.speakText === 'function') {
           const ok = window.AndroidBleBridge.speakText(String(text));
@@ -3969,6 +4049,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 
     elBtnVoice?.addEventListener('click', () => {
       state.voiceEnabled = !state.voiceEnabled;
+      if (state.voiceEnabled) { unlockVoiceAudio(); } else { try { window.AndroidBleBridge?.stopVoice?.(); } catch (_) {} }
       elIconVoice.setAttribute('data-lucide', state.voiceEnabled ? 'volume-2' : 'volume-x');
       elIconVoice.className = state.voiceEnabled ? 'w-5 h-5 text-emerald-400' : 'w-5 h-5 text-slate-500';
       if (window.lucide) lucide.createIcons();
@@ -6143,6 +6224,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       elHudPct.textContent = '0%';
       elHudBar.style.width = '0%';
 
+      unlockVoiceAudio();
       speakArabic('بدأت الرحلة، انطلق على المسار الأخضر');
 
       state.ride.caloriesBurned = 0;
@@ -7145,8 +7227,8 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.21';
-    const MADAR_BUILT_CODE = 102;
+    const MADAR_BUILT_VERSION = '8.6.22';
+    const MADAR_BUILT_CODE = 103;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
