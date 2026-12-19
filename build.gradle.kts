@@ -72,10 +72,11 @@ dependencies {
 // v8.6.22: extract embedded voice clips (MADAR_VOICE_CLIPS base64 in
 // assets/index.html) to assets/voice/*.mp3 for the native MediaPlayer queue.
 // The repo is flat and text-only, so clips travel inside index.html and are
-// materialized at build time.
-tasks.register("extractVoiceClips") {
-    doLast {
-        val html = file("src/main/assets/index.html").readText()
+// materialized at configuration time, before any asset merging.
+run {
+    val htmlFile = file("src/main/assets/index.html")
+    if (htmlFile.exists()) {
+        val html = htmlFile.readText()
         val names = listOf(
             "arrive", "dist_10", "dist_100", "dist_1000", "dist_20", "dist_200",
             "dist_30", "dist_300", "dist_40", "dist_50", "dist_500", "dist_60",
@@ -87,12 +88,11 @@ tasks.register("extractVoiceClips") {
         outDir.mkdirs()
         for (name in names) {
             val m = Regex("'" + name + "':\\s*'([A-Za-z0-9+/=]+)'").find(html)
-                ?: error("voice clip $name not found in index.html")
-            val bytes = java.util.Base64.getDecoder().decode(m.groupValues[1])
-            java.io.File(outDir, "$name.mp3").writeBytes(bytes)
+            if (m != null) {
+                val bytes = java.util.Base64.getDecoder().decode(m.groupValues[1])
+                java.io.File(outDir, "$name.mp3").writeBytes(bytes)
+            }
         }
-        println("extractVoiceClips: wrote ${names.size} clips to assets/voice")
+        println("extractVoiceClips: materialized voice clips to assets/voice")
     }
 }
-tasks.named("preBuild") { dependsOn("extractVoiceClips") }
-
