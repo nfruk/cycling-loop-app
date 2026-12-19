@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.12-beta-web';
+  var APP_VERSION = '8.6.13-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -2005,6 +2005,10 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
             <input id="opt-avoid-unpaved" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
           </label>
           <label class="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
+            <span>تجنب الطرق السريعة (motorway / trunk)</span>
+            <input id="opt-avoid-highways" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
+          </label>
+          <label class="flex items-center justify-between gap-2 text-xs text-slate-200 cursor-pointer">
             <span>مسار دائري صافي (بدون رجوع على نفس الخط)</span>
             <input id="opt-no-overlap" type="checkbox" checked class="w-4 h-4 accent-emerald-500 rounded cursor-pointer" />
           </label>
@@ -2067,7 +2071,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         </button>
         <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
-          <span id="app-version-label" class="font-mono text-slate-400">v8.6.12</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v8.6.13</span>
         </button>
         <button id="btn-high-clarity" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-emerald-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="sun" class="w-3.5 h-3.5"></i> وضع الوضوح العالي للشمس</span>
@@ -2353,6 +2357,10 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
             <button id="btn-pause-ride" type="button" class="liquid-glass-orb h-14 px-4 rounded-full text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 shrink-0 cursor-pointer">
               <i id="icon-pause-ride" data-lucide="pause" class="w-5 h-5"></i>
               <span id="btn-pause-text">إيقاف مؤقت</span>
+            </button>
+            <button id="btn-blocked-road" type="button" title="طريق ممنوع/مغلق — إعادة التوجيه حول هذه النقطة دون تصفير العداد" class="liquid-glass-orb h-14 px-3 rounded-full text-amber-300 font-bold text-[11px] flex items-center justify-center gap-1 shrink-0 cursor-pointer">
+              <i data-lucide="ban" class="w-4 h-4"></i>
+              <span class="hidden sm:inline">طريق مغلق</span>
             </button>
             <button id="btn-reroute-ride" type="button" title="إعادة بناء مسار عشوائي للعودة للبداية" class="liquid-glass-orb h-14 w-14 rounded-full text-sky-300 flex items-center justify-center shrink-0 cursor-pointer">
               <i data-lucide="shuffle" class="w-5 h-5"></i>
@@ -2853,6 +2861,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       allowReverseTraffic: false,
       preferServiceRoads: true,
       avoidUnpaved: true,
+      avoidHighways: true,
       noOverlapLoop: true,
       useOpenFreeMap: (typeof window.AndroidBleBridge !== 'undefined'),
       useMapbox: false,
@@ -2872,7 +2881,15 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         timerId: null,
         simId: null,
         elapsedSec: 0,
+        movingSec: 0,
+        lastMoveMs: 0,
+        baseCoveredKm: 0,
+        legCoveredKm: 0,
         coveredKm: 0,
+        rerouteCount: 0,
+        blockedZones: [],
+        _pendingFastSpeed: null,
+        maxSpeedReliable: false,
         caloriesBurned: 0,
         maxSpeedKmh: 0,
         currentSpeedKmh: 0,
@@ -3641,15 +3658,90 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       toastTimer = setTimeout(() => elToast.classList.add('hidden'), 3200);
     }
 
+    // v8.6.13: Prefer native Android TextToSpeech bridge (fixes silent WebView speechSynthesis); fallback to Web Speech API
     function speakArabic(text) {
-      if (!state.voiceEnabled || !('speechSynthesis' in window)) return;
+      if (!state.voiceEnabled || !text) return false;
+      try {
+        if (window.AndroidBleBridge && typeof window.AndroidBleBridge.speakText === 'function') {
+          const ok = window.AndroidBleBridge.speakText(String(text));
+          if (ok) return true;
+        }
+      } catch (e) {}
+      if (!('speechSynthesis' in window)) return false;
       try {
         window.speechSynthesis.cancel();
-        const utter = new SpeechSynthesisUtterance(text);
+        const utter = new SpeechSynthesisUtterance(String(text));
         utter.lang = 'ar-SA';
         utter.rate = 1.0;
         window.speechSynthesis.speak(utter);
-      } catch (e) {}
+        return true;
+      } catch (e) {
+        return false;
+      }
+    }
+
+    function checkAndShowVoiceStatus(isUserTest = false) {
+      const noteEl = document.getElementById('voice-status-note');
+      const setNote = (msg, tone = 'slate') => {
+        if (!noteEl) return;
+        noteEl.textContent = msg;
+        noteEl.className = 'text-[11px] font-bold mt-1.5 ' + (tone === 'warn' ? 'text-amber-300' : tone === 'ok' ? 'text-emerald-300' : tone === 'err' ? 'text-rose-300' : 'text-slate-400');
+        noteEl.classList.remove('hidden');
+      };
+      if (!state.voiceEnabled) {
+        setNote('الصوت مكتوم داخل التطبيق — فعّله من زر الصوت أولاً.', 'warn');
+        if (isUserTest) showToast('الصوت مكتوم داخل التطبيق، فعّله أولاً', 'info');
+        return false;
+      }
+      if (window.AndroidBleBridge && typeof window.AndroidBleBridge.testVoice === 'function' && isUserTest) {
+        try {
+          const raw = window.AndroidBleBridge.testVoice('تجربة صوت مدار، الإرشاد الصوتي يعمل بنجاح');
+          const res = JSON.parse(raw || '{}');
+          if (res.isMuted || res.reason === 'media_muted') {
+            setNote('صوت الوسائط في الجوال مكتوم أو عند 0 — ارفع الصوت لتعمل التوجيهات.', 'warn');
+            showToast('صوت الوسائط في الجوال مكتوم — ارفع الصوت لتسمع التوجيهات', 'error');
+            return false;
+          }
+          if (!res.ok) {
+            setNote('محرك النطق غير جاهز حالياً — تأكد من تفعيل تحويل النص إلى كلام (TTS) في إعدادات الجوال.', 'err');
+            showToast('تعذر تشغيل النطق — راجع إعدادات TTS في الجوال', 'error');
+            return false;
+          }
+          if (res.reason === 'ok_no_arabic_pack') {
+            setNote('يعمل الصوت لكن حزمة اللغة العربية غير مثبتة في محرك TTS بالجوال.', 'warn');
+            showToast('تم تشغيل الصوت — يُنصح بتثبيت حزمة العربية في إعدادات TTS', 'info');
+            return true;
+          }
+          setNote('الصوت يعمل بنجاح على جهازك (مستوى الوسائط ' + (res.mediaVolume ?? '?') + '/' + (res.maxVolume ?? '?') + ').', 'ok');
+          showToast('تم اختبار الصوت بنجاح', 'success');
+          return true;
+        } catch (_) {}
+      }
+      if (window.AndroidBleBridge && typeof window.AndroidBleBridge.getAudioStatus === 'function' && !isUserTest) {
+        try {
+          const st = JSON.parse(window.AndroidBleBridge.getAudioStatus() || '{}');
+          if (st.isMuted) {
+            setNote('تنبيه: صوت الوسائط في الجوال مكتوم أو منخفض جداً (0).', 'warn');
+            return false;
+          }
+          if (st.ready === false) {
+            setNote('محرك النطق (TTS) قيد التجهيز أو غير متاح على هذا الجهاز.', 'warn');
+            return false;
+          }
+        } catch (_) {}
+      }
+      if (isUserTest) {
+        const spoken = speakArabic('تجربة صوت مدار، الإرشاد الصوتي يعمل بنجاح');
+        if (spoken) {
+          setNote('تم إرسال عبارة التجربة لمحرك الصوت في المتصفح.', 'ok');
+          showToast('تم اختبار الصوت', 'success');
+        } else {
+          setNote('المتصفح لا يدعم النطق الصوتي.', 'err');
+          showToast('المتصفح لا يدعم النطق الصوتي', 'error');
+        }
+        return spoken;
+      }
+      return true;
     }
 
     const elBtnNightHdr = document.getElementById('btn-night-toggle');
@@ -3869,6 +3961,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       ['opt-reverse-traffic', 'allowReverseTraffic', 'cycling_loop_rev'],
       ['opt-service-roads', 'preferServiceRoads', 'cycling_loop_srv'],
       ['opt-avoid-unpaved', 'avoidUnpaved', 'cycling_loop_paved'],
+      ['opt-avoid-highways', 'avoidHighways', 'cycling_loop_no_hw'],
       ['opt-no-overlap', 'noOverlapLoop', 'cycling_loop_nooverlap']
     ];
     prefBindings.forEach(([elId, key, lsKey]) => {
@@ -3957,7 +4050,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
     }
 
     async function snapWaypointsToServiceRoads(waypoints) {
-      if (!state.preferServiceRoads && !state.avoidUnpaved) return waypoints;
+      // v8.6.13: Always run Overpass access snapping to avoid private/restricted/employee/government roads & highways when requested
       try {
         const lats = waypoints.map(p => p[0]);
         const lngs = waypoints.map(p => p[1]);
@@ -3967,8 +4060,10 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         const maxLng = Math.max(...lngs) + 0.008;
         const hwFilter = state.preferServiceRoads
           ? '["highway"~"service|residential|tertiary|secondary"]'
-          : '["highway"~"service|residential|tertiary|secondary|primary"]';
-        const accessFilter = '["access"!~"private|no"]["motor_vehicle"!~"private|no"]["service"!~"parking_aisle|driveway|alley"]';
+          : (state.avoidHighways
+              ? '["highway"~"service|residential|tertiary|secondary|primary|unclassified|cycleway"]'
+              : '["highway"~"service|residential|tertiary|secondary|primary"]');
+        const accessFilter = '["access"!~"private|no|restricted|customers|employees|military|permit|destination"]["bicycle"!~"no|private|dismount"]["vehicle"!~"no|private"]["motor_vehicle"!~"private|no"]["service"!~"parking_aisle|driveway|alley"]["motorroad"!~"yes"]';
         const surfFilter = state.avoidUnpaved
           ? '["surface"!~"unpaved|dirt|sand|gravel|ground|earth|mud|grass|compacted"]'
           : '';
@@ -4031,18 +4126,37 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       }
       let uturns = 0;
       let restrictedPenalty = 0;
+      let blockedPenalty = 0;
+      const hwNameRe = /(طريق سريع|الدائري|motorway|expressway|highway|freeway|trunk)/i;
+      const privateNameRe = /(خاص|ممنوع|حكومي|شركة|بوابة|private|restricted|military|compound)/i;
       (route.legs || []).forEach(leg => {
         (leg.steps || []).forEach(st => {
           if (st.maneuver && st.maneuver.modifier === 'uturn') uturns++;
+          const nm = `${st.name || ''} ${st.ref || ''}`;
+          if (privateNameRe.test(nm)) restrictedPenalty += 180;
+          if (state.avoidHighways && hwNameRe.test(nm)) restrictedPenalty += 220;
           (st.intersections || []).forEach(ix => {
             const cls = ix.classes || [];
-            if (cls.includes('motorway') || cls.includes('ferry') || cls.includes('restricted') || cls.includes('toll')) {
-              restrictedPenalty += 40;
+            if (cls.includes('restricted') || cls.includes('ferry')) restrictedPenalty += 250;
+            if (cls.includes('motorway') || cls.includes('toll')) {
+              restrictedPenalty += state.avoidHighways ? 400 : 40;
             }
           });
         });
       });
-      return overlaps + uturns * 6 + restrictedPenalty;
+      const blocked = (state.ride && Array.isArray(state.ride.blockedZones)) ? state.ride.blockedZones : [];
+      if (blocked.length > 0) {
+        for (let i = 0; i < pts.length; i++) {
+          for (let b = 0; b < blocked.length; b++) {
+            const bz = blocked[b];
+            if (haversineKm(pts[i][1], pts[i][0], bz.lat, bz.lng) <= (bz.radiusKm || 0.25)) {
+              blockedPenalty += 500;
+              break;
+            }
+          }
+        }
+      }
+      return overlaps + uturns * 6 + restrictedPenalty + blockedPenalty;
     }
 
     function reverseOsrmRoute(route) {
@@ -5212,15 +5326,24 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       }
 
       let computedSpeed = null;
+      const baseKm = Number(state.ride.baseCoveredKm || 0);
       if (state.ride.simulating && typeof state.ride.simMeters === 'number') {
-        // v8.6.7: Track exact simulated distance along the route — never drop small ticks behind GPS jitter threshold
-        state.ride.coveredKm = Math.max(0, state.ride.simMeters / 1000);
+        // v8.6.13: Preserve accumulated distance across reroutes (baseCoveredKm + current leg)
+        state.ride.legCoveredKm = Math.max(0, state.ride.simMeters / 1000);
+        state.ride.coveredKm = baseKm + state.ride.legCoveredKm;
+        state.ride.lastMoveMs = nowMs;
       }
       if (state.ride.lastPos) {
         const deltaKm = haversineKm(state.ride.lastPos[0], state.ride.lastPos[1], lat, lng);
         const minMoveKm = state.ride.simulating ? 0.0002 : 0.002;
-        if (deltaKm > minMoveKm && deltaKm < 0.5) {
-          if (!state.ride.simulating) state.ride.coveredKm += deltaKm;
+        const dtSec = state.ride.lastTimeMs ? Math.max(0.25, (nowMs - state.ride.lastTimeMs) / 1000) : 0;
+        const isTeleportJump = (!state.ride.simulating && dtSec > 0 && (deltaKm / (dtSec / 3600)) > 65);
+        if (deltaKm > minMoveKm && deltaKm < 0.35 && !isTeleportJump) {
+          if (!state.ride.simulating) {
+            state.ride.legCoveredKm = Number(state.ride.legCoveredKm || 0) + deltaKm;
+            state.ride.coveredKm = baseKm + state.ride.legCoveredKm;
+            state.ride.lastMoveMs = nowMs;
+          }
           const rawBearing = calculateBearing(state.ride.lastPos[0], state.ride.lastPos[1], lat, lng);
           if (state.ride.followMap) {
             // Single smoothed shortest-angle bearing drives both Leaflet (--map-bearing) and MapLibre (easeTo)
@@ -5247,13 +5370,45 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         riddenLayer.setLatLngs(state.ride.riddenCoords);
       }
 
-      if (speedMs !== null && !isNaN(speedMs)) {
-        state.ride.currentSpeedKmh = Math.round(speedMs * 3.6);
-      } else if (computedSpeed !== null && computedSpeed < 70) {
-        state.ride.currentSpeedKmh = computedSpeed;
+      // v8.6.13: Plausibility & 2-reading confirmation filter for maxSpeedKmh (prevents fake GPS spikes)
+      let candidateSpeedKmh = null;
+      if (speedMs !== null && !isNaN(speedMs) && speedMs >= 0) {
+        const rawGpsKmh = Math.round(speedMs * 3.6);
+        if (rawGpsKmh <= 65) candidateSpeedKmh = rawGpsKmh;
+      } else if (computedSpeed !== null && computedSpeed >= 0 && computedSpeed <= 60) {
+        candidateSpeedKmh = computedSpeed;
       }
-      if (state.ride.currentSpeedKmh > (state.ride.maxSpeedKmh || 0) && state.ride.currentSpeedKmh < 85) {
-        state.ride.maxSpeedKmh = state.ride.currentSpeedKmh;
+      if (candidateSpeedKmh !== null) {
+        const prevSpd = Number(state.ride.currentSpeedKmh || 0);
+        const suddenSpike = (!state.ride.simulating && candidateSpeedKmh > 28 && (candidateSpeedKmh - prevSpd) > 14);
+        if (!suddenSpike) {
+          state.ride.currentSpeedKmh = candidateSpeedKmh;
+        }
+        const MAX_CYCLING_KMH = 58;
+        if (state.ride.simulating) {
+          state.ride.maxSpeedKmh = Math.max(state.ride.maxSpeedKmh || 0, candidateSpeedKmh);
+          state.ride.maxSpeedReliable = false;
+        } else if (candidateSpeedKmh > 0 && candidateSpeedKmh <= MAX_CYCLING_KMH) {
+          if (candidateSpeedKmh <= 28) {
+            if (candidateSpeedKmh > (state.ride.maxSpeedKmh || 0)) {
+              state.ride.maxSpeedKmh = candidateSpeedKmh;
+              state.ride.maxSpeedReliable = true;
+            }
+          } else {
+            // Peak > 28 km/h requires confirmation by a second plausible reading within 12s & ±10 km/h
+            const pend = state.ride._pendingFastSpeed;
+            if (pend && (nowMs - pend.tsMs) <= 12000 && Math.abs(candidateSpeedKmh - pend.speedKmh) <= 10) {
+              const confirmedPeak = Math.min(pend.speedKmh, candidateSpeedKmh);
+              if (confirmedPeak > (state.ride.maxSpeedKmh || 0)) {
+                state.ride.maxSpeedKmh = confirmedPeak;
+                state.ride.maxSpeedReliable = true;
+              }
+              state.ride._pendingFastSpeed = { speedKmh: candidateSpeedKmh, tsMs: nowMs };
+            } else {
+              state.ride._pendingFastSpeed = { speedKmh: candidateSpeedKmh, tsMs: nowMs };
+            }
+          }
+        }
       }
 
       // Compute distance to next turn for Auto-Zoom & Next-Turn Highlight
@@ -5378,9 +5533,11 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         }
       }
 
-      const totalKm = state.currentRoute ? state.currentRoute.distanceKm : state.targetKm;
-      const remainingKm = Math.max(0, totalKm - state.ride.coveredKm);
-      const pct = Math.min(100, Math.round((state.ride.coveredKm / totalKm) * 100));
+      const legTotalKm = state.currentRoute ? state.currentRoute.distanceKm : state.targetKm;
+      const legCoveredKm = Number(state.ride.legCoveredKm || 0);
+      const totalPlannedKm = Math.max(0.1, Number(state.ride.baseCoveredKm || 0) + legTotalKm);
+      const remainingKm = Math.max(0, legTotalKm - legCoveredKm);
+      const pct = Math.min(100, Math.round((state.ride.coveredKm / totalPlannedKm) * 100));
 
       elHudSpeed.textContent = state.ride.simulating
         ? `${Math.round(getEffectiveSimSpeedKmh())}`
@@ -5450,6 +5607,14 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       if (typeof syncPauseButtonUI === 'function') syncPauseButtonUI();
       state.ride.followMap = true;
       state.ride.elapsedSec = 0;
+      state.ride.movingSec = 0;
+      state.ride.lastMoveMs = simulate ? Date.now() : 0;
+      state.ride.baseCoveredKm = 0;
+      state.ride.legCoveredKm = 0;
+      state.ride.rerouteCount = 0;
+      state.ride.blockedZones = [];
+      state.ride._pendingFastSpeed = null;
+      state.ride.maxSpeedReliable = false;
       state.ride.coveredKm = 0;
       state.ride.currentSpeedKmh = simulate ? Math.round(getEffectiveSimSpeedKmh()) : 0;
       state.ride.lastPos = null;
@@ -5518,10 +5683,10 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       state.ride.timerId = setInterval(() => {
         if (!state.ride.paused) {
           state.ride.elapsedSec += 1;
-          elHudTimer.textContent = formatTimer(state.ride.elapsedSec);
-          // Calculate live calories only while actually moving (prevents fake 1 kcal at 0.0 km)
-          const isMovingNow = (state.ride.coveredKm > 0.01) || (state.currentBpm && state.currentBpm > 45);
-          if (isMovingNow) {
+          // v8.6.13: Count moving time & calories ONLY while actually moving (excludes pauses & long stops)
+          const movedRecently = state.ride.simulating || ((Date.now() - (state.ride.lastMoveMs || 0)) <= 10000 && Number(state.ride.currentSpeedKmh || 0) >= 2);
+          if (movedRecently) {
+            state.ride.movingSec = Number(state.ride.movingSec || 0) + 1;
             let kcalPerSec = 480 / 3600;
             if (state.currentBpm && state.currentBpm > 45) {
               const kcalPerMin = Math.max(2, (-55.0969 + (0.6309 * state.currentBpm) + (0.1988 * 75) + (0.2017 * 28)) / 4.184);
@@ -5529,8 +5694,9 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
             }
             state.ride.caloriesBurned += kcalPerSec;
           }
+          elHudTimer.textContent = formatTimer(state.ride.movingSec || 0);
           if (elHudCals) elHudCals.textContent = `${Math.round(state.ride.caloriesBurned)}`;
-          const fuelRem = checkFuelHydrationReminder(state.ride.elapsedSec);
+          const fuelRem = checkFuelHydrationReminder(state.ride.movingSec || 0);
           if (fuelRem) showFuelReminderPill(fuelRem.msg);
         }
       }, 1000);
@@ -5610,9 +5776,14 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         navigator.geolocation.clearWatch(state.ride.watchId);
       }
 
-      const covered = state.ride.coveredKm;
-      const secs = state.ride.elapsedSec;
-      const calories = (covered <= 0.01) ? 0 : (state.ride.caloriesBurned > 0 ? Math.round(state.ride.caloriesBurned) : calculateMadarCalories(covered, state.speedKmh));
+      const covered = Number(state.ride.coveredKm || 0);
+      const secs = Number(state.ride.movingSec > 0 ? state.ride.movingSec : (state.ride.simulating ? state.ride.elapsedSec : 0));
+      const rawCalories = (covered <= 0.01) ? 0 : (state.ride.caloriesBurned > 0 ? Math.round(state.ride.caloriesBurned) : calculateMadarCalories(covered, state.speedKmh));
+      // v8.6.13: Logical ceiling so short rides / long stops never show inflated calories (e.g. 3.6 km != 1215 kcal)
+      const capByDist = Math.round(covered * 65);
+      const capByMovingTime = Math.round((secs / 3600) * 800 + 25);
+      const maxLogicalCal = Math.max(0, Math.min(capByDist, capByMovingTime));
+      const calories = (covered <= 0.01 || secs <= 0) ? 0 : Math.min(rawCalories, maxLogicalCal);
 
       state.ride.active = false;
       state.ride.paused = false;
@@ -5717,14 +5888,17 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       }
       const rideId = 'ride_' + Date.now();
       const avgSpd = secs > 0 ? Number(((covered / secs) * 3600).toFixed(1)) : 0;
-      const maxSpd = Number((state.ride.maxSpeedKmh || avgSpd).toFixed(1));
+      const maxSpd = Number((state.ride.maxSpeedKmh || Math.min(avgSpd, 40)).toFixed(1));
+      const maxSpeedReliable = (state.ride.maxSpeedReliable === true && maxSpd <= 58);
       const rideRecord = {
         rideId,
         actualKm: Number(covered.toFixed(2)),
         targetKm: state.targetKm,
+        rerouteCount: Number(state.ride.rerouteCount || 0),
         secs,
         avgSpeedKmh: avgSpd,
         maxSpeedKmh: maxSpd,
+        maxSpeedReliable,
         calories,
         rated: false,
         coords: (state.currentRoute && state.currentRoute.coords) || [],
@@ -6107,12 +6281,15 @@ ${trkpts}
             } catch (e) { break; }
           }
 
+          // v8.6.13: NEVER wipe accumulated progress on reroute — keep coveredKm, movingSec, calories, maxSpeed, riddenCoords intact!
           renderRoute(route, waypoints, false);
+          state.ride.baseCoveredKm = Number(state.ride.coveredKm || 0);
+          state.ride.legCoveredKm = 0;
+          state.ride.rerouteCount = Number(state.ride.rerouteCount || 0) + 1;
           state.ride.currentSegIdx = 0;
           state.ride.currentStepIdx = 0;
           state.ride.simMeters = 0;
           state.ride.lastSpokenStepIdx = -1;
-          state.ride.coveredKm = 0;
           updateCompletedSegmentsVisibility(1, curLat, curLng);
 
           if (state.ride.simulating) {
@@ -6164,6 +6341,59 @@ ${trkpts}
           elBtnConfirmReroute.disabled = false;
           elBtnConfirmReroute.innerHTML = '<i data-lucide="navigation" class="w-4 h-4"></i><span>بناء مسار عشوائي والانطلاق</span>';
           if (window.lucide) lucide.createIcons();
+        }
+      });
+    }
+
+    // v8.6.13: In-ride "طريق ممنوع/مغلق" quick detour without cancelling ride or resetting ANY counter
+    const elBtnBlockedRoad = document.getElementById('btn-blocked-road');
+    if (elBtnBlockedRoad) {
+      elBtnBlockedRoad.addEventListener('click', async () => {
+        if (!state.ride.active) return;
+        const curLat = state.ride.lastPos ? state.ride.lastPos[0] : state.startLat;
+        const curLng = state.ride.lastPos ? state.ride.lastPos[1] : state.startLng;
+        const homeLat = state.startLat;
+        const homeLng = state.startLng;
+        const rad = (Number(state.currentBearing || 0) * Math.PI) / 180;
+        const blockLat = curLat + (0.08 / 111.32) * Math.cos(rad);
+        const blockLng = curLng + (0.08 / (111.32 * Math.cos(curLat * Math.PI / 180))) * Math.sin(rad);
+        if (!Array.isArray(state.ride.blockedZones)) state.ride.blockedZones = [];
+        state.ride.blockedZones.push({ lat: blockLat, lng: blockLng, radiusKm: 0.25 });
+        const remKm = Math.max(2, Math.round((state.currentRoute ? state.currentRoute.distanceKm : state.targetKm) - Number(state.ride.legCoveredKm || 0)));
+        elBtnBlockedRoad.disabled = true;
+        showToast('تم تعليم الطريق كمغلق — جاري إعادة التوجيه حوله...', 'info');
+        try {
+          let bestRoute = null;
+          let bestWps = null;
+          let bestScore = Infinity;
+          for (let a = 0; a < 4; a++) {
+            const angleOffset = (a % 2 === 0 ? 1 : -1) * (0.45 + a * 0.28);
+            let wps = generateReturnWaypoints(curLat, curLng, homeLat, homeLng, remKm, state.numWaypoints, 1.0, angleOffset);
+            wps = await snapWaypointsToServiceRoads(wps);
+            const cand = await fetchOsrmPointToPoint(curLat, curLng, wps, homeLat, homeLng);
+            const score = computeRouteOverlapScore(cand);
+            if (score < bestScore) {
+              bestScore = score;
+              bestRoute = cand;
+              bestWps = wps;
+            }
+          }
+          if (!bestRoute) throw new Error('No detour found');
+          renderRoute(bestRoute, bestWps, false);
+          state.ride.baseCoveredKm = Number(state.ride.coveredKm || 0);
+          state.ride.legCoveredKm = 0;
+          state.ride.rerouteCount = Number(state.ride.rerouteCount || 0) + 1;
+          state.ride.currentSegIdx = 0;
+          state.ride.currentStepIdx = 0;
+          state.ride.simMeters = 0;
+          state.ride.lastSpokenStepIdx = -1;
+          updateCompletedSegmentsVisibility(1, curLat, curLng);
+          showToast('تم إعادة التوجيه حول الطريق المغلق مع حفظ تقدمك بالكامل', 'success');
+          speakArabic('تم إعادة التوجيه حول الطريق المغلق، واصل على المسار الجديد');
+        } catch (err) {
+          showToast('تعذر إيجاد التفاف الآن، حاول زر إعادة المسار العشوائي', 'error');
+        } finally {
+          elBtnBlockedRoad.disabled = false;
         }
       });
     }
@@ -6407,8 +6637,8 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.12';
-    const MADAR_BUILT_CODE = 93;
+    const MADAR_BUILT_VERSION = '8.6.13';
+    const MADAR_BUILT_CODE = 94;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -8827,7 +9057,7 @@ ${trkpts}
         const badges = [];
         if (Number(rideRecord.actualKm || 0) >= 10) badges.push('🏅 بطل 10+ كم');
         else if (Number(rideRecord.actualKm || 0) >= 5) badges.push('🔥 إنجاز 5+ كم');
-        if (Number(rideRecord.maxSpeedKmh || 0) >= 25) badges.push('⚡ سرعة عالية');
+        if (rideRecord.maxSpeedReliable !== false && Number(rideRecord.maxSpeedKmh || 0) >= 28 && Number(rideRecord.maxSpeedKmh || 0) <= 58 && Number(rideRecord.actualKm || 0) >= 0.5) badges.push('⚡ سرعة عالية');
         badgesEl.innerHTML = badges.map(b => `<span class="px-2 py-0.5 rounded-full bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[10px] font-bold">${b}</span>`).join('');
       }
       const metricsEl = document.getElementById('fb-metrics-grid');
@@ -9258,9 +9488,17 @@ ${trkpts}
             </div>
             <button id="btn-set-open-adv" type="button" class="w-full py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 cursor-pointer">تعديل خيارات المسار المتقدمة</button>
             <label class="flex items-center justify-between pt-2 border-t border-slate-800 cursor-pointer">
+              <span class="text-xs font-bold text-slate-200">تجنب الطرق السريعة (motorway / trunk)</span>
+              <input id="chk-set-avoid-highways" type="checkbox" checked class="w-4 h-4 accent-emerald-400 cursor-pointer" />
+            </label>
+            <label class="flex items-center justify-between pt-2 border-t border-slate-800 cursor-pointer">
               <span class="text-xs font-bold text-slate-200">تذكير الشرب والأكل أثناء الرحلة</span>
               <input id="chk-fuel-reminders" type="checkbox" checked class="w-4 h-4 accent-cyan-400 cursor-pointer" />
             </label>
+            <div class="pt-2 border-t border-slate-800">
+              <button id="btn-test-voice" type="button" class="w-full py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-xs font-bold text-emerald-300 cursor-pointer">تجربة الصوت</button>
+              <p id="voice-status-note" class="hidden text-[11px] font-bold mt-1.5 text-slate-400"></p>
+            </div>
           </div>
           <div id="set-about-card" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
             <div class="flex items-center gap-2 text-sm font-black text-white">
@@ -9297,6 +9535,19 @@ ${trkpts}
             if (!chkFuel.checked) hideFuelReminderPill();
           });
         }
+        const chkSetHw = document.getElementById('chk-set-avoid-highways');
+        const chkHomeHw = document.getElementById('opt-avoid-highways');
+        if (chkSetHw) {
+          chkSetHw.checked = !!state.avoidHighways;
+          chkSetHw.addEventListener('change', () => {
+            state.avoidHighways = chkSetHw.checked;
+            if (chkHomeHw) chkHomeHw.checked = state.avoidHighways;
+            try { localStorage.setItem('cycling_loop_no_hw', state.avoidHighways ? '1' : '0'); } catch (_) {}
+          });
+          chkHomeHw?.addEventListener('change', () => { chkSetHw.checked = !!state.avoidHighways; });
+        }
+        document.getElementById('btn-test-voice')?.addEventListener('click', () => checkAndShowVoiceStatus(true));
+        setTimeout(() => checkAndShowVoiceStatus(false), 1200);
 
         const homeUpdateBanner = document.getElementById('app-update-banner');
         if (homeUpdateBanner && views.home) {
