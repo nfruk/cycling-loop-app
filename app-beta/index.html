@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.15-beta-web';
+  var APP_VERSION = '8.6.16-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -2071,7 +2071,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         </button>
         <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
-          <span id="app-version-label" class="font-mono text-slate-400">v8.6.15</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v8.6.16</span>
         </button>
         <button id="btn-high-clarity" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-emerald-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="sun" class="w-3.5 h-3.5"></i> وضع الوضوح العالي للشمس</span>
@@ -2859,7 +2859,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       avoidUnpaved: true,
       avoidHighways: true,
       noOverlapLoop: true,
-      useOpenFreeMap: (typeof window.AndroidBleBridge !== 'undefined'),
+      useOpenFreeMap: true, // v8.6.16: OpenFreeMap vector style is the default map on Android + web
       useMapbox: false,
       mapboxToken: '',
       voiceEnabled: true,
@@ -2903,7 +2903,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       if (savedStyle && ['topo', 'clean', 'satellite'].includes(savedStyle)) state.mapStyle = savedStyle;
       const savedZoom = parseFloat(localStorage.getItem('cycling_loop_base_zoom'));
       if (!isNaN(savedZoom) && savedZoom >= 15 && savedZoom <= 19.5) state.baseZoom = savedZoom;
-      const savedOfm = localStorage.getItem('cycling_loop_use_ofm');
+      const savedOfm = localStorage.getItem('cycling_loop_use_ofm_v2'); // v8.6.16: ignore pre-8.6.16 opt-out so the new default shows
       if (savedOfm === '0') state.useOpenFreeMap = false;
       else if (savedOfm === '1') state.useOpenFreeMap = true;
       const savedMbToken = localStorage.getItem('cycling_loop_mapbox_token') || '';
@@ -2955,6 +2955,14 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
     let mbSegItems = []; // { segNum, layerId, marker }
     let lastRouteArgs = null;
     function updateMapTiles() {
+      if (state.useOpenFreeMap) {
+        // v8.6.16: OpenFreeMap is the visible map; do not fetch Esri raster tiles under the hidden Leaflet map.
+        activeTileLayers.forEach(l => map.removeLayer(l));
+        activeTileLayers = [];
+        const lbl0 = document.getElementById('label-map-style');
+        if (lbl0) lbl0.textContent = 'OpenFreeMap';
+        return;
+      }
       const key = (state.nightMode && state.mapStyle !== 'satellite') ? 'dark' : state.mapStyle;
       const cfg = MAP_STYLES[key] || MAP_STYLES.topo;
       activeTileLayers.forEach(l => map.removeLayer(l));
@@ -2975,6 +2983,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 
     let tilePreloadToken = 0;
     function preloadRouteTiles(latLngs) {
+      if (state.useOpenFreeMap) return; // v8.6.16: no tile prefetch on OpenFreeMap
       if (!latLngs || latLngs.length === 0) return;
       const token = ++tilePreloadToken;
       const key = (state.nightMode && state.mapStyle !== 'satellite') ? 'dark' : state.mapStyle;
@@ -3435,6 +3444,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       if (lfEl) lfEl.style.display = activeMode ? 'none' : 'block';
       if (!activeMode) {
         if (mbEl) mbEl.classList.add('hidden');
+        if (typeof updateMapTiles === 'function') updateMapTiles(); // v8.6.16: load standard tiles only when OFM is off
         if (btnOfm) btnOfm.classList.remove('ring-2', 'ring-emerald-400');
         return;
       }
@@ -3533,7 +3543,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
             updateStartPoint(e.lngLat.lat, e.lngLat.lng, 'نقطة محددة على الخريطة');
             if (typeof showToast === 'function') showToast('تم تحديث نقطة البداية والنهاية', 'success');
           });
-          mbMap.on('style.load', () => {
+          mbMap.on('style.load', () => { window._ofmStyleLoaded = true;
             try {
               if (activeMode === 'mapbox' && mbMap.setFog) {
                 mbMap.setFog({ color: state.nightMode ? 'rgb(15, 23, 42)' : 'rgb(200, 218, 240)', 'horizon-blend': 0.15 });
@@ -3571,7 +3581,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
             syncMapboxRoute();
           });
           mbMap.on('error', () => {
-            if (activeMode === 'ofm' && typeof window.AndroidBleBridge === 'undefined') {
+            if (activeMode === 'ofm' && !window._ofmStyleLoaded && typeof window.AndroidBleBridge === 'undefined') {
               state.useOpenFreeMap = false;
               initOrUpdateMapbox();
             }
@@ -3766,6 +3776,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
     }
 
     function cycleMapStyle() {
+      if (state.useOpenFreeMap) { showToast('الخريطة الحالية OpenFreeMap — أوقف زر OFM للأنماط الأخرى (قمر صناعي وغيره)', 'info'); return; }
       const order = ['topo', 'clean', 'satellite'];
       const next = order[(order.indexOf(state.mapStyle) + 1) % order.length];
       state.mapStyle = next;
@@ -3783,7 +3794,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       state.useOpenFreeMap = !state.useOpenFreeMap;
       if (state.useOpenFreeMap) state.useMapbox = false;
       try {
-        localStorage.setItem('cycling_loop_use_ofm', state.useOpenFreeMap ? '1' : '0');
+        localStorage.setItem('cycling_loop_use_ofm_v2', state.useOpenFreeMap ? '1' : '0'); localStorage.setItem('cycling_loop_use_ofm', state.useOpenFreeMap ? '1' : '0');
         if (state.useOpenFreeMap) localStorage.setItem('cycling_loop_use_mapbox', '0');
       } catch (e) {}
       initOrUpdateMapbox();
@@ -6887,8 +6898,8 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.15';
-    const MADAR_BUILT_CODE = 96;
+    const MADAR_BUILT_VERSION = '8.6.16';
+    const MADAR_BUILT_CODE = 97;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
