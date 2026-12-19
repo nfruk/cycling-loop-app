@@ -13,7 +13,10 @@ import android.bluetooth.le.ScanSettings
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
+import android.media.AudioManager
 import android.net.Uri
+import android.speech.tts.TextToSpeech
 import android.util.Base64
 import android.os.Build
 import android.os.Bundle
@@ -48,6 +51,7 @@ import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.security.MessageDigest
+import java.util.Locale
 import java.util.UUID
 
 class MainActivity : AppCompatActivity() {
@@ -134,6 +138,11 @@ class MainActivity : AppCompatActivity() {
     private var bluetoothGatt: BluetoothGatt? = null
     private var isScanning = false
     private val mainHandler = Handler(Looper.getMainLooper())
+    // v8.6.13: Native Android TextToSpeech engine (reliable Arabic guidance inside WebView)
+    private var nativeTts: TextToSpeech? = null
+    @Volatile private var ttsReady: Boolean = false
+    @Volatile private var ttsHasArabic: Boolean = false
+    @Volatile private var ttsInitError: String = ""
     private var lastUpdateCheckMs = 0L
 
     private val hrServiceUuid = UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb")
@@ -183,7 +192,118 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun initNativeTts() {
+        try {
+            nativeTts = TextToSpeech(applicationContext) { status ->
+                if (status == TextToSpeech.SUCCESS) {
+                    try {
+                        val tts = nativeTts
+                        val arSa = Locale("ar", "SA")
+                        val arAny = Locale("ar")
+                        val resSa = tts?.setLanguage(arSa) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                        if (resSa == TextToSpeech.LANG_AVAILABLE || resSa == TextToSpeech.LANG_COUNTRY_AVAILABLE || resSa == TextToSpeech.LANG_COUNTRY_VAR_AVAILABLE) {
+                            ttsHasArabic = true
+                        } else {
+                            val resAr = tts?.setLanguage(arAny) ?: TextToSpeech.LANG_NOT_SUPPORTED
+                            ttsHasArabic = (resAr == TextToSpeech.LANG_AVAILABLE || resAr == TextToSpeech.LANG_COUNTRY_AVAILABLE || resAr == TextToSpeech.LANG_COUNTRY_VAR_AVAILABLE)
+                        }
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                            val attrs = AudioAttributes.Builder()
+                                .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                                .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                                .build()
+                            tts?.setAudioAttributes(attrs)
+                        }
+                        tts?.setSpeechRate(1.0f)
+                        ttsReady = true
+                        ttsInitError = ""
+                    } catch (e: Exception) {
+                        ttsReady = false
+                        ttsInitError = e.message ?: "tts_config_error"
+                    }
+                } else {
+                    ttsReady = false
+                    ttsInitError = "tts_init_failed_$status"
+                }
+            }
+        } catch (e: Exception) {
+            ttsReady = false
+            ttsInitError = e.message ?: "tts_exception"
+        }
+    }
+
+    private fun readAudioStatusJson(): JSONObject {
+        val obj = JSONObject()
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            val mediaVol = am.getStreamVolume(AudioManager.STREAM_MUSIC)
+            val maxVol = am.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
+            val ringerMode = am.ringerMode
+            val isStreamMuted = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                am.isStreamMute(AudioManager.STREAM_MUSIC)
+            } else {
+                mediaVol <= 0
+            }
+            obj.put("supported", true)
+            obj.put("ready", ttsReady)
+            obj.put("hasArabic", ttsHasArabic)
+            obj.put("mediaVolume", mediaVol)
+            obj.put("maxVolume", maxVol)
+            obj.put("ringerMode", ringerMode)
+            obj.put("isMuted", isStreamMuted || mediaVol <= 0)
+            obj.put("error", ttsInitError)
+        } catch (e: Exception) {
+            obj.put("supported", false)
+            obj.put("ready", false)
+            obj.put("error", e.message ?: "audio_status_error")
+        }
+        return obj
+    }
+
     inner class AndroidBleBridge {
+        @JavascriptInterface
+        fun speakText(textRaw: String): Boolean {
+            val text = textRaw.trim()
+            if (text.isEmpty() || !ttsReady || nativeTts == null) return false
+            return try {
+                val status = readAudioStatusJson()
+                if (status.optBoolean("isMuted", false)) return false
+                val tts = nativeTts ?: return false
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "madar_" + System.currentTimeMillis()) == TextToSpeech.SUCCESS
+                } else {
+                    @Suppress("DEPRECATION")
+                    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null) == TextToSpeech.SUCCESS
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun getAudioStatus(): String {
+            return readAudioStatusJson().toString()
+        }
+
+        @JavascriptInterface
+        fun testVoice(sampleText: String): String {
+            val res = readAudioStatusJson()
+            val text = sampleText.trim().ifEmpty { "تجربة صوت مدار، الإرشاد الصوتي يعمل بنجاح" }
+            if (!ttsReady || nativeTts == null) {
+                res.put("ok", false)
+                res.put("reason", if (ttsInitError.isNotEmpty()) ttsInitError else "tts_not_ready")
+                return res.toString()
+            }
+            if (res.optBoolean("isMuted", false)) {
+                res.put("ok", false)
+                res.put("reason", "media_muted")
+                return res.toString()
+            }
+            val spoken = speakText(text)
+            res.put("ok", spoken)
+            res.put("reason", if (spoken) (if (ttsHasArabic) "ok" else "ok_no_arabic_pack") else "speak_failed")
+            return res.toString()
+        }
 
         @JavascriptInterface
         fun getFirebaseIdToken(): String {
@@ -1912,6 +2032,7 @@ class MainActivity : AppCompatActivity() {
             cacheMode = android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK
         }
 
+        initNativeTts()
         webView.addJavascriptInterface(AndroidBleBridge(), "AndroidBleBridge")
 
         webView.webViewClient = object : WebViewClient() {
@@ -2309,6 +2430,11 @@ class MainActivity : AppCompatActivity() {
         ridersListener?.remove()
         friendsListener?.remove()
         invitesListener?.remove()
+        try {
+            nativeTts?.stop()
+            nativeTts?.shutdown()
+            nativeTts = null
+        } catch (_: Exception) {}
         try { bluetoothGatt?.close() } catch (_: Exception) {}
         super.onDestroy()
     }
