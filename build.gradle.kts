@@ -87,9 +87,9 @@ tasks.register("extractVoiceClips") {
         outDir.mkdirs()
         for (name in names) {
             val m = Regex("'" + name + "':\\s*'([A-Za-z0-9+/=]+)'").find(html)
-                ?: throw GradleException("voice clip $name not found in index.html")
+                ?: error("voice clip $name not found in index.html")
             val bytes = java.util.Base64.getDecoder().decode(m.groupValues[1])
-            file(outDir, "$name.mp3").writeBytes(bytes)
+            java.io.File(outDir, "$name.mp3").writeBytes(bytes)
         }
         println("extractVoiceClips: wrote ${names.size} clips to assets/voice")
     }
