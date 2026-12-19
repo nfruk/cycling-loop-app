@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.19-beta-web';
+  var APP_VERSION = '8.6.20-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -2338,11 +2338,11 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 
               <div class="py-2.5 px-2 border-l border-white/15 flex flex-col items-center justify-center">
                 <div class="flex items-center gap-1 text-[11px] font-bold text-white/80">
-                  <i data-lucide="heart" class="w-3.5 h-3.5 text-rose-400"></i>
+                  <span id="hud-bpm-icon" class="inline-flex" style="color:#fb7185;transition:color .6s ease"><i data-lucide="heart" class="w-3.5 h-3.5"></i></span>
                   <span>النبض</span>
                 </div>
-                <div id="hud-bpm" class="text-2xl sm:text-3xl font-mono font-black text-rose-300 leading-tight mt-0.5">—</div>
-                <div class="text-[10px] text-white/60">BPM</div>
+                <div id="hud-bpm" class="text-2xl sm:text-3xl font-mono font-black leading-tight mt-0.5" style="color:#fda4af;transition:color .6s ease">—</div>
+                <div id="hud-bpm-unit" class="text-[10px] font-bold" style="color:rgba(255,255,255,.6);transition:color .6s ease">BPM</div>
               </div>
 
               <div class="py-2.5 px-2 flex flex-col items-center justify-center">
@@ -6121,7 +6121,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       const elHudCals = document.getElementById('hud-calories');
       const elHudBpm = document.getElementById('hud-bpm');
       if (elHudCals) elHudCals.textContent = '0';
-      if (elHudBpm) elHudBpm.textContent = state.currentBpm ? String(state.currentBpm) : '—';
+      if (elHudBpm) { if (state.currentBpm && window.__madarHrZones) window.__madarHrZones.apply(state.currentBpm); else elHudBpm.textContent = '—'; }
 
       state.ride.timerId = setInterval(() => {
         if (!state.ride.paused) {
@@ -6528,22 +6528,93 @@ ${trkpts}
     const elBtnWatch = document.getElementById('btn-watch-connect');
     const elLabelWatch = document.getElementById('label-watch-btn');
 
-    window.onHeartRateData = function(bpm, deviceName) {
-      state.watchConnected = true;
-      state.currentBpm = Number(bpm);
-      if (deviceName) state.watchName = deviceName;
-      elLabelWatch.textContent = `${state.currentBpm} BPM`;
-      elBtnWatch.className = 'inline-flex items-center gap-1 px-2.5 py-2 rounded-xl bg-rose-500/25 border border-rose-400/60 text-xs font-extrabold text-rose-200 transition cursor-pointer';
+    // v8.6.20: heart-rate effort zones. Max HR = 220-age (age in Settings,
+    // default age 30 -> max 190 when unset). Color only; no sound/calorie change.
+    const MADAR_HR_ZONES = [
+      { n: 1, name: 'إحماء', maxPct: 60, color: '#38bdf8' },
+      { n: 2, name: 'حرق دهون', maxPct: 70, color: '#34d399' },
+      { n: 3, name: 'هوائي', maxPct: 80, color: '#facc15' },
+      { n: 4, name: 'عتبة', maxPct: 90.0001, color: '#fb923c' },
+      { n: 5, name: 'أقصى', maxPct: Infinity, color: '#f87171' }
+    ];
+    let madarHrStaleTimer = null;
+    function madarHrAge() {
+      try { const a = parseInt(localStorage.getItem('madar_hr_age_v1') || '', 10); if (a >= 10 && a <= 90) return a; } catch (_) {}
+      return null;
+    }
+    function madarHrMax() { const a = madarHrAge(); return 220 - (a || 30); }
+    function madarHrZoneFor(bpm) {
+      const pct = (Number(bpm) / madarHrMax()) * 100;
+      return MADAR_HR_ZONES.find(z => pct < z.maxPct) || MADAR_HR_ZONES[4];
+    }
+    function madarHrRefreshNote() {
+      const note = document.getElementById('hr-zones-note');
+      if (!note) return;
+      const a = madarHrAge(), mx = madarHrMax();
+      note.textContent = a
+        ? `أقصى نبض تقديري ${mx} (220 − ${a}). لون النبض يتغير حسب منطقة الجهد.`
+        : `ما حددت عمرك، فالحساب على عمر 30 افتراضياً (أقصى نبض ${mx}). عدّله لتصير المناطق أدق.`;
+    }
+    function madarHrApply(bpm) {
+      const zone = madarHrZoneFor(bpm);
+      state.hrZone = zone.n;
       const elHudBpm = document.getElementById('hud-bpm');
-      if (elHudBpm) elHudBpm.textContent = `${state.currentBpm}`;
+      if (elHudBpm) { elHudBpm.textContent = `${bpm}`; elHudBpm.style.color = zone.color; }
+      const elIcon = document.getElementById('hud-bpm-icon');
+      if (elIcon) elIcon.style.color = zone.color;
+      const elUnit = document.getElementById('hud-bpm-unit');
+      if (elUnit) { elUnit.textContent = `BPM • منطقة ${zone.n} ${zone.name}`; elUnit.style.color = zone.color; }
+      elLabelWatch.textContent = `${bpm} BPM • ${zone.name}`;
+      elBtnWatch.className = 'inline-flex items-center gap-1 px-2.5 py-2 rounded-xl border text-xs font-extrabold transition cursor-pointer';
+      elBtnWatch.style.background = zone.color + '2e';
+      elBtnWatch.style.borderColor = zone.color + '99';
+      elBtnWatch.style.color = zone.color;
+      return zone;
+    }
+    function madarHrClear() {
+      state.watchConnected = false;
+      state.currentBpm = null;
+      state.hrZone = null;
+      if (madarHrStaleTimer) { clearTimeout(madarHrStaleTimer); madarHrStaleTimer = null; }
+      const elHudBpm = document.getElementById('hud-bpm');
+      if (elHudBpm) { elHudBpm.textContent = '—'; elHudBpm.style.color = '#fda4af'; }
+      const elIcon = document.getElementById('hud-bpm-icon');
+      if (elIcon) elIcon.style.color = '#fb7185';
+      const elUnit = document.getElementById('hud-bpm-unit');
+      if (elUnit) { elUnit.textContent = 'BPM'; elUnit.style.color = 'rgba(255,255,255,.6)'; }
+      elLabelWatch.textContent = 'ربط جهاز دقات القلب';
+      elBtnWatch.className = 'inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-rose-500/15 hover:bg-rose-500/25 border border-rose-500/40 text-xs font-extrabold text-rose-300 transition cursor-pointer min-h-[40px]';
+      elBtnWatch.style.background = ''; elBtnWatch.style.borderColor = ''; elBtnWatch.style.color = '';
+    }
+    window.__madarHrZones = {
+      zones: MADAR_HR_ZONES, maxHr: madarHrMax, zoneFor: madarHrZoneFor,
+      apply: madarHrApply, clear: madarHrClear, getAge: madarHrAge,
+      refreshNote: madarHrRefreshNote,
+      setAge: (v) => {
+        const a = parseInt(v, 10);
+        try {
+          if (a >= 10 && a <= 90) localStorage.setItem('madar_hr_age_v1', String(a));
+          else localStorage.removeItem('madar_hr_age_v1');
+        } catch (_) {}
+        madarHrRefreshNote();
+      }
+    };
+
+    window.onHeartRateData = function(bpm, deviceName) {
+      const val = Math.round(Number(bpm));
+      if (!val || val < 30 || val > 230) { madarHrClear(); return; }
+      state.watchConnected = true;
+      state.currentBpm = val;
+      if (deviceName) state.watchName = deviceName;
+      madarHrApply(val);
+      // No signal for 15s = disconnected: back to neutral, never stale zone.
+      if (madarHrStaleTimer) clearTimeout(madarHrStaleTimer);
+      madarHrStaleTimer = setTimeout(() => { madarHrClear(); }, 15000);
     };
 
     window.onWatchStatus = function(statusMsg, isError) {
       showToast(statusMsg, isError ? 'error' : 'success');
-      if (isError) {
-        state.watchConnected = false;
-        elLabelWatch.textContent = 'ربط الساعة';
-      }
+      if (isError) madarHrClear();
     };
 
     elBtnWatch?.addEventListener('click', async () => {
@@ -6560,6 +6631,7 @@ ${trkpts}
           const device = await navigator.bluetooth.requestDevice({
             filters: [{ services: ['heart_rate'] }]
           });
+          device.addEventListener('gattserverdisconnected', () => { if (window.__madarHrZones) window.__madarHrZones.clear(); });
           const server = await device.gatt.connect();
           const service = await server.getPrimaryService('heart_rate');
           const char = await service.getCharacteristic('heart_rate_measurement');
@@ -7044,8 +7116,8 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.19';
-    const MADAR_BUILT_CODE = 100;
+    const MADAR_BUILT_VERSION = '8.6.20';
+    const MADAR_BUILT_CODE = 101;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -10030,6 +10102,20 @@ ${trkpts}
             </div>
             <p class="text-xs text-slate-400">ربط جهاز دقات القلب (BLE)، العرض 3D، الوضع الليلي، ومستوى الزوم.</p>
             <div id="set-map-btns" class="flex flex-wrap gap-2"></div>
+            <div class="pt-2 border-t border-slate-800 space-y-1.5">
+              <label class="flex items-center justify-between gap-3">
+                <span class="text-xs font-bold text-slate-200">عمرك (لحساب مناطق جهد النبض)</span>
+                <input id="input-hr-age" type="number" inputmode="numeric" min="10" max="90" placeholder="30" class="w-20 px-2 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-center text-sm font-black text-white" />
+              </label>
+              <p id="hr-zones-note" class="text-[11px] text-slate-400"></p>
+              <div class="flex flex-wrap gap-1.5 text-[10px] font-extrabold">
+                <span class="px-2 py-0.5 rounded-full" style="background:rgba(56,189,248,.18);color:#38bdf8">1 إحماء</span>
+                <span class="px-2 py-0.5 rounded-full" style="background:rgba(52,211,153,.18);color:#34d399">2 حرق دهون</span>
+                <span class="px-2 py-0.5 rounded-full" style="background:rgba(250,204,21,.18);color:#facc15">3 هوائي</span>
+                <span class="px-2 py-0.5 rounded-full" style="background:rgba(251,146,60,.18);color:#fb923c">4 عتبة</span>
+                <span class="px-2 py-0.5 rounded-full" style="background:rgba(248,113,113,.18);color:#f87171">5 أقصى</span>
+              </div>
+            </div>
           </div>
           <div id="set-adv-card" class="bg-slate-900 border border-slate-800 rounded-2xl p-4 space-y-2.5">
             <div class="flex items-center gap-2 text-sm font-black text-white">
@@ -10099,6 +10185,16 @@ ${trkpts}
           chkHomeHw?.addEventListener('change', () => { chkSetHw.checked = !!state.avoidHighways; });
         }
         document.getElementById('btn-test-voice')?.addEventListener('click', () => checkAndShowVoiceStatus(true));
+        const hrAgeInput = document.getElementById('input-hr-age');
+        if (hrAgeInput && window.__madarHrZones) {
+          const savedAge = window.__madarHrZones.getAge();
+          if (savedAge) hrAgeInput.value = String(savedAge);
+          window.__madarHrZones.refreshNote();
+          hrAgeInput.addEventListener('change', () => {
+            window.__madarHrZones.setAge(hrAgeInput.value);
+            if (state.currentBpm) window.__madarHrZones.apply(state.currentBpm);
+          });
+        }
         document.getElementById('btn-test-share-card')?.addEventListener('click', () => { if (window.__madarShareCard) window.__madarShareCard.openSample(); });
         setTimeout(() => checkAndShowVoiceStatus(false), 1200);
 
