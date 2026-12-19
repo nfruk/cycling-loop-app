@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.20-beta-web';
+  var APP_VERSION = '8.6.21-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -3734,26 +3734,37 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
     const MADAR_VOICE_DIST_BUCKETS = [10, 20, 30, 40, 50, 60, 100, 200, 300, 500, 1000];
     let _madarVoiceAudio = null;
     let _madarVoiceQueue = [];
+    let _madarVoiceGen = 0;
+    let _madarVoiceWatchdog = null;
     window.__madarVoicePlayed = [];
-    function _playNextVoiceClip() {
+    function _playNextVoiceClip(gen) {
+      if (gen !== _madarVoiceGen) return; // stale callback from a replaced announcement
+      if (_madarVoiceWatchdog) { clearTimeout(_madarVoiceWatchdog); _madarVoiceWatchdog = null; }
       const name = _madarVoiceQueue.shift();
-      if (!name) return;
+      if (!name) { _madarVoiceAudio = null; return; }
       try {
         const audio = new Audio('data:audio/mpeg;base64,' + MADAR_VOICE_CLIPS[name]);
         _madarVoiceAudio = audio;
         window.__madarVoicePlayed.push(name);
-        audio.onended = _playNextVoiceClip;
-        audio.onerror = _playNextVoiceClip;
+        let advanced = false;
+        const advance = () => { if (!advanced) { advanced = true; _playNextVoiceClip(gen); } };
+        audio.onended = advance;
+        audio.onerror = advance;
+        // Watchdog: if 'ended' never fires (seen in some WebViews), move on
+        // instead of silently swallowing every later announcement.
+        _madarVoiceWatchdog = setTimeout(advance, 9000);
         const p = audio.play();
-        if (p && typeof p.catch === 'function') p.catch(() => _playNextVoiceClip());
-      } catch (e) { _playNextVoiceClip(); }
+        if (p && typeof p.catch === 'function') p.catch(advance);
+      } catch (e) { _playNextVoiceClip(gen); }
     }
     function playVoiceClips(names) {
       if (!names || !names.length) return false;
       // New announcement replaces any clip still playing (like TTS cancel before).
-      try { if (_madarVoiceAudio) { _madarVoiceAudio.onended = null; _madarVoiceAudio.pause(); } } catch (e) {}
+      _madarVoiceGen++;
+      if (_madarVoiceWatchdog) { clearTimeout(_madarVoiceWatchdog); _madarVoiceWatchdog = null; }
+      try { if (_madarVoiceAudio) { _madarVoiceAudio.onended = null; _madarVoiceAudio.onerror = null; _madarVoiceAudio.pause(); } } catch (e) {}
       _madarVoiceQueue = names.slice();
-      _playNextVoiceClip();
+      _playNextVoiceClip(_madarVoiceGen);
       return true;
     }
     // Map spoken text to recorded clips; returns null when no clip covers it.
@@ -5870,12 +5881,29 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
             curStepIdx++;
           }
         } else {
-          // Advance past every maneuver already reached (dense short steps included), max 3/tick
+          // Advance past every maneuver already reached (dense short steps included), max 3/tick.
+          // v8.6.21: a rider on a parallel service road / wide corner may never come
+          // within 20m of the maneuver point; the step then stuck forever and no turn
+          // after the first was ever announced (Ryan: voice gone after first turn).
+          // Track closest approach: once we came within announce range and are now
+          // clearly moving away, the turn is passed — advance.
           for (let adv = 0; adv < 3 && curStepIdx < stepsArr.length - 1; adv++) {
             const nextSt = stepsArr[curStepIdx + 1];
             if (!nextSt || !nextSt.loc) break;
             const dNextM = haversineKm(lat, lng, nextSt.loc[0], nextSt.loc[1]) * 1000;
-            if (dNextM <= 20) curStepIdx++; else break;
+            const track = state.ride._nextStepTrack;
+            if (!track || track.idx !== curStepIdx + 1) {
+              state.ride._nextStepTrack = { idx: curStepIdx + 1, minM: dNextM };
+            } else if (dNextM < track.minM) {
+              track.minM = dNextM;
+            }
+            const minM = state.ride._nextStepTrack.minM;
+            const reached = dNextM <= 25;
+            const passed = minM <= 70 && dNextM >= minM + 25 && dNextM > 45;
+            if (reached || passed) {
+              curStepIdx++;
+              state.ride._nextStepTrack = null;
+            } else break;
           }
         }
         state.ride.currentStepIdx = curStepIdx;
@@ -6064,6 +6092,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       state.ride.lastTimeMs = null;
       state.ride.riddenCoords = [];
       state.ride.lastSpokenStepIdx = -1;
+      state.ride._nextStepTrack = null;
       state.ride.currentSegIdx = 0;
       state.ride.currentStepIdx = 0;
       state.ride.simMeters = 0;
@@ -7116,8 +7145,8 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.20';
-    const MADAR_BUILT_CODE = 101;
+    const MADAR_BUILT_VERSION = '8.6.21';
+    const MADAR_BUILT_CODE = 102;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
