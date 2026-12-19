@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <link rel="manifest" href="./manifest.webmanifest" />
+    <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.14-beta-web';
+  var APP_VERSION = '8.6.15-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -2071,7 +2071,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         </button>
         <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
-          <span id="app-version-label" class="font-mono text-slate-400">v8.6.14</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v8.6.15</span>
         </button>
         <button id="btn-high-clarity" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-emerald-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="sun" class="w-3.5 h-3.5"></i> وضع الوضوح العالي للشمس</span>
@@ -4340,13 +4340,162 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       return route;
     }
 
+
+    // v8.6.15 (Ghaith fix): OSRM public demo ignores the profile in the URL —
+    // /route/v1/bike and /route/v1/driving return byte-identical CAR routes, so
+    // "bike" never avoided طريق القادسية main carriageway. Overpass patching on
+    // top also fails silently (3.5s abort vs slow/502 server). Root fix: when
+    // avoiding highways / preferring service roads, route with BRouter trekking
+    // profile (real bicycle costing: residential/service preferred, primary/
+    // trunk/motorway heavily penalised), converted to the OSRM-like shape the
+    // app already consumes. OSRM remains the explicit fallback.
+    function routeMajorStats(route) {
+      let majorM = 0, totalM = 0;
+      const majorRe = /^(motorway|trunk|primary)(_link)?$/;
+      (route && route.legs || []).forEach(leg => {
+        (leg.steps || []).forEach(st => {
+          const d = Number(st.distance || 0); totalM += d;
+          if (st.highwayClass && majorRe.test(st.highwayClass)) majorM += d;
+          else if (!st.highwayClass) {
+            const nm = `${st.name || ''} ${st.ref || ''}`;
+            if (/(طريق\s+(القادسية|مكة|الملك|الأمير)|motorway|expressway|freeway|trunk)/i.test(nm)) majorM += d;
+            (st.intersections || []).forEach(ix => {
+              if ((ix.classes || []).includes('motorway')) majorM += d;
+            });
+          }
+        });
+      });
+      if (!totalM) totalM = Number(route && route.distance || 0);
+      return { majorKm: majorM / 1000, majorRatio: totalM > 0 ? majorM / totalM : 0 };
+    }
+
+    function brouterToOsrmRoute(feature) {
+      const props = feature.properties || {};
+      const rawCoords = (feature.geometry && feature.geometry.coordinates) || [];
+      const coords = rawCoords.map(c => [c[0], c[1]]);
+      if (coords.length < 2) throw new Error('BRouter empty geometry');
+      const msgs = (props.messages || []).slice(1);
+      // cumulative distance at each geometry point (metres)
+      const cum = [0];
+      for (let i = 1; i < coords.length; i++) {
+        cum.push(cum[i - 1] + haversineKm(coords[i - 1][1], coords[i - 1][0], coords[i][1], coords[i][0]) * 1000);
+      }
+      // way-class spans from BRouter messages (distance + WayTags highway=)
+      const spans = []; let acc = 0;
+      msgs.forEach(m => {
+        const d = Number(m[3] || 0);
+        const tag = String(m[9] || '').split(/\s+/).find(t => t.startsWith('highway='));
+        spans.push({ from: acc, to: acc + d, hw: tag ? tag.slice(8) : '' });
+        acc += d;
+      });
+      const classAt = (distM) => {
+        for (const sp of spans) if (distM >= sp.from && distM <= sp.to) return sp.hw;
+        return spans.length ? spans[spans.length - 1].hw : '';
+      };
+      const bearingAt = (idx) => {
+        const a = coords[Math.max(0, idx - 2)], b = coords[Math.min(coords.length - 1, idx + 2)];
+        return calculateBearing(a[1], a[0], b[1], b[0]);
+      };
+      // split into nav steps at real turns (>=28deg, step >=50m) or every ~900m
+      const bounds = [0];
+      let lastBearing = bearingAt(0);
+      for (let i = 2; i < coords.length - 2; i++) {
+        const stepDist = cum[i] - cum[bounds[bounds.length - 1]];
+        if (stepDist < 50) continue;
+        const brg = bearingAt(i);
+        const diff = Math.abs(((brg - lastBearing + 540) % 360) - 180);
+        if (diff >= 28 || stepDist >= 900) { bounds.push(i); lastBearing = brg; }
+      }
+      bounds.push(coords.length - 1);
+      const steps = [];
+      for (let k = 0; k < bounds.length - 1; k++) {
+        const i0 = bounds[k], i1 = bounds[k + 1];
+        if (i1 <= i0) continue;
+        const distM = cum[i1] - cum[i0];
+        let modifier = 'straight';
+        if (k > 0) {
+          const prev = steps[steps.length - 1];
+          const diff = ((bearingAt(i0 + 1) - prev._outBearing + 540) % 360) - 180;
+          if (diff > 140 || diff < -140) modifier = 'uturn';
+          else if (diff > 55) modifier = 'sharp right';
+          else if (diff > 22) modifier = 'right';
+          else if (diff > 8) modifier = 'slight right';
+          else if (diff < -55) modifier = 'sharp left';
+          else if (diff < -22) modifier = 'left';
+          else if (diff < -8) modifier = 'slight left';
+        }
+        steps.push({
+          distance: distM,
+          duration: distM / 5,
+          name: '',
+          ref: '',
+          highwayClass: classAt((cum[i0] + cum[i1]) / 2),
+          isServiceRoad: /^(service|cycleway|living_street)$/.test(classAt((cum[i0] + cum[i1]) / 2)),
+          geometry: { type: 'LineString', coordinates: coords.slice(i0, i1 + 1) },
+          maneuver: {
+            type: k === 0 ? 'depart' : (k === bounds.length - 2 ? 'arrive' : 'turn'),
+            modifier,
+            location: [coords[i0][0], coords[i0][1]]
+          },
+          intersections: [],
+          _outBearing: bearingAt(Math.max(i0, i1 - 1))
+        });
+      }
+      steps.forEach(st => delete st._outBearing);
+      const distance = Number(props['track-length'] || cum[cum.length - 1]);
+      const route = {
+        distance,
+        duration: Number(props['total-time'] || distance / 5),
+        geometry: { type: 'LineString', coordinates: coords },
+        legs: [{ steps, distance, duration: Number(props['total-time'] || distance / 5) }],
+        _engine: 'brouter-trekking'
+      };
+      const ms = routeMajorStats(route);
+      route._majorKm = ms.majorKm; route._majorRatio = ms.majorRatio;
+      return route;
+    }
+
+    async function fetchBrouterRoute(queryPts) {
+      const lonlats = queryPts.map(p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join('|');
+      let best = null;
+      for (let alt = 0; alt <= 2; alt++) {
+        const url = `https://brouter.de/brouter?lonlats=${lonlats}&profile=trekking&alternativeidx=${alt}&format=geojson`;
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 9000) : null;
+        try {
+          const res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
+          if (!res.ok) throw new Error('BRouter HTTP ' + res.status);
+          const data = await res.json();
+          const feature = data && data.features && data.features[0];
+          if (!feature) throw new Error('BRouter no feature');
+          const route = brouterToOsrmRoute(feature);
+          if (!best || route._majorRatio < best._majorRatio) best = route;
+          if (best._majorRatio <= 0.08) break; // clean enough; don't burn time
+          // huge detour candidate will be rejected by scoring; don't burn alt retries
+          let perimM = 0;
+          for (let i = 1; i < queryPts.length; i++) perimM += haversineKm(queryPts[i-1][0], queryPts[i-1][1], queryPts[i][0], queryPts[i][1]) * 1000;
+          if (best.distance > Math.max(perimM * 2.5, 4000)) break;
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+      }
+      if (!best || !best.distance) throw new Error('BRouter empty route');
+      return best;
+    }
+
     async function fetchOsrmLoop(waypoints) {
       const fwdPts = [[state.startLat, state.startLng], ...waypoints, [state.startLat, state.startLng]];
       // When allowReverseTraffic is ON, route in the OPPOSITE direction with 'bike' so every divided/one-way street picks the LEFT lane facing oncoming cars, then reverse the route!
       const queryPts = state.allowReverseTraffic ? fwdPts.slice().reverse() : fwdPts;
+      // v8.6.15: BRouter trekking first when avoiding highways (OSRM demo 'bike' == driving)
+      if (state.avoidHighways || state.preferServiceRoads) {
+        try {
+          const brRoute = await fetchBrouterRoute(queryPts);
+          return state.allowReverseTraffic ? reverseOsrmRoute(brRoute) : brRoute;
+        } catch (_) { /* explicit fallback to OSRM below */ }
+      }
       const coordStr = queryPts.map(p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';');
       const cont = state.noOverlapLoop ? '&continue_straight=true' : '';
-      // v8.6.14: Always prefer 'bike' profile when avoiding highways or preferring service roads (prevents car-like routing onto fast arteries such as طريق القادسية)
       const profile = (state.avoidHighways || state.preferServiceRoads || !state.avoidUnpaved) ? 'bike' : 'driving';
       const altProfile = profile === 'bike' ? 'driving' : 'bike';
       const url = `https://router.project-osrm.org/route/v1/${profile}/${coordStr}?overview=full&geometries=geojson&steps=true${cont}`;
@@ -5019,8 +5168,11 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       const uturnPenalty = uturns * 12;
       const tunnelPenalty = tunnels * 14;
       const serviceBonus = Math.min(8, serviceSteps * 0.5);
-      const totalScore = distPenalty + overlapPenalty + uturnPenalty + tunnelPenalty + fbAdjust + diversityPenalty - serviceBonus;
-      return { totalScore, distKm, errRatio, uturns, tunnels, overlap, fbAdjust };
+      const majorStats = routeMajorStats(route);
+      const majorPenalty = (state.avoidHighways || state.preferServiceRoads)
+        ? (majorStats.majorRatio * 900 + majorStats.majorKm * 40) : 0;
+      const totalScore = distPenalty + overlapPenalty + uturnPenalty + tunnelPenalty + fbAdjust + diversityPenalty + majorPenalty - serviceBonus;
+      return { totalScore, distKm, errRatio, uturns, tunnels, overlap, fbAdjust, majorKm: majorStats.majorKm, majorRatio: majorStats.majorRatio };
     }
 
     function setGenProgress(msg) {
@@ -6313,9 +6465,14 @@ ${trkpts}
     async function fetchOsrmPointToPoint(startLat, startLng, waypoints, endLat, endLng) {
       const fwdPts = [[startLat, startLng], ...waypoints, [endLat, endLng]];
       const queryPts = state.allowReverseTraffic ? fwdPts.slice().reverse() : fwdPts;
+      if (state.avoidHighways || state.preferServiceRoads) {
+        try {
+          const brRoute = await fetchBrouterRoute(queryPts);
+          return state.allowReverseTraffic ? reverseOsrmRoute(brRoute) : brRoute;
+        } catch (_) { /* explicit fallback to OSRM below */ }
+      }
       const coordStr = queryPts.map(p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';');
       const cont = state.noOverlapLoop ? '&continue_straight=true' : '';
-      // v8.6.14: Always prefer 'bike' profile when avoiding highways or preferring service roads
       const profile = (state.avoidHighways || state.preferServiceRoads || !state.avoidUnpaved) ? 'bike' : 'driving';
       const altProfile = profile === 'bike' ? 'driving' : 'bike';
       const url = `https://router.project-osrm.org/route/v1/${profile}/${coordStr}?overview=full&geometries=geojson&steps=true${cont}`;
@@ -6730,8 +6887,8 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.14';
-    const MADAR_BUILT_CODE = 95;
+    const MADAR_BUILT_VERSION = '8.6.15';
+    const MADAR_BUILT_CODE = 96;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
