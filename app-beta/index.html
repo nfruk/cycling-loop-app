@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.18-beta-web';
+  var APP_VERSION = '8.6.19-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -7044,8 +7044,8 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.18';
-    const MADAR_BUILT_CODE = 99;
+    const MADAR_BUILT_VERSION = '8.6.19';
+    const MADAR_BUILT_CODE = 100;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -8609,9 +8609,16 @@ ${trkpts}
       ctx.fillText('رحلة دراجة مكتملة 🚴', W / 2, 332);
       ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 34px sans-serif';
       ctx.fillText(String(riderName) + '  •  ' + dateStr, W / 2, 392);
+      if (r.sample) {
+        // v8.6.19: sample card must be unmistakable so it is never posted as a real achievement.
+        ctx.fillStyle = '#f59e0b';
+        madarRoundRect(ctx, W / 2 - 190, 404, 380, 58, 29); ctx.fill();
+        ctx.fillStyle = '#020617'; ctx.font = '900 36px sans-serif';
+        ctx.fillText('عينة تجريبية', W / 2, 445);
+      }
 
       // route panel (shape only, no map background -> no neighbourhood revealed)
-      const px = 80, py = 440, pw = W - 160, ph = 700;
+      const px = 80, py = r.sample ? 482 : 440, pw = W - 160, ph = r.sample ? 658 : 700;
       ctx.fillStyle = 'rgba(2,6,23,0.72)';
       madarRoundRect(ctx, px, py, pw, ph, 36); ctx.fill();
       ctx.strokeStyle = 'rgba(56,189,248,0.35)'; ctx.lineWidth = 3;
@@ -8687,10 +8694,11 @@ ${trkpts}
       return canvas;
     }
     function madarShareCardCaption(r) {
+      if (r && r.sample) return 'عينة تجريبية لبطاقة مشاركة رحلة مدار 🚴\nمسار دائري جديد كل رحلة، يبدأ وينتهي من مكانك. جرّبه: https://madar-loop.ai.studio/';
       return 'أكملت رحلة ' + Number((r && r.km) || 0).toFixed(2) + ' كم على تطبيق مدار 🚴🔥\nمسار دائري جديد كل رحلة، يبدأ وينتهي من مكانك. جرّبه: https://madar-loop.ai.studio/';
     }
-    async function shareMadarRideCard() {
-      const r = window.lastCompletedRide;
+    async function shareMadarRideCard(rideArg) {
+      const r = rideArg || window.lastCompletedRide;
       if (!r) { showToast('لا توجد رحلة مكتملة لمشاركتها بعد', 'info'); return; }
       const canvas = buildMadarShareCard(r);
       const caption = madarShareCardCaption(r);
@@ -8716,8 +8724,8 @@ ${trkpts}
       document.body.appendChild(a); a.click(); a.remove();
       showToast('تم حفظ صورة رحلتك!', 'success');
     }
-    function saveMadarRideCard() {
-      const r = window.lastCompletedRide;
+    function saveMadarRideCard(rideArg) {
+      const r = rideArg || window.lastCompletedRide;
       if (!r) { showToast('لا توجد رحلة مكتملة لحفظها بعد', 'info'); return; }
       const canvas = buildMadarShareCard(r);
       if (typeof window.AndroidBleBridge?.shareAchievementImage === 'function' && !window.__MADAR_WEB__) {
@@ -8728,7 +8736,49 @@ ${trkpts}
       }
       downloadMadarRideCard(canvas);
     }
-    window.__madarShareCard = { build: buildMadarShareCard, share: shareMadarRideCard, save: saveMadarRideCard, trim: madarTrimCoordsForCard };
+    // v8.6.19: try the share card without riding. Sample only: never saved to history/leaderboard.
+    function madarSampleRide() {
+      const c = (typeof state !== 'undefined' && state.ride && state.ride.lastPos) || (typeof state !== 'undefined' ? [state.startLat, state.startLng] : [21.42250, 39.82330]);
+      const coords = [];
+      const R = 0.0265; // ~2.9 km radius -> ~18.4 km loop
+      for (let i = 0; i <= 72; i++) {
+        const a = (i / 72) * Math.PI * 2;
+        const wob = 1 + 0.16 * Math.sin(a * 3 + 0.7) + 0.08 * Math.sin(a * 5);
+        coords.push([c[0] + Math.sin(a) * R * wob, c[1] + Math.cos(a) * R * wob / Math.max(0.5, Math.cos(c[0] * Math.PI / 180))]);
+      }
+      return { sample: true, km: 18.42, secs: 3725, avgSpeedKmh: 17.8, calories: 512, coords };
+    }
+    function openMadarShareCardSample() {
+      const ride = madarSampleRide();
+      const canvas = buildMadarShareCard(ride);
+      let modal = document.getElementById('share-card-sample-modal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'share-card-sample-modal';
+        modal.className = 'hidden fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4';
+        modal.innerHTML = '<div class="bg-slate-900 border border-emerald-500/40 rounded-2xl p-3 max-w-[340px] w-full space-y-2.5">'
+          + '<div class="flex items-center justify-between"><div class="text-sm font-black text-emerald-300">تجربة بطاقة المشاركة</div>'
+          + '<button id="btn-close-share-sample" type="button" class="text-xs text-slate-400 hover:text-white cursor-pointer">إغلاق</button></div>'
+          + '<img id="share-card-sample-img" alt="عينة بطاقة مشاركة مدار" class="w-full rounded-xl border border-slate-700" />'
+          + '<p class="text-[11px] text-amber-200 font-bold text-center">هذي عينة تجريبية — ما تنحفظ في تاريخك ولا الصدارة</p>'
+          + '<div class="grid grid-cols-2 gap-2">'
+          + '<button id="btn-share-sample-card" type="button" class="py-2.5 px-3 rounded-xl bg-gradient-to-l from-emerald-500 to-cyan-500 text-slate-950 font-black text-xs cursor-pointer">مشاركة</button>'
+          + '<button id="btn-save-sample-card" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs cursor-pointer">حفظ الصورة</button>'
+          + '</div></div>';
+        document.body.appendChild(modal);
+        modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
+        document.getElementById('btn-close-share-sample')?.addEventListener('click', () => modal.classList.add('hidden'));
+      }
+      const img = document.getElementById('share-card-sample-img');
+      if (img) img.src = canvas.toDataURL('image/png');
+      const shareBtn = document.getElementById('btn-share-sample-card');
+      const saveBtn = document.getElementById('btn-save-sample-card');
+      if (shareBtn) shareBtn.onclick = () => shareMadarRideCard(ride);
+      if (saveBtn) saveBtn.onclick = () => saveMadarRideCard(ride);
+      modal.classList.remove('hidden');
+      return canvas;
+    }
+    window.__madarShareCard = { build: buildMadarShareCard, share: shareMadarRideCard, save: saveMadarRideCard, trim: madarTrimCoordsForCard, sampleRide: madarSampleRide, openSample: openMadarShareCardSample };
     document.getElementById('btn-share-achievement')?.addEventListener('click', shareMadarRideCard);
     document.getElementById('btn-save-ride-card')?.addEventListener('click', saveMadarRideCard);
 
@@ -9997,6 +10047,8 @@ ${trkpts}
             </label>
             <div class="pt-2 border-t border-slate-800">
               <button id="btn-test-voice" type="button" class="w-full py-2.5 rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-400/40 text-xs font-bold text-emerald-300 cursor-pointer">تجربة الصوت</button>
+              <button id="btn-test-share-card" type="button" class="w-full mt-2 py-2.5 rounded-xl bg-cyan-500/15 hover:bg-cyan-500/25 border border-cyan-400/40 text-xs font-bold text-cyan-300 cursor-pointer">تجربة بطاقة المشاركة</button>
+              <p class="text-[11px] text-slate-400 mt-1.5">شوف بطاقة مشاركة الرحلة وجرّب مشاركتها وحفظها بدون ما تطلع بالدراجة.</p>
               <p id="voice-status-note" class="hidden text-[11px] font-bold mt-1.5 text-slate-400"></p>
             </div>
           </div>
@@ -10047,6 +10099,7 @@ ${trkpts}
           chkHomeHw?.addEventListener('change', () => { chkSetHw.checked = !!state.avoidHighways; });
         }
         document.getElementById('btn-test-voice')?.addEventListener('click', () => checkAndShowVoiceStatus(true));
+        document.getElementById('btn-test-share-card')?.addEventListener('click', () => { if (window.__madarShareCard) window.__madarShareCard.openSample(); });
         setTimeout(() => checkAndShowVoiceStatus(false), 1200);
 
         const homeUpdateBanner = document.getElementById('app-update-banner');
