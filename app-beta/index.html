@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.17-beta-web';
+  var APP_VERSION = '8.6.18-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -2123,7 +2123,11 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         <div class="grid grid-cols-2 gap-2 pt-1">
           <button id="btn-share-achievement" type="button" class="py-2.5 px-3 rounded-xl bg-gradient-to-l from-emerald-500 to-cyan-500 hover:brightness-110 text-slate-950 font-black text-xs flex items-center justify-center gap-1.5 cursor-pointer">
             <i data-lucide="image" class="w-4 h-4"></i>
-            <span>شارك إنجازي</span>
+            <span>شارك رحلتك</span>
+          </button>
+          <button id="btn-save-ride-card" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer">
+            <i data-lucide="download" class="w-4 h-4 text-emerald-400"></i>
+            <span>حفظ الصورة</span>
           </button>
           <button id="btn-share-app-summary" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer">
             <i data-lucide="share-2" class="w-4 h-4 text-sky-400"></i>
@@ -6285,6 +6289,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         elSummaryCard.className = 'bg-slate-900 border border-amber-500/50 rounded-2xl p-4 shadow-lg space-y-3';
         if (btnShareAch) btnShareAch.classList.add('hidden');
         if (btnShareApp) btnShareApp.classList.add('hidden');
+        document.getElementById('btn-save-ride-card')?.classList.add('hidden');
         document.getElementById('summary-guest-save-bar')?.classList.add('hidden');
         document.getElementById('summary-saved-badge')?.classList.add('hidden');
         document.getElementById('summary-ride-story')?.classList.add('hidden');
@@ -6297,7 +6302,8 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         elSummaryCard.className = 'bg-slate-900 border border-emerald-500/50 rounded-2xl p-4 shadow-lg space-y-3';
         if (btnShareAch) btnShareAch.classList.remove('hidden');
         if (btnShareApp) btnShareApp.classList.remove('hidden');
-        window.lastCompletedRide = { km: covered, secs, calories, coords: (state.currentRoute && state.currentRoute.coords) || [] };
+        document.getElementById('btn-save-ride-card')?.classList.remove('hidden');
+        window.lastCompletedRide = { km: covered, secs, calories, avgSpeedKmh: secs > 0 ? Number(((covered / secs) * 3600).toFixed(1)) : 0, coords: (state.ride.riddenCoords && state.ride.riddenCoords.length >= 2) ? state.ride.riddenCoords.slice() : ((state.currentRoute && state.currentRoute.coords) || []) };
       }
 
       // v8.6.7: Always present summary card visibly as a centered floating overlay regardless of active tab
@@ -6323,6 +6329,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         if (typeof showToast === 'function') showToast('رحلة قصيرة جداً (< 0.1 كم / دقيقتين) — لم تُحفظ في الإحصائيات أو المتصدرين', 'info');
         if (btnShareAch) btnShareAch.classList.add('hidden');
         if (btnShareApp) btnShareApp.classList.add('hidden');
+        document.getElementById('btn-save-ride-card')?.classList.add('hidden');
         return;
       }
       const rideId = 'ride_' + Date.now();
@@ -7037,8 +7044,8 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.17';
-    const MADAR_BUILT_CODE = 98;
+    const MADAR_BUILT_VERSION = '8.6.18';
+    const MADAR_BUILT_CODE = 99;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -8515,7 +8522,7 @@ ${trkpts}
     });
 
     // ==================== Growth: Share, Public Leaderboard & Challenges (v7.1) ====================
-    const MADAR_DOWNLOAD_URL = 'https://nfruk.github.io/cycling-loop-app/';
+    const MADAR_DOWNLOAD_URL = 'https://madar-loop.ai.studio/';
     const MADAR_SHARE_TEXT = `جرّب تطبيق مدار 🚴 مسار دائري جديد كل رحلة، يبدأ وينتهي من مكانك. حمّله من هنا: ${MADAR_DOWNLOAD_URL}`;
 
     function shareMadarApp() {
@@ -8532,105 +8539,198 @@ ${trkpts}
     document.getElementById('btn-share-app-profile')?.addEventListener('click', shareMadarApp);
     document.getElementById('btn-share-app-summary')?.addEventListener('click', shareMadarApp);
 
-    function generateAndShareAchievementImage() {
-      const r = window.lastCompletedRide || { km: state.ride.coveredKm || 0, secs: state.ride.elapsedSec || 0, calories: 0, coords: (state.currentRoute && state.currentRoute.coords) || [] };
-      const canvas = document.createElement('canvas');
-      canvas.width = 1080;
-      canvas.height = 1350;
-      const ctx = canvas.getContext('2d');
-
-      const bg = ctx.createLinearGradient(0, 0, 1080, 1350);
-      bg.addColorStop(0, '#020617');
-      bg.addColorStop(0.5, '#0f172a');
-      bg.addColorStop(1, '#064e3b');
-      ctx.fillStyle = bg;
-      ctx.fillRect(0, 0, 1080, 1350);
-
-      ctx.strokeStyle = 'rgba(52, 211, 153, 0.35)';
-      ctx.lineWidth = 4;
-      ctx.strokeRect(42, 42, 996, 1266);
-
-      ctx.fillStyle = '#34d399';
-      ctx.font = 'bold 58px sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText('مدار | MADAR 🚴', 540, 145);
-
-      ctx.fillStyle = '#94a3b8';
-      ctx.font = 'bold 30px sans-serif';
-      ctx.fillText('إنجاز رحلة دراجة جديدة', 540, 200);
-
-      ctx.fillStyle = 'rgba(15, 23, 42, 0.85)';
-      ctx.fillRect(110, 250, 860, 500);
-      ctx.strokeStyle = 'rgba(56, 189, 248, 0.3)';
-      ctx.lineWidth = 3;
-      ctx.strokeRect(110, 250, 860, 500);
-
-      const coords = Array.isArray(r.coords) && r.coords.length >= 2 ? r.coords : [[21.42, 39.82], [21.43, 39.83], [21.425, 39.84], [21.415, 39.83], [21.42, 39.82]];
-      let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
-      coords.forEach(c => {
-        if (c[0] < minLat) minLat = c[0];
-        if (c[0] > maxLat) maxLat = c[0];
-        if (c[1] < minLng) minLng = c[1];
-        if (c[1] > maxLng) maxLng = c[1];
-      });
-      const spanLat = Math.max(0.001, maxLat - minLat);
-      const spanLng = Math.max(0.001, maxLng - minLng);
-
-      ctx.beginPath();
-      coords.forEach((c, i) => {
-        const x = 180 + ((c[1] - minLng) / spanLng) * 720;
-        const y = 680 - ((c[0] - minLat) / spanLat) * 360;
-        if (i === 0) ctx.moveTo(x, y);
-        else ctx.lineTo(x, y);
-      });
-      ctx.strokeStyle = '#10b981';
-      ctx.lineWidth = 10;
-      ctx.lineCap = 'round';
-      ctx.lineJoin = 'round';
-      ctx.stroke();
-
-      const stats = [
-        { label: 'المسافة', val: `${Number(r.km || 0).toFixed(2)} كم`, color: '#34d399' },
-        { label: 'المدة', val: formatTimer(r.secs || 0), color: '#f8fafc' },
-        { label: 'السعرات', val: `${r.calories || 0} سعرة`, color: '#fbbf24' }
-      ];
-      stats.forEach((st, i) => {
-        const bx = 110 + i * 295;
-        ctx.fillStyle = 'rgba(2, 6, 23, 0.85)';
-        ctx.fillRect(bx, 800, 270, 200);
-        ctx.strokeStyle = 'rgba(255,255,255,0.12)';
-        ctx.lineWidth = 2;
-        ctx.strokeRect(bx, 800, 270, 200);
-        ctx.fillStyle = '#94a3b8';
-        ctx.font = 'bold 28px sans-serif';
-        ctx.fillText(st.label, bx + 135, 865);
-        ctx.fillStyle = st.color;
-        ctx.font = 'bold 42px sans-serif';
-        ctx.fillText(st.val, bx + 135, 945);
-      });
-
-      const riderName = (friendState.user && (friendState.user.displayName || friendState.user.username)) || 'دراج مدار';
-      ctx.fillStyle = '#e2e8f0';
-      ctx.font = 'bold 34px sans-serif';
-      ctx.fillText(`الدراج: ${riderName}`, 540, 1085);
-
-      ctx.fillStyle = '#38bdf8';
-      ctx.font = 'bold 26px sans-serif';
-      ctx.fillText('حمّل التطبيق: https://nfruk.github.io/cycling-loop-app/', 540, 1210);
-
-      const dataUrl = canvas.toDataURL('image/png');
-      const caption = `أكملت رحلة ${Number(r.km || 0).toFixed(2)} كم على تطبيق مدار 🚴🔥\nحمّله من هنا: ${MADAR_DOWNLOAD_URL}`;
-      if (typeof window.AndroidBleBridge?.shareAchievementImage === 'function') {
-        window.AndroidBleBridge.shareAchievementImage(dataUrl, caption);
-      } else {
-        const a = document.createElement('a');
-        a.href = dataUrl;
-        a.download = 'madar_achievement.png';
-        a.click();
-        showToast('تم حفظ صورة الإنجاز!', 'success');
+// ==================== v8.6.18: Ride share card (1080x1920 story image) ====================
+    // QR matrix for https://madar-loop.ai.studio/ precomputed (29x29, ECC M) so no QR library is needed.
+    const MADAR_QR_SIZE = 29;
+    const MADAR_QR_BITS_B64 = '/gKj/BC8kG66ULt03GXbrW4uwXypB/qqr+ANDABKiH2nqWU/+ahxYtN82TGj1ZTUeyFdPyi6KJhdKGvZrB5kwTRN3EIKI1eTnKcn/YBq3Ff4H2owRGsYuu0/ndNnC66BPxcFfPa/5rSNAA==';
+    function madarDrawQr(ctx, x, y, size) {
+      const bin = atob(MADAR_QR_BITS_B64);
+      const quiet = 2;
+      const cell = size / (MADAR_QR_SIZE + quiet * 2);
+      ctx.fillStyle = '#ffffff';
+      ctx.fillRect(x, y, size, size);
+      ctx.fillStyle = '#020617';
+      for (let r = 0; r < MADAR_QR_SIZE; r++) {
+        for (let c = 0; c < MADAR_QR_SIZE; c++) {
+          const i = r * MADAR_QR_SIZE + c;
+          const bit = (bin.charCodeAt(i >> 3) >> (7 - (i & 7))) & 1;
+          if (bit) ctx.fillRect(x + (c + quiet) * cell, y + (r + quiet) * cell, Math.ceil(cell), Math.ceil(cell));
+        }
       }
     }
-    document.getElementById('btn-share-achievement')?.addEventListener('click', generateAndShareAchievementImage);
+    function madarRoundRect(ctx, x, y, w, h, r) {
+      ctx.beginPath();
+      ctx.moveTo(x + r, y);
+      ctx.arcTo(x + w, y, x + w, y + h, r);
+      ctx.arcTo(x + w, y + h, x, y + h, r);
+      ctx.arcTo(x, y + h, x, y, r);
+      ctx.arcTo(x, y, x + w, y, r);
+      ctx.closePath();
+    }
+    // Privacy: trim start/end of the track so the card never reveals the exact home/start point.
+    function madarTrimCoordsForCard(coords) {
+      if (!Array.isArray(coords)) return [];
+      const clean = coords.filter(p => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1]));
+      if (clean.length < 6) return clean;
+      const cut = Math.max(1, Math.floor(clean.length * 0.12));
+      const trimmed = clean.slice(cut, clean.length - cut);
+      return trimmed.length >= 2 ? trimmed : clean;
+    }
+    function buildMadarShareCard(ride) {
+      const r = ride || {};
+      const W = 1080, H = 1920;
+      const canvas = document.createElement('canvas');
+      canvas.width = W; canvas.height = H;
+      const ctx = canvas.getContext('2d');
+      const km = Number(r.km || 0);
+      const secs = Number(r.secs || 0);
+      const calories = Math.round(Number(r.calories || 0));
+      const avg = Number(r.avgSpeedKmh || (secs > 0 ? (km / secs) * 3600 : 0));
+      const riderName = r.riderName || (typeof friendState !== 'undefined' && friendState.user && (friendState.user.displayName || friendState.user.username)) || 'دراج مدار';
+      const dateStr = r.dateStr || new Date().toLocaleDateString('ar-SA-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+
+      const bg = ctx.createLinearGradient(0, 0, W, H);
+      bg.addColorStop(0, '#020617'); bg.addColorStop(0.55, '#0f172a'); bg.addColorStop(1, '#052e22');
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+      // decorative rings
+      ctx.strokeStyle = 'rgba(52,211,153,0.14)'; ctx.lineWidth = 3;
+      [180, 300, 430].forEach(rad => { ctx.beginPath(); ctx.arc(1010, 60, rad, 0, Math.PI * 2); ctx.stroke(); });
+      ctx.strokeStyle = 'rgba(56,189,248,0.10)';
+      [150, 260].forEach(rad => { ctx.beginPath(); ctx.arc(40, 1860, rad, 0, Math.PI * 2); ctx.stroke(); });
+      ctx.strokeStyle = 'rgba(52,211,153,0.4)'; ctx.lineWidth = 4;
+      madarRoundRect(ctx, 36, 36, W - 72, H - 72, 44); ctx.stroke();
+
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#34d399'; ctx.font = '900 92px sans-serif';
+      ctx.fillText('مدار', W / 2, 190);
+      ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 34px sans-serif';
+      ctx.fillText('M A D A R', W / 2, 242);
+      ctx.fillStyle = '#f8fafc'; ctx.font = '900 54px sans-serif';
+      ctx.fillText('رحلة دراجة مكتملة 🚴', W / 2, 332);
+      ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 34px sans-serif';
+      ctx.fillText(String(riderName) + '  •  ' + dateStr, W / 2, 392);
+
+      // route panel (shape only, no map background -> no neighbourhood revealed)
+      const px = 80, py = 440, pw = W - 160, ph = 700;
+      ctx.fillStyle = 'rgba(2,6,23,0.72)';
+      madarRoundRect(ctx, px, py, pw, ph, 36); ctx.fill();
+      ctx.strokeStyle = 'rgba(56,189,248,0.35)'; ctx.lineWidth = 3;
+      madarRoundRect(ctx, px, py, pw, ph, 36); ctx.stroke();
+      ctx.fillStyle = 'rgba(148,163,184,0.16)';
+      for (let gx = px + 46; gx < px + pw - 30; gx += 58)
+        for (let gy = py + 46; gy < py + ph - 30; gy += 58) { ctx.beginPath(); ctx.arc(gx, gy, 3, 0, Math.PI * 2); ctx.fill(); }
+
+      const pts = madarTrimCoordsForCard(r.coords);
+      if (pts.length >= 2) {
+        let minLat = Infinity, maxLat = -Infinity, minLng = Infinity, maxLng = -Infinity;
+        pts.forEach(p => { minLat = Math.min(minLat, p[0]); maxLat = Math.max(maxLat, p[0]); minLng = Math.min(minLng, p[1]); maxLng = Math.max(maxLng, p[1]); });
+        const midLat = (minLat + maxLat) / 2;
+        const lngScale = Math.max(0.2, Math.cos(midLat * Math.PI / 180));
+        const spanX = Math.max(0.0005, (maxLng - minLng) * lngScale);
+        const spanY = Math.max(0.0005, maxLat - minLat);
+        const pad = 70;
+        const scale = Math.min((pw - pad * 2) / spanX, (ph - pad * 2) / spanY);
+        const ox = px + (pw - spanX * scale) / 2;
+        const oy = py + (ph - spanY * scale) / 2;
+        const xy = p => [ox + (p[1] - minLng) * lngScale * scale, oy + (maxLat - p[0]) * scale];
+        ctx.beginPath();
+        pts.forEach((p, i) => { const [x, y] = xy(p); if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); });
+        ctx.strokeStyle = '#10b981'; ctx.lineWidth = 13; ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+        ctx.shadowColor = 'rgba(16,185,129,0.65)'; ctx.shadowBlur = 26;
+        ctx.stroke();
+        ctx.shadowBlur = 0;
+        const [sx, sy] = xy(pts[0]); const [ex, ey] = xy(pts[pts.length - 1]);
+        ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(sx, sy, 15, 0, Math.PI * 2); ctx.fill();
+        ctx.fillStyle = '#f8fafc'; ctx.beginPath(); ctx.arc(ex, ey, 15, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = '#020617'; ctx.lineWidth = 4;
+        ctx.beginPath(); ctx.arc(sx, sy, 15, 0, Math.PI * 2); ctx.stroke();
+        ctx.beginPath(); ctx.arc(ex, ey, 15, 0, Math.PI * 2); ctx.stroke();
+      } else {
+        ctx.fillStyle = '#64748b'; ctx.font = 'bold 36px sans-serif';
+        ctx.fillText('مسار دائري جديد من مكانك', W / 2, py + ph / 2);
+      }
+
+      // stats 2x2
+      const stats = [
+        { label: 'المسافة', val: km.toFixed(2) + ' كم', color: '#34d399' },
+        { label: 'المدة', val: (typeof formatTimer === 'function' ? formatTimer(secs) : String(secs)), color: '#f8fafc' },
+        { label: 'متوسط السرعة', val: avg.toFixed(1) + ' كم/س', color: '#7dd3fc' },
+        { label: 'السعرات', val: calories + ' سعرة', color: '#fbbf24' }
+      ];
+      const sw = (W - 160 - 28) / 2, sh = 196, sy0 = 1184;
+      stats.forEach((st, i) => {
+        const bx = 80 + (i % 2) * (sw + 28);
+        const by = sy0 + Math.floor(i / 2) * (sh + 28);
+        ctx.fillStyle = 'rgba(2,6,23,0.78)';
+        madarRoundRect(ctx, bx, by, sw, sh, 28); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.13)'; ctx.lineWidth = 2;
+        madarRoundRect(ctx, bx, by, sw, sh, 28); ctx.stroke();
+        ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 34px sans-serif';
+        ctx.fillText(st.label, bx + sw / 2, by + 66);
+        ctx.fillStyle = st.color; ctx.font = '900 62px sans-serif';
+        ctx.fillText(st.val, bx + sw / 2, by + 148);
+      });
+
+      // footer: QR + link
+      const fy = 1646;
+      madarDrawQr(ctx, W - 80 - 216, fy, 216);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = '#f8fafc'; ctx.font = '900 46px sans-serif';
+      ctx.fillText('جرّب مدار', W - 80 - 216 - 40, fy + 66);
+      ctx.fillStyle = '#94a3b8'; ctx.font = 'bold 32px sans-serif';
+      ctx.fillText('مسار دائري جديد كل رحلة', W - 80 - 216 - 40, fy + 122);
+      ctx.fillStyle = '#38bdf8'; ctx.font = 'bold 36px monospace';
+      ctx.fillText('madar-loop.ai.studio', W - 80 - 216 - 40, fy + 182);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = 'rgba(148,163,184,0.75)'; ctx.font = '26px sans-serif';
+      ctx.fillText('شكل المسار فقط — بدون موقعك الدقيق', W / 2, H - 66);
+      return canvas;
+    }
+    function madarShareCardCaption(r) {
+      return 'أكملت رحلة ' + Number((r && r.km) || 0).toFixed(2) + ' كم على تطبيق مدار 🚴🔥\nمسار دائري جديد كل رحلة، يبدأ وينتهي من مكانك. جرّبه: https://madar-loop.ai.studio/';
+    }
+    async function shareMadarRideCard() {
+      const r = window.lastCompletedRide;
+      if (!r) { showToast('لا توجد رحلة مكتملة لمشاركتها بعد', 'info'); return; }
+      const canvas = buildMadarShareCard(r);
+      const caption = madarShareCardCaption(r);
+      if (typeof window.AndroidBleBridge?.shareAchievementImage === 'function' && !window.__MADAR_WEB__) {
+        window.AndroidBleBridge.shareAchievementImage(canvas.toDataURL('image/png'), caption);
+        return;
+      }
+      // Web: share the actual image file when supported, else download it.
+      try {
+        const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+        const file = blob ? new File([blob], 'madar-ride.png', { type: 'image/png' }) : null;
+        if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
+          await navigator.share({ files: [file], title: 'رحلتي في مدار', text: caption });
+          return;
+        }
+      } catch (e) { if (e && e.name === 'AbortError') return; }
+      downloadMadarRideCard(canvas);
+    }
+    function downloadMadarRideCard(canvas) {
+      const a = document.createElement('a');
+      a.href = (canvas || buildMadarShareCard(window.lastCompletedRide || {})).toDataURL('image/png');
+      a.download = 'madar-ride.png';
+      document.body.appendChild(a); a.click(); a.remove();
+      showToast('تم حفظ صورة رحلتك!', 'success');
+    }
+    function saveMadarRideCard() {
+      const r = window.lastCompletedRide;
+      if (!r) { showToast('لا توجد رحلة مكتملة لحفظها بعد', 'info'); return; }
+      const canvas = buildMadarShareCard(r);
+      if (typeof window.AndroidBleBridge?.shareAchievementImage === 'function' && !window.__MADAR_WEB__) {
+        // Android WebView cannot download to gallery directly; the share sheet offers save-to-gallery apps.
+        window.AndroidBleBridge.shareAchievementImage(canvas.toDataURL('image/png'), madarShareCardCaption(r));
+        showToast('اختر الحفظ في المعرض من قائمة المشاركة', 'info');
+        return;
+      }
+      downloadMadarRideCard(canvas);
+    }
+    window.__madarShareCard = { build: buildMadarShareCard, share: shareMadarRideCard, save: saveMadarRideCard, trim: madarTrimCoordsForCard };
+    document.getElementById('btn-share-achievement')?.addEventListener('click', shareMadarRideCard);
+    document.getElementById('btn-save-ride-card')?.addEventListener('click', saveMadarRideCard);
 
     let lbState = { period: 'week', metric: 'km', data: null };
     function switchSocialTab(tab) {
@@ -9584,7 +9684,7 @@ ${trkpts}
       ctx.fillText('حمّل تطبيق مدار:', width / 2, height - 110);
       ctx.fillStyle = '#38bdf8';
       ctx.font = '22px monospace';
-      ctx.fillText('https://nfruk.github.io/cycling-loop-app/', width / 2, height - 65);
+      ctx.fillText('https://madar-loop.ai.studio/', width / 2, height - 65);
 
       const dataUrl = c.toDataURL('image/png');
       if (window.AndroidBleBridge?.shareAchievementImage) {
