@@ -69,30 +69,3 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
 }
 
-// v8.6.22: extract embedded voice clips (MADAR_VOICE_CLIPS base64 in
-// assets/index.html) to assets/voice/*.mp3 for the native MediaPlayer queue.
-// The repo is flat and text-only, so clips travel inside index.html and are
-// materialized at configuration time, before any asset merging.
-run {
-    val htmlFile = file("src/main/assets/index.html")
-    if (htmlFile.exists()) {
-        val html = htmlFile.readText()
-        val names = listOf(
-            "arrive", "dist_10", "dist_100", "dist_1000", "dist_20", "dist_200",
-            "dist_30", "dist_300", "dist_40", "dist_50", "dist_500", "dist_60",
-            "finish", "fuel", "left", "pause", "paused_motion", "preview_end",
-            "reroute", "resume", "right", "slight_left", "slight_right",
-            "start", "straight", "test", "uturn", "water"
-        )
-        val outDir = file("src/main/assets/voice")
-        outDir.mkdirs()
-        for (name in names) {
-            val m = Regex("'" + name + "':\\s*'([A-Za-z0-9+/=]+)'").find(html)
-            if (m != null) {
-                val bytes = java.util.Base64.getDecoder().decode(m.groupValues[1])
-                java.io.File(outDir, "$name.mp3").writeBytes(bytes)
-            }
-        }
-        println("extractVoiceClips: materialized voice clips to assets/voice")
-    }
-}
