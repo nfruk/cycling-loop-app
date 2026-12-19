@@ -69,3 +69,35 @@ dependencies {
     implementation("com.google.firebase:firebase-auth")
 }
 
+
+// v8.6.22: materialize embedded voice clips into a generated assets dir
+val voiceAssetsDir = layout.buildDirectory.dir("generated/voiceAssets")
+val extractVoiceClips = tasks.register("extractVoiceClips") {
+    outputs.dir(voiceAssetsDir)
+    doLast {
+        val html = file("src/main/assets/index.html").readText()
+        val names = listOf(
+            "arrive", "dist_10", "dist_100", "dist_1000", "dist_20", "dist_200",
+            "dist_30", "dist_300", "dist_40", "dist_50", "dist_500", "dist_60",
+            "finish", "fuel", "left", "pause", "paused_motion", "preview_end",
+            "reroute", "resume", "right", "slight_left", "slight_right",
+            "start", "straight", "test", "uturn", "water"
+        )
+        val outDir = java.io.File(voiceAssetsDir.get().asFile, "voice")
+        outDir.mkdirs()
+        for (name in names) {
+            val m = Regex("'" + name + "':\\s*'([A-Za-z0-9+/=]+)'").find(html)
+            if (m != null) {
+                val bytes = java.util.Base64.getDecoder().decode(m.groupValues[1])
+                java.io.File(outDir, "$name.mp3").writeBytes(bytes)
+            }
+        }
+    }
+}
+android {
+    sourceSets {
+        getByName("main") {
+            assets.srcDir(files(voiceAssetsDir).builtBy(extractVoiceClips))
+        }
+    }
+}
