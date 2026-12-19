@@ -14,7 +14,9 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
+import android.media.AudioFocusRequest
 import android.media.AudioManager
+import android.media.MediaPlayer
 import android.net.Uri
 import android.speech.tts.TextToSpeech
 import android.util.Base64
@@ -143,6 +145,13 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var ttsReady: Boolean = false
     @Volatile private var ttsHasArabic: Boolean = false
     @Volatile private var ttsInitError: String = ""
+    // v8.6.22: Native MediaPlayer queue for recorded Arabic voice clips (bypasses WebView autoplay/gesture expiry & AudioTrack leaks)
+    private var voicePlayer: MediaPlayer? = null
+    private var voiceQueueGen: Long = 0L
+    private var voiceQueueNames: MutableList<String> = mutableListOf()
+    private var voiceWatchdogRunnable: Runnable? = null
+    private var voiceFocusRequest: AudioFocusRequest? = null
+    private var hasVoiceAudioFocus: Boolean = false
     private var lastUpdateCheckMs = 0L
 
     private val hrServiceUuid = UUID.fromString("0000180d-0000-1000-8000-00805f9b34fb")
@@ -260,7 +269,180 @@ class MainActivity : AppCompatActivity() {
         return obj
     }
 
+    private fun requestVoiceAudioFocus(): Boolean {
+        return try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                val attrs = AudioAttributes.Builder()
+                    .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                    .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                    .build()
+                val req = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                    .setAudioAttributes(attrs)
+                    .setAcceptsDelayedFocusGain(false)
+                    .setWillPauseWhenDucked(false)
+                    .setOnAudioFocusChangeListener { }
+                    .build()
+                voiceFocusRequest = req
+                val res = am.requestAudioFocus(req)
+                hasVoiceAudioFocus = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+            } else {
+                @Suppress("DEPRECATION")
+                val res = am.requestAudioFocus(null, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK)
+                hasVoiceAudioFocus = (res == AudioManager.AUDIOFOCUS_REQUEST_GRANTED)
+            }
+            hasVoiceAudioFocus
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun abandonVoiceAudioFocus() {
+        if (!hasVoiceAudioFocus) return
+        try {
+            val am = getSystemService(Context.AUDIO_SERVICE) as AudioManager
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                voiceFocusRequest?.let { am.abandonAudioFocusRequest(it) }
+            } else {
+                @Suppress("DEPRECATION")
+                am.abandonAudioFocus(null)
+            }
+        } catch (_: Exception) {}
+        hasVoiceAudioFocus = false
+    }
+
+    private fun cancelVoiceWatchdog() {
+        voiceWatchdogRunnable?.let { mainHandler.removeCallbacks(it) }
+        voiceWatchdogRunnable = null
+    }
+
+    private fun stopNativeVoiceInternal() {
+        voiceQueueGen++
+        voiceQueueNames.clear()
+        cancelVoiceWatchdog()
+        try {
+            voicePlayer?.let { mp ->
+                mp.setOnCompletionListener(null)
+                mp.setOnErrorListener(null)
+                try { if (mp.isPlaying) mp.stop() } catch (_: Exception) {}
+                try { mp.reset() } catch (_: Exception) {}
+            }
+        } catch (_: Exception) {}
+        abandonVoiceAudioFocus()
+    }
+
+    private fun releaseNativeVoicePlayer() {
+        stopNativeVoiceInternal()
+        try { voicePlayer?.release() } catch (_: Exception) {}
+        voicePlayer = null
+    }
+
+    private fun playNextNativeVoiceClip(gen: Long, fallbackText: String) {
+        if (gen != voiceQueueGen) return
+        cancelVoiceWatchdog()
+        if (voiceQueueNames.isEmpty()) {
+            abandonVoiceAudioFocus()
+            return
+        }
+        val safeName = voiceQueueNames.removeAt(0).replace(Regex("[^a-zA-Z0-9_]"), "")
+        if (safeName.isEmpty()) {
+            playNextNativeVoiceClip(gen, fallbackText)
+            return
+        }
+        try {
+            val afd = assets.openFd("voice/$safeName.mp3")
+            val mp = voicePlayer ?: MediaPlayer().also { voicePlayer = it }
+            mp.setOnCompletionListener(null)
+            mp.setOnErrorListener(null)
+            mp.reset()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                mp.setAudioAttributes(
+                    AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                        .build()
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                mp.setAudioStreamType(AudioManager.STREAM_MUSIC)
+            }
+            mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
+            afd.close()
+            var advanced = false
+            val advanceNext = {
+                if (!advanced && gen == voiceQueueGen) {
+                    advanced = true
+                    cancelVoiceWatchdog()
+                    mainHandler.post { playNextNativeVoiceClip(gen, fallbackText) }
+                }
+            }
+            mp.setOnCompletionListener { advanceNext() }
+            mp.setOnErrorListener { _, _, _ ->
+                advanceNext()
+                true
+            }
+            val wd = Runnable { advanceNext() }
+            voiceWatchdogRunnable = wd
+            mainHandler.postDelayed(wd, 7000L)
+            mp.prepare()
+            mp.start()
+        } catch (_: Exception) {
+            // If an individual clip asset is missing/unreadable, move to next clip (or fallback TTS on last failure)
+            if (voiceQueueNames.isNotEmpty()) {
+                mainHandler.post { playNextNativeVoiceClip(gen, fallbackText) }
+            } else {
+                abandonVoiceAudioFocus()
+                if (fallbackText.isNotEmpty() && ttsReady && nativeTts != null) {
+                    try {
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                            nativeTts?.speak(fallbackText, TextToSpeech.QUEUE_FLUSH, null, "madar_fb_" + System.currentTimeMillis())
+                        } else {
+                            @Suppress("DEPRECATION")
+                            nativeTts?.speak(fallbackText, TextToSpeech.QUEUE_FLUSH, null)
+                        }
+                    } catch (_: Exception) {}
+                }
+            }
+        }
+    }
+
     inner class AndroidBleBridge {
+        @JavascriptInterface
+        fun playVoiceClipQueue(namesJson: String, fallbackText: String): Boolean {
+            return try {
+                val arr = JSONArray(namesJson)
+                if (arr.length() == 0) return false
+                val list = mutableListOf<String>()
+                for (i in 0 until arr.length()) {
+                    val n = arr.optString(i, "").replace(Regex("[^a-zA-Z0-9_]"), "")
+                    if (n.isNotEmpty()) list.add(n)
+                }
+                if (list.isEmpty()) return false
+                val status = readAudioStatusJson()
+                if (status.optBoolean("isMuted", false)) return false
+                // Confirm first clip exists in APK assets before claiming ownership of playback
+                try {
+                    assets.openFd("voice/${list[0]}.mp3").close()
+                } catch (_: Exception) {
+                    return false
+                }
+                mainHandler.post {
+                    stopNativeVoiceInternal()
+                    val gen = voiceQueueGen
+                    voiceQueueNames = list
+                    requestVoiceAudioFocus()
+                    playNextNativeVoiceClip(gen, fallbackText.trim())
+                }
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun stopVoice() {
+            mainHandler.post { stopNativeVoiceInternal() }
+        }
         @JavascriptInterface
         fun speakText(textRaw: String): Boolean {
             val text = textRaw.trim()
@@ -2029,6 +2211,7 @@ class MainActivity : AppCompatActivity() {
             allowFileAccess = false
             allowContentAccess = false
             databaseEnabled = true
+            mediaPlaybackRequiresUserGesture = false
             cacheMode = android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK
         }
 
@@ -2430,6 +2613,7 @@ class MainActivity : AppCompatActivity() {
         ridersListener?.remove()
         friendsListener?.remove()
         invitesListener?.remove()
+        releaseNativeVoicePlayer()
         try {
             nativeTts?.stop()
             nativeTts?.shutdown()

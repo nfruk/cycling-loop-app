@@ -28,8 +28,8 @@ android {
         applicationId = "com.cyclingloop.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 96
-        versionName = "8.6.15"
+        versionCode = 103
+        versionName = "8.6.22"
     }
 
     signingConfigs {
@@ -68,3 +68,30 @@ dependencies {
     implementation("com.google.firebase:firebase-firestore")
     implementation("com.google.firebase:firebase-auth")
 }
+
+// v8.6.22: extract embedded voice clips (MADAR_VOICE_CLIPS base64 in
+// assets/index.html) to assets/voice/*.mp3 for the native MediaPlayer queue.
+// The repo is flat and text-only, so clips travel inside index.html and are
+// materialized at build time.
+tasks.register("extractVoiceClips") {
+    doLast {
+        val html = file("src/main/assets/index.html").readText()
+        val names = listOf(
+            "arrive", "dist_10", "dist_100", "dist_1000", "dist_20", "dist_200",
+            "dist_30", "dist_300", "dist_40", "dist_50", "dist_500", "dist_60",
+            "finish", "fuel", "left", "pause", "paused_motion", "preview_end",
+            "reroute", "resume", "right", "slight_left", "slight_right",
+            "start", "straight", "test", "uturn", "water"
+        )
+        val outDir = file("src/main/assets/voice")
+        outDir.mkdirs()
+        for (name in names) {
+            val m = Regex("'" + name + "':\\s*'([A-Za-z0-9+/=]+)'").find(html)
+                ?: throw GradleException("voice clip $name not found in index.html")
+            val bytes = java.util.Base64.getDecoder().decode(m.groupValues[1])
+            file(outDir, "$name.mp3").writeBytes(bytes)
+        }
+        println("extractVoiceClips: wrote ${names.size} clips to assets/voice")
+    }
+}
+tasks.named("preBuild") { dependsOn("extractVoiceClips") }
