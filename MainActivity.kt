@@ -337,6 +337,30 @@ class MainActivity : AppCompatActivity() {
         voicePlayer = null
     }
 
+    // v8.6.22 official: clips travel base64-embedded in assets/index.html
+    // (flat text-only repo); materialize to cache on first use for MediaPlayer.
+    private fun ensureVoiceClipFile(name: String): java.io.File? {
+        return try {
+            val dir = java.io.File(cacheDir, "voice")
+            if (!dir.exists()) dir.mkdirs()
+            val out = java.io.File(dir, "$name.mp3")
+            if (out.exists() && out.length() > 0) return out
+            try {
+                assets.open("voice/$name.mp3").use { input ->
+                    out.outputStream().use { input.copyTo(it) }
+                }
+                if (out.length() > 0) return out
+            } catch (_: Exception) {}
+            val html = assets.open("index.html").bufferedReader().use { it.readText() }
+            val m = Regex("'" + name + "':\\s*'([A-Za-z0-9+/=]+)'").find(html) ?: return null
+            val bytes = android.util.Base64.decode(m.groupValues[1], android.util.Base64.DEFAULT)
+            out.writeBytes(bytes)
+            if (out.length() > 0) out else null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     private fun playNextNativeVoiceClip(gen: Long, fallbackText: String) {
         if (gen != voiceQueueGen) return
         cancelVoiceWatchdog()
@@ -350,7 +374,7 @@ class MainActivity : AppCompatActivity() {
             return
         }
         try {
-            val afd = assets.openFd("voice/$safeName.mp3")
+            val clipFile = ensureVoiceClipFile(safeName) ?: throw Exception("clip missing")
             val mp = voicePlayer ?: MediaPlayer().also { voicePlayer = it }
             mp.setOnCompletionListener(null)
             mp.setOnErrorListener(null)
@@ -366,8 +390,7 @@ class MainActivity : AppCompatActivity() {
                 @Suppress("DEPRECATION")
                 mp.setAudioStreamType(AudioManager.STREAM_MUSIC)
             }
-            mp.setDataSource(afd.fileDescriptor, afd.startOffset, afd.length)
-            afd.close()
+            mp.setDataSource(clipFile.absolutePath)
             var advanced = false
             val advanceNext = {
                 if (!advanced && gen == voiceQueueGen) {
@@ -420,12 +443,8 @@ class MainActivity : AppCompatActivity() {
                 if (list.isEmpty()) return false
                 val status = readAudioStatusJson()
                 if (status.optBoolean("isMuted", false)) return false
-                // Confirm first clip exists in APK assets before claiming ownership of playback
-                try {
-                    assets.openFd("voice/${list[0]}.mp3").close()
-                } catch (_: Exception) {
-                    return false
-                }
+                // Confirm first clip can be materialized before claiming playback
+                if (ensureVoiceClipFile(list[0]) == null) return false
                 mainHandler.post {
                     stopNativeVoiceInternal()
                     val gen = voiceQueueGen
