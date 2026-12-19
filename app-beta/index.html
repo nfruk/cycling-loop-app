@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <link rel="manifest" href="./manifest.webmanifest" />
   <meta name="theme-color" content="#0f172a" />
   <meta name="mobile-web-app-capable" content="yes" />
@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.13-beta-web';
+  var APP_VERSION = '8.6.14-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -2071,7 +2071,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         </button>
         <button id="btn-check-update" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-sky-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> التحقق من التحديثات التلقائية</span>
-          <span id="app-version-label" class="font-mono text-slate-400">v8.6.13</span>
+          <span id="app-version-label" class="font-mono text-slate-400">v8.6.14</span>
         </button>
         <button id="btn-high-clarity" type="button" class="w-full py-2 px-3 rounded-xl bg-slate-950/70 hover:bg-slate-800 border border-slate-800 text-[11px] font-bold text-emerald-300 flex items-center justify-between gap-2 transition cursor-pointer">
           <span class="flex items-center gap-1.5"><i data-lucide="sun" class="w-3.5 h-3.5"></i> وضع الوضوح العالي للشمس</span>
@@ -2357,10 +2357,6 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
             <button id="btn-pause-ride" type="button" class="liquid-glass-orb h-14 px-4 rounded-full text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-1.5 shrink-0 cursor-pointer">
               <i id="icon-pause-ride" data-lucide="pause" class="w-5 h-5"></i>
               <span id="btn-pause-text">إيقاف مؤقت</span>
-            </button>
-            <button id="btn-blocked-road" type="button" title="طريق ممنوع/مغلق — إعادة التوجيه حول هذه النقطة دون تصفير العداد" class="liquid-glass-orb h-14 px-3 rounded-full text-amber-300 font-bold text-[11px] flex items-center justify-center gap-1 shrink-0 cursor-pointer">
-              <i data-lucide="ban" class="w-4 h-4"></i>
-              <span class="hidden sm:inline">طريق مغلق</span>
             </button>
             <button id="btn-reroute-ride" type="button" title="إعادة بناء مسار عشوائي للعودة للبداية" class="liquid-glass-orb h-14 w-14 rounded-full text-sky-300 flex items-center justify-center shrink-0 cursor-pointer">
               <i data-lucide="shuffle" class="w-5 h-5"></i>
@@ -2887,7 +2883,6 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         legCoveredKm: 0,
         coveredKm: 0,
         rerouteCount: 0,
-        blockedZones: [],
         _pendingFastSpeed: null,
         maxSpeedReliable: false,
         caloriesBurned: 0,
@@ -4067,7 +4062,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
         const surfFilter = state.avoidUnpaved
           ? '["surface"!~"unpaved|dirt|sand|gravel|ground|earth|mud|grass|compacted"]'
           : '';
-        const q = `[out:json][timeout:4];way${hwFilter}${accessFilter}${surfFilter}(${minLat.toFixed(4)},${minLng.toFixed(4)},${maxLat.toFixed(4)},${maxLng.toFixed(4)});out center 120;`;
+        const q = `[out:json][timeout:4];way${hwFilter}${accessFilter}${surfFilter}(${minLat.toFixed(4)},${minLng.toFixed(4)},${maxLat.toFixed(4)},${maxLng.toFixed(4)});out center 220;`;
         const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
         const timer = ctrl ? setTimeout(() => ctrl.abort(), 3800) : null;
         try {
@@ -4080,11 +4075,18 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
           const data = await res.json();
           const centers = (data.elements || [])
             .filter(el => el.center && el.center.lat && el.center.lon)
-            .map(el => ({
-              lat: el.center.lat,
-              lng: el.center.lon,
-              isService: el.tags && (el.tags.highway === 'service' || el.tags.highway === 'residential')
-            }));
+            .map(el => {
+              const hw = (el.tags && el.tags.highway) || '';
+              return {
+                lat: el.center.lat,
+                lng: el.center.lon,
+                hw,
+                isService: hw === 'service',
+                isCycleOrLiving: hw === 'cycleway' || hw === 'living_street',
+                isResidential: hw === 'residential',
+                isPrimary: hw === 'primary' || hw === 'primary_link' || hw === 'trunk' || hw === 'motorway'
+              };
+            });
           if (centers.length === 0) return waypoints;
           return waypoints.map(wp => {
             let best = null;
@@ -4092,8 +4094,14 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
             for (let i = 0; i < centers.length; i++) {
               const c = centers[i];
               const d = haversineKm(wp[0], wp[1], c.lat, c.lng);
-              const score = d * (c.isService && state.preferServiceRoads ? 0.65 : 1.0);
-              if (d < 0.35 && score < bestScore) {
+              if (state.avoidHighways && c.isPrimary) continue;
+              let weight = 1.0;
+              if (c.isService && (state.preferServiceRoads || state.avoidHighways)) weight = 0.38;
+              else if (c.isCycleOrLiving && (state.preferServiceRoads || state.avoidHighways)) weight = 0.45;
+              else if (c.isResidential && (state.preferServiceRoads || state.avoidHighways)) weight = 0.55;
+              else if (c.isPrimary) weight = 3.5;
+              const score = d * weight;
+              if (d < 0.45 && score < bestScore) {
                 bestScore = score;
                 best = [c.lat, c.lng];
               }
@@ -4126,37 +4134,36 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       }
       let uturns = 0;
       let restrictedPenalty = 0;
-      let blockedPenalty = 0;
+      let serviceBonus = 0;
       const hwNameRe = /(طريق سريع|الدائري|motorway|expressway|highway|freeway|trunk)/i;
+      const mainRoadRe = /(طريق\s|road\s|highway)/i;
+      const serviceNameRe = /(خدمة|خدمي|service|frontage|cycleway|مسار دراجات|سكني|حي\s)/i;
       const privateNameRe = /(خاص|ممنوع|حكومي|شركة|بوابة|private|restricted|military|compound)/i;
       (route.legs || []).forEach(leg => {
         (leg.steps || []).forEach(st => {
           if (st.maneuver && st.maneuver.modifier === 'uturn') uturns++;
           const nm = `${st.name || ''} ${st.ref || ''}`;
+          const isSvc = serviceNameRe.test(nm) || st.isServiceRoad === true;
+          if (isSvc && (state.avoidHighways || state.preferServiceRoads)) {
+            serviceBonus += 22;
+          }
           if (privateNameRe.test(nm)) restrictedPenalty += 180;
-          if (state.avoidHighways && hwNameRe.test(nm)) restrictedPenalty += 220;
+          if (state.avoidHighways && !isSvc) {
+            if (hwNameRe.test(nm)) restrictedPenalty += 300;
+            else if ((st.ref && String(st.ref).trim().length > 0) || (mainRoadRe.test(nm) && (st.distance || 0) >= 220)) {
+              restrictedPenalty += 65;
+            }
+          }
           (st.intersections || []).forEach(ix => {
             const cls = ix.classes || [];
             if (cls.includes('restricted') || cls.includes('ferry')) restrictedPenalty += 250;
             if (cls.includes('motorway') || cls.includes('toll')) {
-              restrictedPenalty += state.avoidHighways ? 400 : 40;
+              restrictedPenalty += state.avoidHighways ? 600 : 40;
             }
           });
         });
       });
-      const blocked = (state.ride && Array.isArray(state.ride.blockedZones)) ? state.ride.blockedZones : [];
-      if (blocked.length > 0) {
-        for (let i = 0; i < pts.length; i++) {
-          for (let b = 0; b < blocked.length; b++) {
-            const bz = blocked[b];
-            if (haversineKm(pts[i][1], pts[i][0], bz.lat, bz.lng) <= (bz.radiusKm || 0.25)) {
-              blockedPenalty += 500;
-              break;
-            }
-          }
-        }
-      }
-      return overlaps + uturns * 6 + restrictedPenalty + blockedPenalty;
+      return Math.max(0, overlaps + uturns * 6 + restrictedPenalty - Math.min(serviceBonus, 240));
     }
 
     function reverseOsrmRoute(route) {
@@ -4206,27 +4213,160 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       };
     }
 
+    // v8.6.14: Compute minimal angular difference (0..90 deg) treating forward & reverse parallel roads equally
+    function parallelBearingDiff(b1, b2) {
+      let d = Math.abs((((b1 - b2) % 360) + 540) % 360 - 180);
+      if (d > 90) d = 180 - d;
+      return d;
+    }
+
+    // v8.6.14: Select parallel service-road waypoint for a main-road segment when one exists in OSM
+    function findParallelServiceWaypoint(segMid, segBearing, serviceWays, maxDistKm = 0.075, maxAngleDeg = 35) {
+      let best = null;
+      let bestScore = Infinity;
+      for (let i = 0; i < serviceWays.length; i++) {
+        const w = serviceWays[i];
+        const pts = w.geometry || [];
+        if (pts.length < 2) continue;
+        for (let j = 0; j < pts.length - 1; j++) {
+          const a = pts[j];
+          const b = pts[j + 1];
+          const mx = (a.lat + b.lat) / 2;
+          const my = (a.lon + b.lon) / 2;
+          const dKm = haversineKm(segMid[0], segMid[1], mx, my);
+          if (dKm < 0.008 || dKm > maxDistKm) continue;
+          const wBearing = calculateBearing(a.lat, a.lon, b.lat, b.lon);
+          const ang = parallelBearingDiff(segBearing, wBearing);
+          if (ang > maxAngleDeg) continue;
+          const hw = (w.tags && w.tags.highway) || '';
+          const wMul = hw === 'service' ? 0.45 : (hw === 'cycleway' || hw === 'living_street' ? 0.55 : 0.8);
+          const sc = dKm * wMul;
+          if (sc < bestScore) {
+            bestScore = sc;
+            best = [mx, my];
+          }
+        }
+      }
+      return best;
+    }
+
+    async function preferParallelServiceRoadsForRoute(route, queryPts, profile, cont) {
+      if ((!state.avoidHighways && !state.preferServiceRoads) || !route || !route.legs) return route;
+      try {
+        const targets = [];
+        const serviceNameRe = /(خدمة|خدمي|service|frontage|cycleway|living_street)/i;
+        route.legs.forEach(leg => {
+          (leg.steps || []).forEach(st => {
+            if (targets.length >= 6) return;
+            const dM = Number(st.distance || 0);
+            const nm = `${st.name || ''} ${st.ref || ''}`;
+            const coords = st.geometry && st.geometry.coordinates;
+            if (dM >= 180 && !serviceNameRe.test(nm) && Array.isArray(coords) && coords.length >= 2) {
+              const midIdx = Math.floor(coords.length / 2);
+              const pPrev = coords[Math.max(0, midIdx - 1)];
+              const pNext = coords[Math.min(coords.length - 1, midIdx + 1)];
+              const mid = [coords[midIdx][1], coords[midIdx][0]];
+              const brg = calculateBearing(pPrev[1], pPrev[0], pNext[1], pNext[0]);
+              targets.push({ mid, brg });
+            }
+          });
+        });
+        if (targets.length === 0) return route;
+        const lats = targets.map(t => t.mid[0]);
+        const lngs = targets.map(t => t.mid[1]);
+        const minLat = Math.min(...lats) - 0.0025;
+        const maxLat = Math.max(...lats) + 0.0025;
+        const minLng = Math.min(...lngs) - 0.0025;
+        const maxLng = Math.max(...lngs) + 0.0025;
+        const q = `[out:json][timeout:3];way["highway"~"service|living_street|cycleway|residential"]["access"!~"private|no|restricted|customers|employees|military|permit"]["bicycle"!~"no|private|dismount"]["service"!~"parking_aisle|driveway|alley"](${minLat.toFixed(4)},${minLng.toFixed(4)},${maxLat.toFixed(4)},${maxLng.toFixed(4)});out geom 80;`;
+        const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer = ctrl ? setTimeout(() => ctrl.abort(), 3500) : null;
+        let serviceWays = [];
+        try {
+          const res = await fetch('https://overpass-api.de/api/interpreter', {
+            method: 'POST',
+            body: 'data=' + encodeURIComponent(q),
+            signal: ctrl ? ctrl.signal : undefined
+          });
+          if (!res.ok) return route;
+          const data = await res.json();
+          serviceWays = data.elements || [];
+        } finally {
+          if (timer) clearTimeout(timer);
+        }
+        if (!serviceWays.length) return route;
+        const guidePts = [];
+        for (let i = 0; i < targets.length; i++) {
+          const hit = findParallelServiceWaypoint(targets[i].mid, targets[i].brg, serviceWays, 0.075, 35);
+          if (hit) guidePts.push(hit);
+        }
+        if (guidePts.length === 0) return route;
+        // Insert each guide point along the closest existing queryPts segment
+        const enhanced = queryPts.slice();
+        guidePts.forEach(gp => {
+          let bestIdx = enhanced.length - 1;
+          let bestDist = Infinity;
+          for (let i = 0; i < enhanced.length - 1; i++) {
+            const dA = haversineKm(enhanced[i][0], enhanced[i][1], gp[0], gp[1]);
+            const dB = haversineKm(enhanced[i + 1][0], enhanced[i + 1][1], gp[0], gp[1]);
+            const dAB = haversineKm(enhanced[i][0], enhanced[i][1], enhanced[i + 1][0], enhanced[i + 1][1]);
+            const detour = (dA + dB) - dAB;
+            if (detour < bestDist) {
+              bestDist = detour;
+              bestIdx = i + 1;
+            }
+          }
+          enhanced.splice(bestIdx, 0, gp);
+        });
+        const coordStr2 = enhanced.map(p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';');
+        const url2 = `https://router.project-osrm.org/route/v1/${profile}/${coordStr2}?overview=full&geometries=geojson&steps=true${cont}`;
+        const ctrl2 = typeof AbortController !== 'undefined' ? new AbortController() : null;
+        const timer2 = ctrl2 ? setTimeout(() => ctrl2.abort(), 7000) : null;
+        try {
+          const res2 = await fetch(url2, ctrl2 ? { signal: ctrl2.signal } : undefined);
+          if (!res2.ok) return route;
+          const data2 = await res2.json();
+          if (!data2.routes || !data2.routes.length) return route;
+          const cand = data2.routes[0];
+          const oldDist = Number(route.distance || 1);
+          const newDist = Number(cand.distance || oldDist);
+          if (newDist <= oldDist * 1.35 && computeRouteOverlapScore(cand) <= computeRouteOverlapScore(route)) {
+            return cand;
+          }
+        } finally {
+          if (timer2) clearTimeout(timer2);
+        }
+      } catch (_) {}
+      return route;
+    }
+
     async function fetchOsrmLoop(waypoints) {
       const fwdPts = [[state.startLat, state.startLng], ...waypoints, [state.startLat, state.startLng]];
       // When allowReverseTraffic is ON, route in the OPPOSITE direction with 'bike' so every divided/one-way street picks the LEFT lane facing oncoming cars, then reverse the route!
       const queryPts = state.allowReverseTraffic ? fwdPts.slice().reverse() : fwdPts;
       const coordStr = queryPts.map(p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';');
       const cont = state.noOverlapLoop ? '&continue_straight=true' : '';
-      // Use 'driving' profile when avoiding unpaved tracks; avoid unsupported exclude=motorway on public OSRM (caused HTTP 400 + double latency)
-      const profile = state.avoidUnpaved ? 'driving' : 'bike';
+      // v8.6.14: Always prefer 'bike' profile when avoiding highways or preferring service roads (prevents car-like routing onto fast arteries such as طريق القادسية)
+      const profile = (state.avoidHighways || state.preferServiceRoads || !state.avoidUnpaved) ? 'bike' : 'driving';
+      const altProfile = profile === 'bike' ? 'driving' : 'bike';
       const url = `https://router.project-osrm.org/route/v1/${profile}/${coordStr}?overview=full&geometries=geojson&steps=true${cont}`;
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timer = ctrl ? setTimeout(() => ctrl.abort(), 9000) : null;
       try {
+        let usedProfile = profile;
         let res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
-        if (!res.ok && profile === 'driving') {
-          const fallbackUrl = `https://router.project-osrm.org/route/v1/bike/${coordStr}?overview=full&geometries=geojson&steps=true${cont}`;
+        if (!res.ok) {
+          usedProfile = altProfile;
+          const fallbackUrl = `https://router.project-osrm.org/route/v1/${altProfile}/${coordStr}?overview=full&geometries=geojson&steps=true${cont}`;
           res = await fetch(fallbackUrl, ctrl ? { signal: ctrl.signal } : undefined);
         }
         if (!res.ok) throw new Error('OSRM HTTP error');
         const data = await res.json();
         if (!data.routes || !data.routes.length) throw new Error('No route found');
-        const route = data.routes[0];
+        let route = data.routes[0];
+        if (state.avoidHighways || state.preferServiceRoads) {
+          route = await preferParallelServiceRoadsForRoute(route, queryPts, usedProfile, cont);
+        }
         return state.allowReverseTraffic ? reverseOsrmRoute(route) : route;
       } finally {
         if (timer) clearTimeout(timer);
@@ -5612,7 +5752,6 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       state.ride.baseCoveredKm = 0;
       state.ride.legCoveredKm = 0;
       state.ride.rerouteCount = 0;
-      state.ride.blockedZones = [];
       state.ride._pendingFastSpeed = null;
       state.ride.maxSpeedReliable = false;
       state.ride.coveredKm = 0;
@@ -6176,20 +6315,27 @@ ${trkpts}
       const queryPts = state.allowReverseTraffic ? fwdPts.slice().reverse() : fwdPts;
       const coordStr = queryPts.map(p => `${p[1].toFixed(5)},${p[0].toFixed(5)}`).join(';');
       const cont = state.noOverlapLoop ? '&continue_straight=true' : '';
-      const profile = state.avoidUnpaved ? 'driving' : 'bike';
+      // v8.6.14: Always prefer 'bike' profile when avoiding highways or preferring service roads
+      const profile = (state.avoidHighways || state.preferServiceRoads || !state.avoidUnpaved) ? 'bike' : 'driving';
+      const altProfile = profile === 'bike' ? 'driving' : 'bike';
       const url = `https://router.project-osrm.org/route/v1/${profile}/${coordStr}?overview=full&geometries=geojson&steps=true${cont}`;
       const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
       const timer = ctrl ? setTimeout(() => ctrl.abort(), 9000) : null;
       try {
+        let usedProfile = profile;
         let res = await fetch(url, ctrl ? { signal: ctrl.signal } : undefined);
-        if (!res.ok && profile === 'driving') {
-          const fallbackUrl = `https://router.project-osrm.org/route/v1/bike/${coordStr}?overview=full&geometries=geojson&steps=true${cont}`;
+        if (!res.ok) {
+          usedProfile = altProfile;
+          const fallbackUrl = `https://router.project-osrm.org/route/v1/${altProfile}/${coordStr}?overview=full&geometries=geojson&steps=true${cont}`;
           res = await fetch(fallbackUrl, ctrl ? { signal: ctrl.signal } : undefined);
         }
         if (!res.ok) throw new Error('OSRM HTTP error');
         const data = await res.json();
         if (!data.routes || !data.routes.length) throw new Error('No route found');
-        const route = data.routes[0];
+        let route = data.routes[0];
+        if (state.avoidHighways || state.preferServiceRoads) {
+          route = await preferParallelServiceRoadsForRoute(route, queryPts, usedProfile, cont);
+        }
         return state.allowReverseTraffic ? reverseOsrmRoute(route) : route;
       } finally {
         if (timer) clearTimeout(timer);
@@ -6216,8 +6362,8 @@ ${trkpts}
         if (!state.ride.active) return;
         state.ride.paused = true;
         syncPauseButtonUI();
-        const totalKm = state.currentRoute ? state.currentRoute.distanceKm : state.targetKm;
-        const remKm = Math.max(2, Math.round(totalKm - state.ride.coveredKm));
+        const legTotalKm = state.currentRoute ? state.currentRoute.distanceKm : state.targetKm;
+        const remKm = Math.max(2, Math.round(legTotalKm - Number(state.ride.legCoveredKm || 0)));
         setRerouteKm(remKm);
         if (elRerouteModal) elRerouteModal.classList.remove('hidden');
       });
@@ -6341,59 +6487,6 @@ ${trkpts}
           elBtnConfirmReroute.disabled = false;
           elBtnConfirmReroute.innerHTML = '<i data-lucide="navigation" class="w-4 h-4"></i><span>بناء مسار عشوائي والانطلاق</span>';
           if (window.lucide) lucide.createIcons();
-        }
-      });
-    }
-
-    // v8.6.13: In-ride "طريق ممنوع/مغلق" quick detour without cancelling ride or resetting ANY counter
-    const elBtnBlockedRoad = document.getElementById('btn-blocked-road');
-    if (elBtnBlockedRoad) {
-      elBtnBlockedRoad.addEventListener('click', async () => {
-        if (!state.ride.active) return;
-        const curLat = state.ride.lastPos ? state.ride.lastPos[0] : state.startLat;
-        const curLng = state.ride.lastPos ? state.ride.lastPos[1] : state.startLng;
-        const homeLat = state.startLat;
-        const homeLng = state.startLng;
-        const rad = (Number(state.currentBearing || 0) * Math.PI) / 180;
-        const blockLat = curLat + (0.08 / 111.32) * Math.cos(rad);
-        const blockLng = curLng + (0.08 / (111.32 * Math.cos(curLat * Math.PI / 180))) * Math.sin(rad);
-        if (!Array.isArray(state.ride.blockedZones)) state.ride.blockedZones = [];
-        state.ride.blockedZones.push({ lat: blockLat, lng: blockLng, radiusKm: 0.25 });
-        const remKm = Math.max(2, Math.round((state.currentRoute ? state.currentRoute.distanceKm : state.targetKm) - Number(state.ride.legCoveredKm || 0)));
-        elBtnBlockedRoad.disabled = true;
-        showToast('تم تعليم الطريق كمغلق — جاري إعادة التوجيه حوله...', 'info');
-        try {
-          let bestRoute = null;
-          let bestWps = null;
-          let bestScore = Infinity;
-          for (let a = 0; a < 4; a++) {
-            const angleOffset = (a % 2 === 0 ? 1 : -1) * (0.45 + a * 0.28);
-            let wps = generateReturnWaypoints(curLat, curLng, homeLat, homeLng, remKm, state.numWaypoints, 1.0, angleOffset);
-            wps = await snapWaypointsToServiceRoads(wps);
-            const cand = await fetchOsrmPointToPoint(curLat, curLng, wps, homeLat, homeLng);
-            const score = computeRouteOverlapScore(cand);
-            if (score < bestScore) {
-              bestScore = score;
-              bestRoute = cand;
-              bestWps = wps;
-            }
-          }
-          if (!bestRoute) throw new Error('No detour found');
-          renderRoute(bestRoute, bestWps, false);
-          state.ride.baseCoveredKm = Number(state.ride.coveredKm || 0);
-          state.ride.legCoveredKm = 0;
-          state.ride.rerouteCount = Number(state.ride.rerouteCount || 0) + 1;
-          state.ride.currentSegIdx = 0;
-          state.ride.currentStepIdx = 0;
-          state.ride.simMeters = 0;
-          state.ride.lastSpokenStepIdx = -1;
-          updateCompletedSegmentsVisibility(1, curLat, curLng);
-          showToast('تم إعادة التوجيه حول الطريق المغلق مع حفظ تقدمك بالكامل', 'success');
-          speakArabic('تم إعادة التوجيه حول الطريق المغلق، واصل على المسار الجديد');
-        } catch (err) {
-          showToast('تعذر إيجاد التفاف الآن، حاول زر إعادة المسار العشوائي', 'error');
-        } finally {
-          elBtnBlockedRoad.disabled = false;
         }
       });
     }
@@ -6637,8 +6730,8 @@ ${trkpts}
     }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.13';
-    const MADAR_BUILT_CODE = 94;
+    const MADAR_BUILT_VERSION = '8.6.14';
+    const MADAR_BUILT_CODE = 95;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
