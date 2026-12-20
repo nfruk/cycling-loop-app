@@ -8,7 +8,7 @@
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="مدار تجريبي" />
+  <meta name="apple-mobile-web-app-title" content="مدار" />
   <link rel="apple-touch-icon" href="https://raw.githubusercontent.com/nfruk/cycling-loop-app/main/ic_launcher.png" />
   <link rel="icon" type="image/png" href="https://raw.githubusercontent.com/nfruk/cycling-loop-app/main/ic_launcher.png" />
 <script>
@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.29-beta-web';
+  var APP_VERSION = '8.6.31-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -7209,7 +7209,7 @@ ${trkpts}
     }
     function setMadarAiDiag(text) {
       const el = document.getElementById('ai-smart-diag');
-      if (el) el.textContent = ''; /* official 8.6.30: raw diag hidden from users, status pill only */
+      if (el) el.textContent = ''; /* official 8.6.31: raw diag hidden from users, status pill only */
     }
     function setMadarAiStatus(stateName, diag) {
       if (diag !== undefined) setMadarAiDiag(diag);
@@ -7231,7 +7231,7 @@ ${trkpts}
       let rec = { day: '', dayCount: 0, minute: [] };
       try { rec = JSON.parse(localStorage.getItem('madar_ai_usage') || '{}') || rec; } catch (_) {}
       const today = new Date().toDateString();
-      if (rec.ver !== '8.6.30') { rec = { day: today, dayCount: 0, minute: [], ver: '8.6.30' }; }
+      if (rec.ver !== '8.6.31') { rec = { day: today, dayCount: 0, minute: [], ver: '8.6.31' }; }
       if (rec.day !== today) { rec.day = today; rec.dayCount = 0; }
       rec.minute = (Array.isArray(rec.minute) ? rec.minute : []).filter(t => now - t < 60000);
       if (rec.dayCount >= MADAR_AI_MAX_PER_DAY) return 'day';
@@ -7454,8 +7454,8 @@ ${trkpts}
     } catch (probeErr) { setMadarAiStatus('unavailable', String((probeErr && probeErr.message) || probeErr)); }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.30';
-    const MADAR_BUILT_CODE = 111;
+    const MADAR_BUILT_VERSION = '8.6.31';
+    const MADAR_BUILT_CODE = 112;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -9542,29 +9542,59 @@ ${trkpts}
         if (res.ok) sessionStorage.setItem(flagKey, '1');
       } catch (_) {}
     }
-    let _madarNativeIdTokenResolve = null;
+    // Shared token request: several owner-panel loaders ask for the ID
+    // token at the same time. A single resolver slot let the last caller
+    // steal the callback, so earlier callers timed out with '' and their
+    // Firestore reads went out unauthenticated (403 -> stats stuck on '—').
+    // Queue every waiter and cache the token briefly instead.
+    let _madarIdTokenWaiters = [];
+    let _madarIdTokenCache = { token: '', at: 0 };
+    let _madarIdTokenInFlight = null;
     window.onFirebaseIdTokenReady = function(token) {
-      if (_madarNativeIdTokenResolve) {
-        const fn = _madarNativeIdTokenResolve;
-        _madarNativeIdTokenResolve = null;
-        fn(typeof token === 'string' && token.trim() ? token.trim() : '');
-      }
+      const t = (typeof token === 'string' && token.trim()) ? token.trim() : '';
+      if (t) _madarIdTokenCache = { token: t, at: Date.now() };
+      const waiters = _madarIdTokenWaiters;
+      _madarIdTokenWaiters = [];
+      _madarIdTokenInFlight = null;
+      waiters.forEach((fn) => { try { fn(t); } catch (_) {} });
     };
     async function getNativeFirebaseIdToken() {
       try {
+        if (_madarIdTokenCache.token && Date.now() - _madarIdTokenCache.at < 5 * 60 * 1000) {
+          return _madarIdTokenCache.token;
+        }
         if (typeof window.__MADAR_GET_ID_TOKEN__ === 'function') {
           const t = await window.__MADAR_GET_ID_TOKEN__();
-          if (t) return t;
+          if (t) { _madarIdTokenCache = { token: t, at: Date.now() }; return t; }
         }
         if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.getFirebaseIdToken === 'function') {
-          const direct = window.AndroidBleBridge.getFirebaseIdToken();
-          if (typeof direct === 'string' && direct.trim()) return direct.trim();
-          return await new Promise((resolve) => {
-            _madarNativeIdTokenResolve = resolve;
-            setTimeout(() => {
-              if (_madarNativeIdTokenResolve) { _madarNativeIdTokenResolve = null; resolve(''); }
-            }, 3000);
-          });
+          if (!_madarIdTokenInFlight) {
+            _madarIdTokenInFlight = new Promise((resolve) => {
+              const direct = window.AndroidBleBridge.getFirebaseIdToken();
+              if (typeof direct === 'string' && direct.trim()) {
+                _madarIdTokenCache = { token: direct.trim(), at: Date.now() };
+                _madarIdTokenInFlight = null;
+                resolve(direct.trim());
+                return;
+              }
+              _madarIdTokenWaiters.push(resolve);
+              setTimeout(() => {
+                const i = _madarIdTokenWaiters.indexOf(resolve);
+                if (i >= 0) { _madarIdTokenWaiters.splice(i, 1); resolve(''); }
+                if (!_madarIdTokenWaiters.length) _madarIdTokenInFlight = null;
+              }, 5000);
+            });
+          } else {
+            // Join the in-flight request instead of overwriting its callback.
+            return await new Promise((resolve) => {
+              _madarIdTokenWaiters.push(resolve);
+              setTimeout(() => {
+                const i = _madarIdTokenWaiters.indexOf(resolve);
+                if (i >= 0) { _madarIdTokenWaiters.splice(i, 1); resolve(_madarIdTokenCache.token || ''); }
+              }, 5000);
+            });
+          }
+          return await _madarIdTokenInFlight;
         }
       } catch (_) {}
       return '';
