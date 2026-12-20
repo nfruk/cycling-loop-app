@@ -482,6 +482,31 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun speakTextLang(textRaw: String, langRaw: String): Boolean {
+            val text = textRaw.trim()
+            if (text.isEmpty() || !ttsReady || nativeTts == null) return false
+            return try {
+                val status = readAudioStatusJson()
+                if (status.optBoolean("isMuted", false)) return false
+                val tts = nativeTts ?: return false
+                // v8.6.23: English guidance uses device TTS in English; Arabic keeps ar-SA.
+                if (langRaw.trim().lowercase().startsWith("en")) {
+                    tts.language = Locale.US
+                } else {
+                    tts.language = Locale("ar", "SA")
+                }
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "madar_" + System.currentTimeMillis()) == TextToSpeech.SUCCESS
+                } else {
+                    @Suppress("DEPRECATION")
+                    tts.speak(text, TextToSpeech.QUEUE_FLUSH, null) == TextToSpeech.SUCCESS
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
         fun getAudioStatus(): String {
             return readAudioStatusJson().toString()
         }
