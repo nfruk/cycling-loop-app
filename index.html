@@ -6525,8 +6525,8 @@ ${trkpts}
     } catch (probeErr) { setMadarAiStatus('unavailable', String((probeErr && probeErr.message) || probeErr)); }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.30';
-    const MADAR_BUILT_CODE = 111;
+    const MADAR_BUILT_VERSION = '8.6.31';
+    const MADAR_BUILT_CODE = 112;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -8613,29 +8613,59 @@ ${trkpts}
         if (res.ok) sessionStorage.setItem(flagKey, '1');
       } catch (_) {}
     }
-    let _madarNativeIdTokenResolve = null;
+    // Shared token request: several owner-panel loaders ask for the ID
+    // token at the same time. A single resolver slot let the last caller
+    // steal the callback, so earlier callers timed out with '' and their
+    // Firestore reads went out unauthenticated (403 -> stats stuck on '—').
+    // Queue every waiter and cache the token briefly instead.
+    let _madarIdTokenWaiters = [];
+    let _madarIdTokenCache = { token: '', at: 0 };
+    let _madarIdTokenInFlight = null;
     window.onFirebaseIdTokenReady = function(token) {
-      if (_madarNativeIdTokenResolve) {
-        const fn = _madarNativeIdTokenResolve;
-        _madarNativeIdTokenResolve = null;
-        fn(typeof token === 'string' && token.trim() ? token.trim() : '');
-      }
+      const t = (typeof token === 'string' && token.trim()) ? token.trim() : '';
+      if (t) _madarIdTokenCache = { token: t, at: Date.now() };
+      const waiters = _madarIdTokenWaiters;
+      _madarIdTokenWaiters = [];
+      _madarIdTokenInFlight = null;
+      waiters.forEach((fn) => { try { fn(t); } catch (_) {} });
     };
     async function getNativeFirebaseIdToken() {
       try {
+        if (_madarIdTokenCache.token && Date.now() - _madarIdTokenCache.at < 5 * 60 * 1000) {
+          return _madarIdTokenCache.token;
+        }
         if (typeof window.__MADAR_GET_ID_TOKEN__ === 'function') {
           const t = await window.__MADAR_GET_ID_TOKEN__();
-          if (t) return t;
+          if (t) { _madarIdTokenCache = { token: t, at: Date.now() }; return t; }
         }
         if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.getFirebaseIdToken === 'function') {
-          const direct = window.AndroidBleBridge.getFirebaseIdToken();
-          if (typeof direct === 'string' && direct.trim()) return direct.trim();
-          return await new Promise((resolve) => {
-            _madarNativeIdTokenResolve = resolve;
-            setTimeout(() => {
-              if (_madarNativeIdTokenResolve) { _madarNativeIdTokenResolve = null; resolve(''); }
-            }, 3000);
-          });
+          if (!_madarIdTokenInFlight) {
+            _madarIdTokenInFlight = new Promise((resolve) => {
+              const direct = window.AndroidBleBridge.getFirebaseIdToken();
+              if (typeof direct === 'string' && direct.trim()) {
+                _madarIdTokenCache = { token: direct.trim(), at: Date.now() };
+                _madarIdTokenInFlight = null;
+                resolve(direct.trim());
+                return;
+              }
+              _madarIdTokenWaiters.push(resolve);
+              setTimeout(() => {
+                const i = _madarIdTokenWaiters.indexOf(resolve);
+                if (i >= 0) { _madarIdTokenWaiters.splice(i, 1); resolve(''); }
+                if (!_madarIdTokenWaiters.length) _madarIdTokenInFlight = null;
+              }, 5000);
+            });
+          } else {
+            // Join the in-flight request instead of overwriting its callback.
+            return await new Promise((resolve) => {
+              _madarIdTokenWaiters.push(resolve);
+              setTimeout(() => {
+                const i = _madarIdTokenWaiters.indexOf(resolve);
+                if (i >= 0) { _madarIdTokenWaiters.splice(i, 1); resolve(_madarIdTokenCache.token || ''); }
+              }, 5000);
+            });
+          }
+          return await _madarIdTokenInFlight;
         }
       } catch (_) {}
       return '';
