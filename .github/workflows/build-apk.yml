@@ -34,7 +34,7 @@ jobs:
           fi
           [ -f build.gradle.kts ] && [ ! -f app/build.gradle.kts ] && mv build.gradle.kts app/build.gradle.kts
           if [ ! -f build.gradle.kts ]; then
-            printf 'plugins {\n    id("com.android.application") version "8.2.0" apply false\n    id("org.jetbrains.kotlin.android") version "1.9.22" apply false\n}\n' > build.gradle.kts
+            printf 'plugins {\n    id("com.android.application") version "8.7.3" apply false\n    id("org.jetbrains.kotlin.android") version "2.4.20" apply false\n}\n' > build.gradle.kts
           fi
           if [ ! -f settings.gradle.kts ]; then
             printf 'pluginManagement {\n    repositories { google(); mavenCentral(); gradlePluginPortal() }\n}\ndependencyResolutionManagement {\n    repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)\n    repositories { google(); mavenCentral() }\n}\nrootProjectName = "CyclingLoop"\ninclude(":app")\n' > settings.gradle.kts
@@ -43,7 +43,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v3
         with:
-          gradle-version: '8.5'
+          gradle-version: '8.9'
 
       - name: Restore signing keystore from secret
         run: |
