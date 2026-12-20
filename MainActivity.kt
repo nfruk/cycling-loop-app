@@ -45,6 +45,16 @@ import com.google.firebase.auth.PhoneAuthCredential
 import com.google.firebase.auth.PhoneAuthOptions
 import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.FirebaseException
+import com.google.firebase.Firebase
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.GenerativeBackend
+import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.appcheck.FirebaseAppCheck
+import com.google.firebase.appcheck.playintegrity.PlayIntegrityAppCheckProviderFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
@@ -531,6 +541,99 @@ class MainActivity : AppCompatActivity() {
             return res.toString()
         }
 
+        // v8.6.24-beta: Smart assistant via Firebase AI Logic (Gemini Developer
+        // API, free Spark tier). No Gemini API key in the app; Firebase
+        // authorizes server-side and App Check attests the request.
+        @JavascriptInterface
+        fun askSmartAssistant(promptRaw: String, requestIdRaw: String) {
+            val requestId = requestIdRaw.replace(Regex("[^a-zA-Z0-9_-]"), "").take(64)
+            val prompt = promptRaw.trim().take(4000)
+            fun reply(ok: Boolean, payload: String) {
+                runOnUiThread {
+                    try {
+                        webView.evaluateJavascript(
+                            "window.onSmartAssistantResult && window.onSmartAssistantResult(" +
+                                JSONObject.quote(requestId) + "," + ok + "," + JSONObject.quote(payload) + ");",
+                            null
+                        )
+                    } catch (_: Exception) {}
+                }
+            }
+            if (requestId.isEmpty() || prompt.isEmpty()) { reply(false, "UNAVAILABLE|empty request"); return }
+            CoroutineScope(Dispatchers.IO).launch {
+                // v8.6.27-beta: surface the real error (class + message, no
+                // secrets) so a screenshot identifies the failure; fall back
+                // once to the older Flash-Lite if the model id is rejected.
+                fun detail(e: Exception): String =
+                    (e.javaClass.simpleName + ": " + (e.message ?: ""))
+                        .replace(Regex("[\\r\\n|]+"), " ").trim().take(220)
+                suspend fun callModel(modelName: String): String {
+                    val model = Firebase.ai(backend = GenerativeBackend.googleAI())
+                        .generativeModel(
+                            modelName = modelName,
+                            generationConfig = generationConfig {
+                                temperature = 0.2f
+                                maxOutputTokens = 512
+                                responseMimeType = "application/json"
+                            }
+                        )
+                    return model.generateContent(prompt).text?.trim().orEmpty()
+                }
+                try {
+                    var text = callModel("gemini-3.5-flash-lite")
+                    if (text.isEmpty()) reply(false, "UNAVAILABLE|empty model response")
+                    else reply(true, text)
+                } catch (e: Exception) {
+                    val msg = (e.message ?: "") + " " + e.javaClass.simpleName
+                    val modelGone = msg.contains("NOT_FOUND", true) ||
+                        msg.contains("not found", true) || msg.contains("404")
+                    if (modelGone) {
+                        try {
+                            val text = callModel("gemini-3.1-flash-lite")
+                            if (text.isNotEmpty()) { reply(true, text); return@launch }
+                        } catch (e2: Exception) {
+                            reply(false, "UNAVAILABLE|fallback " + detail(e2)); return@launch
+                        }
+                    }
+                    val code = when {
+                        msg.contains("429") || msg.contains("quota", true) ||
+                            msg.contains("RESOURCE_EXHAUSTED", true) -> "QUOTA"
+                        else -> "UNAVAILABLE"
+                    }
+                    reply(false, code + "|" + detail(e))
+                }
+            }
+        }
+
+        // v8.6.27-beta: App Check probe so the status line reflects a real
+        // attestation result on open, with the error detail for diagnosis.
+        @JavascriptInterface
+        fun probeSmartAssistant(requestIdRaw: String) {
+            val requestId = requestIdRaw.replace(Regex("[^a-zA-Z0-9_-]"), "").take(64)
+            fun reply(ok: Boolean, payload: String) {
+                runOnUiThread {
+                    try {
+                        webView.evaluateJavascript(
+                            "window.onSmartAssistantProbe && window.onSmartAssistantProbe(" +
+                                JSONObject.quote(requestId) + "," + ok + "," + JSONObject.quote(payload) + ");",
+                            null
+                        )
+                    } catch (_: Exception) {}
+                }
+            }
+            try {
+                FirebaseAppCheck.getInstance().getAppCheckToken(false)
+                    .addOnSuccessListener { reply(true, "appcheck token ok") }
+                    .addOnFailureListener { e ->
+                        val d = (e.javaClass.simpleName + ": " + (e.message ?: ""))
+                            .replace(Regex("[\\r\\n|]+"), " ").trim().take(220)
+                        reply(false, d)
+                    }
+            } catch (e: Exception) {
+                reply(false, e.javaClass.simpleName + ": " + (e.message ?: ""))
+            }
+        }
+
         @JavascriptInterface
         fun getFirebaseIdToken(): String {
             val user = com.google.firebase.auth.FirebaseAuth.getInstance().currentUser ?: return ""
@@ -704,7 +807,9 @@ class MainActivity : AppCompatActivity() {
                                     "role" to "user",
                                     "totalKm" to 0.0,
                                     "totalRides" to 0L,
-                                    "createdAt" to System.currentTimeMillis()
+                                    "createdAt" to System.currentTimeMillis(),
+                                    "signupPlatform" to "android",
+                                    "signupNotifyPending" to true
                                 )
                                 userRef.set(newUser)
                                     .addOnSuccessListener {
@@ -902,7 +1007,9 @@ class MainActivity : AppCompatActivity() {
                                         "role" to "user",
                                         "totalKm" to 0.0,
                                         "totalRides" to 0L,
-                                        "createdAt" to System.currentTimeMillis()
+                                        "createdAt" to System.currentTimeMillis(),
+                                        "signupPlatform" to "android",
+                                        "signupNotifyPending" to true
                                     )
                                     userRef.set(newUser)
                                         .addOnSuccessListener {
@@ -2228,6 +2335,14 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // v8.6.25-beta: App Check (Play Integrity) attests smart-assistant calls.
+        // Installed first in onCreate, before any Firebase AI Logic call.
+        try {
+            FirebaseAppCheck.getInstance().installAppCheckProviderFactory(
+                PlayIntegrityAppCheckProviderFactory.getInstance()
+            )
+            FirebaseAppCheck.getInstance().setTokenAutoRefreshEnabled(true)
+        } catch (_: Exception) {}
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
         firebaseAnalytics = FirebaseAnalytics.getInstance(this)
