@@ -5294,6 +5294,13 @@
       if (revBadge) revBadge.classList.toggle('hidden', !state.allowReverseTraffic);
       elFsBottomHud.classList.remove('hidden');
       elSummaryCard.classList.add('hidden');
+      // v8.6.35: First entry to ride map/preview must explain reroute button at the start.
+      // Hold the ride/preview paused while that tip is shown; Got it/Skip resumes it.
+      const _ctxRideTipHeld = !!(window.__madarContextHelp && window.__madarContextHelp.holdRideForTip && window.__madarContextHelp.holdRideForTip(simulate));
+      if (_ctxRideTipHeld) {
+        state.ride.paused = true;
+        if (typeof syncPauseButtonUI === 'function') syncPauseButtonUI();
+      }
 
       const _refitRideMap = () => {
         _resizeAllMaps();
@@ -5320,7 +5327,7 @@
       elHudBar.style.width = '0%';
 
       unlockVoiceAudio();
-      speakArabic('بدأت الرحلة، انطلق على المسار الأخضر');
+      if (!_ctxRideTipHeld) speakArabic('بدأت الرحلة، انطلق على المسار الأخضر');
 
       state.ride.caloriesBurned = 0;
       state.ride.maxSpeedKmh = 0;
@@ -6525,8 +6532,8 @@ ${trkpts}
     } catch (probeErr) { setMadarAiStatus('unavailable', String((probeErr && probeErr.message) || probeErr)); }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.31';
-    const MADAR_BUILT_CODE = 112;
+    const MADAR_BUILT_VERSION = '8.6.35';
+    const MADAR_BUILT_CODE = 116;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -8290,11 +8297,13 @@ ${trkpts}
         pLb?.classList.remove('hidden');
         if (tLb) tLb.className = 'social-tab-btn py-1.5 rounded-lg text-xs font-black bg-orange-500 text-slate-950 cursor-pointer';
         loadPublicLeaderboard();
+        if (window.__madarContextHelp) setTimeout(() => window.__madarContextHelp.onEnterPlace('community_leaderboard'), 240);
       } else if (tab === 'challenges') {
         pChal?.classList.remove('hidden');
         if (tChal) tChal.className = 'social-tab-btn py-1.5 rounded-lg text-xs font-black bg-orange-500 text-slate-950 cursor-pointer';
         renderWeeklyChallengeCard();
         renderFriendChallengesPanel();
+        if (window.__madarContextHelp) setTimeout(() => window.__madarContextHelp.onEnterPlace('community_challenges'), 240);
       } else if (tab === 'admin' && friendState.isOwner) {
         pAdm?.classList.remove('hidden');
         if (tAdm) {
@@ -8305,6 +8314,7 @@ ${trkpts}
       } else {
         pFriends?.classList.remove('hidden');
         if (tFriends) tFriends.className = 'social-tab-btn py-1.5 rounded-lg text-xs font-black bg-orange-500 text-slate-950 cursor-pointer';
+        if (window.__madarContextHelp) setTimeout(() => window.__madarContextHelp.onEnterPlace('community_friends'), 240);
       }
     }
 
@@ -9490,6 +9500,9 @@ ${trkpts}
             renderAuthOrDashboard();
           }
           window.scrollTo({ top: 0, behavior: 'instant' });
+          if (window.__madarContextHelp && typeof window.__madarContextHelp.onEnterPlace === 'function') {
+            setTimeout(() => window.__madarContextHelp.onEnterPlace(tabKey), 260);
+          }
         } catch (_) {}
       };
 
@@ -9873,6 +9886,7 @@ ${trkpts}
       var p=n.parentNode; if(!p) return NodeFilter.FILTER_REJECT;
       var tag=(p.tagName||'').toUpperCase();
       if(tag==='SCRIPT'||tag==='STYLE'||tag==='TEXTAREA') return NodeFilter.FILTER_REJECT;
+      if(p.closest && p.closest('#madar-ctx-help-wrap')) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
     }});
     var nodes=[]; while(tw.nextNode()) nodes.push(tw.currentNode);
@@ -9911,6 +9925,7 @@ ${trkpts}
     window.__madarLang=lang;
     try{localStorage.setItem('madar_lang',lang);}catch(e){}
     apply();
+    if(window.__madarContextHelp && typeof window.__madarContextHelp.refreshLang === 'function') window.__madarContextHelp.refreshLang();
   };
   function injectSwitcher(){
     if(document.getElementById('madar-lang-card')) return;
@@ -9941,5 +9956,548 @@ ${trkpts}
 })();
 </script>
 
+
+<!-- Madar 8.6.35: Contextual place tips; ride-map reroute tip holds preview at entry -->
+<style id="madar-ctx-help-style">
+  #madar-ctx-help-wrap {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 84px;
+    z-index: 12100;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+  #madar-ctx-help-wrap.hidden {
+    display: none !important;
+  }
+  #madar-ctx-help-wrap.reroute-pos {
+    bottom: 118px;
+  }
+  #madar-ctx-help-card {
+    pointer-events: auto;
+    width: 100%;
+    max-width: 400px;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    border-radius: 18px;
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
+    padding: 13px 14px 12px;
+    color: #f1f5f9;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
+  }
+  #madar-ctx-help-wrap.reroute-pos #madar-ctx-help-card {
+    border-color: rgba(56, 189, 248, 0.78);
+    box-shadow: 0 18px 50px rgba(14, 165, 233, 0.30);
+  }
+  #madar-ctx-arrow {
+    position: fixed;
+    width: 16px;
+    height: 16px;
+    background: rgba(15, 23, 42, 0.96);
+    border-right: 1px solid rgba(56, 189, 248, 0.78);
+    border-bottom: 1px solid rgba(56, 189, 248, 0.78);
+    transform: rotate(45deg);
+    z-index: 12099;
+    pointer-events: none;
+  }
+  #madar-ctx-arrow.hidden {
+    display: none !important;
+  }
+  .madar-reroute-highlight {
+    position: relative;
+    z-index: 12050 !important;
+    outline: 3px solid #38bdf8 !important;
+    outline-offset: 3px !important;
+    box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.28), 0 0 22px rgba(56, 189, 248, 0.55) !important;
+    animation: madarReroutePulse 1.5s ease-in-out infinite;
+  }
+  @keyframes madarReroutePulse {
+    0%, 100% { outline-color: rgba(56, 189, 248, 0.95); }
+    50% { outline-color: rgba(125, 211, 252, 0.45); }
+  }
+  .madar-ctx-btn {
+    min-height: 40px;
+    border-radius: 12px;
+    font-size: 12px;
+    font-weight: 800;
+    cursor: pointer;
+    padding: 0 14px;
+    transition: opacity 140ms ease, transform 120ms ease;
+  }
+  .madar-ctx-btn:active {
+    transform: scale(0.98);
+  }
+</style>
+<script id="madar-ctx-help-script">
+(function() {
+  const SKIP_ALL_KEY = 'madar_help_skip_all';
+  const SEEN_PREFIX = 'madar_help_seen_';
+  const PLACES = {
+    home: {
+      ar: {
+        title: 'الرئيسية',
+        body: 'من هنا تبدأ: اختر المسافة ثم اضغط توليد مسار دائري عشوائي، ومدار يرسم مساراً من مكانك ويرجعك لنفس النقطة. إذا ما عجبك المسار جرّب اتجاهاً آخر.'
+      },
+      en: {
+        title: 'Home',
+        body: 'Start here: choose a distance, then tap Generate random loop route. Madar draws a route from where you are and brings you back to the same point. If you do not like it, try another direction.'
+      }
+    },
+    community: {
+      ar: {
+        title: 'المجتمع',
+        body: 'هنا الأصدقاء والمتصدرون والتحديات. تقدر تفتح رحلة جماعية وتشوف أصدقاءك على الخريطة.'
+      },
+      en: {
+        title: 'Community',
+        body: 'Friends, the leaderboard, and challenges live here. You can also start a group ride and see your friends on the map.'
+      }
+    },
+    community_friends: {
+      ar: {
+        title: 'الأصدقاء',
+        body: 'ابحث عن صديقك باسم المستخدم وأضفه، ثم ادعُه لرحلة جماعية على نفس المسار.'
+      },
+      en: {
+        title: 'Friends',
+        body: 'Search for a friend by username and add them, then invite them to a group ride on the same route.'
+      }
+    },
+    community_leaderboard: {
+      ar: {
+        title: 'المتصدرون',
+        body: 'هنا ترتيب الدراجين حسب المسافات. ظهورك في القائمة العامة تقدر تتحكم فيه من إعدادات حسابك.'
+      },
+      en: {
+        title: 'Leaderboard',
+        body: 'This is the rider ranking by distance. You can control whether you appear on the public list in your account settings.'
+      }
+    },
+    community_challenges: {
+      ar: {
+        title: 'التحديات',
+        body: 'هنا تحدياتك مع الأصدقاء والتحدي الأسبوعي. أكمل المسافة المطلوبة قبل نهاية المدة.'
+      },
+      en: {
+        title: 'Challenges',
+        body: 'Find friend challenges and the weekly challenge here. Complete the required distance before the deadline.'
+      }
+    },
+    ai: {
+      ar: {
+        title: 'المساعد',
+        body: 'اكتب طلبك بكلامك، مثل: أبي مسار 15 كم هادي بعيد عن الزحمة، والمساعد يجهّز المسار والخيارات لك.'
+      },
+      en: {
+        title: 'Assistant',
+        body: 'Type your request in your own words, such as ‘I want a quiet 15 km route away from traffic’, and the assistant prepares the route and options for you.'
+      }
+    },
+    rides: {
+      ar: {
+        title: 'رحلاتي',
+        body: 'هنا رحلاتك السابقة ومسافاتك وإحصائياتك، وتقدر تصنع بطاقة مشاركة لرحلتك.'
+      },
+      en: {
+        title: 'My Rides',
+        body: 'Find your previous rides, distances, and statistics here, and create a share card for your ride.'
+      }
+    },
+    settings: {
+      ar: {
+        title: 'الإعدادات',
+        body: 'هنا اللغة والخريطة 2D/3D والصوت وربط ساعة أو جهاز نبض والتحديثات وإعادة شروحات الأماكن.'
+      },
+      en: {
+        title: 'Settings',
+        body: 'Language, 2D/3D map, sound, watch or heart-rate device pairing, updates, and replaying place explanations live here.'
+      }
+    },
+    ride_reroute: {
+      ar: {
+        title: 'إعادة بناء المسار العشوائي',
+        body: 'إذا واجهك طريق مغلق أو ممنوع، قف في مكان آمن واضغط هذا الزر. مدار يبني مساراً عشوائياً جديداً من موقعك الحالي ويرجعك إلى نقطة انطلاقك الأولى.'
+      },
+      en: {
+        title: 'Rebuild random route',
+        body: 'If you reach a closed or forbidden road, stop somewhere safe and tap this button. Madar builds a new random route from your current location back to your original starting point.'
+      }
+    }
+  };
+
+  let activePlace = null;
+  let wrapEl = null;
+  let arrowEl = null;
+  let lastRideCheckTimer = null;
+  let ctxHeldRide = false;
+  let ctxHeldWasSimulating = false;
+
+  function isEnglish() {
+    try {
+      if (window.__madarLang === 'en') return true;
+      if (window.__madarLang === 'ar') return false;
+      const saved = localStorage.getItem('madar_lang');
+      if (saved === 'en') return true;
+      if (saved === 'ar') return false;
+    } catch (_) {}
+    return false;
+  }
+
+  function isSkippedAll() {
+    try { return localStorage.getItem(SKIP_ALL_KEY) === '1'; } catch (_) { return false; }
+  }
+
+  function hasSeenPlace(placeKey) {
+    try { return localStorage.getItem(SEEN_PREFIX + placeKey) === '1'; } catch (_) { return false; }
+  }
+
+  function markPlaceSeen(placeKey) {
+    try { localStorage.setItem(SEEN_PREFIX + placeKey, '1'); } catch (_) {}
+  }
+
+  function skipAll() {
+    try { localStorage.setItem(SKIP_ALL_KEY, '1'); } catch (_) {}
+    hide('user');
+  }
+
+  function resetAll() {
+    try {
+      localStorage.removeItem(SKIP_ALL_KEY);
+      Object.keys(PLACES).forEach(k => localStorage.removeItem(SEEN_PREFIX + k));
+    } catch (_) {}
+  }
+
+  function isElementVisible(el) {
+    if (!el) return false;
+    if (el.classList && el.classList.contains('hidden')) return false;
+    try {
+      const st = window.getComputedStyle ? window.getComputedStyle(el) : null;
+      if (st && (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0')) return false;
+    } catch (_) {}
+    return true;
+  }
+
+  function hasBlockingModal() {
+    const blockingIds = [
+      'ai-assistant-modal',
+      'friends-modal',
+      'ride-summary-card',
+      'adv-options-sheet',
+      'ride-feedback-modal',
+      'paused-motion-banner',
+      'fs-reroute-modal',
+      'wx-detail-modal',
+      'mapbox-modal'
+    ];
+    for (let i = 0; i < blockingIds.length; i++) {
+      if (isElementVisible(document.getElementById(blockingIds[i]))) return true;
+    }
+    return false;
+  }
+
+  function isSafeToShow(placeKey) {
+    if (!PLACES[placeKey]) return false;
+    if (isSkippedAll() || hasSeenPlace(placeKey)) return false;
+    try {
+      if (hasBlockingModal()) return false;
+      // v8.6.35: Live preview is a safe, stationary context and is where the
+      // reroute-button explanation must appear at entry. Only non-ride tips
+      // stay blocked during simulation.
+      if (placeKey !== 'ride_reroute' && typeof state !== 'undefined' && state && state.ride && state.ride.simulating) return false;
+
+      if (placeKey === 'ride_reroute') {
+        const inRide = (typeof state !== 'undefined' && state && state.ride && state.ride.active) ||
+          (document.body && document.body.classList && document.body.classList.contains('ride-fullscreen'));
+        if (!inRide) return false;
+        const btn = document.getElementById('btn-reroute-ride');
+        if (!btn) return false;
+        const paused = !!(typeof state !== 'undefined' && state && state.ride && state.ride.paused);
+        const simulating = !!(typeof state !== 'undefined' && state && state.ride && state.ride.simulating);
+        const speed = Number((typeof state !== 'undefined' && state && state.ride && (state.ride.currentSpeedKmh || state.ride.speedKmh || 0)) || 0);
+        const covered = Number((typeof state !== 'undefined' && state && state.ride && state.ride.coveredKm) || 0);
+        // Preview: always explain at entry (render/hold pauses its progress).
+        if (simulating) return true;
+        // Real ride: before movement OR safely paused; never interrupt real motion.
+        if (paused) return true;
+        if (speed < 2 && covered < 0.05) return true;
+        return false;
+      }
+
+      if (typeof state !== 'undefined' && state && state.ride && state.ride.active) return false;
+      if (document.body && document.body.classList && document.body.classList.contains('ride-fullscreen')) return false;
+      return true;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  function clearRerouteHighlight() {
+    const btn = document.getElementById('btn-reroute-ride');
+    if (btn && btn.classList) btn.classList.remove('madar-reroute-highlight');
+    if (arrowEl) arrowEl.classList.add('hidden');
+  }
+
+  function positionRerouteArrow() {
+    if (activePlace !== 'ride_reroute') {
+      clearRerouteHighlight();
+      return;
+    }
+    const btn = document.getElementById('btn-reroute-ride');
+    if (!btn) return;
+    btn.classList.add('madar-reroute-highlight');
+    if (arrowEl && btn.getBoundingClientRect && wrapEl) {
+      try {
+        const br = btn.getBoundingClientRect();
+        if (br && br.width > 0) {
+          arrowEl.style.left = Math.round(br.left + br.width / 2 - 8) + 'px';
+          arrowEl.style.top = Math.round(br.top - 18) + 'px';
+          arrowEl.classList.remove('hidden');
+        }
+      } catch (_) {}
+    }
+  }
+
+  function ensureElements() {
+    if (!wrapEl || !document.body.contains(wrapEl)) {
+      const el = document.createElement('div');
+      el.id = 'madar-ctx-help-wrap';
+      el.className = 'hidden';
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-live', 'polite');
+      el.innerHTML = [
+        '<div id="madar-ctx-help-card">',
+        '  <div class="flex items-start justify-between gap-2 mb-1.5">',
+        '    <h3 id="madar-ctx-title" class="text-sm font-black text-sky-300 leading-snug"></h3>',
+        '    <button id="madar-ctx-skip-all" type="button" class="text-[11px] font-bold text-slate-400 hover:text-slate-200 underline whitespace-nowrap cursor-pointer shrink-0 min-h-[40px] px-2"></button>',
+        '  </div>',
+        '  <p id="madar-ctx-body" class="text-xs font-medium text-slate-200 leading-relaxed mb-3"></p>',
+        '  <div class="flex items-center justify-end">',
+        '    <button id="madar-ctx-got-it" type="button" class="madar-ctx-btn bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-md shadow-emerald-500/20"></button>',
+        '  </div>',
+        '</div>'
+      ].join('\n');
+      document.body.appendChild(el);
+      el.querySelector('#madar-ctx-got-it').addEventListener('click', () => {
+        const donePlace = activePlace;
+        if (donePlace) markPlaceSeen(donePlace);
+        hide('user');
+        if (donePlace === 'community') {
+          const friendsPanel = document.getElementById('social-panel-friends');
+          if (friendsPanel && !friendsPanel.classList.contains('hidden')) {
+            setTimeout(() => onEnterPlace('community_friends'), 180);
+          }
+        }
+      });
+      el.querySelector('#madar-ctx-skip-all').addEventListener('click', () => skipAll());
+      wrapEl = el;
+    }
+    if (!arrowEl || !document.body.contains(arrowEl)) {
+      const arr = document.createElement('div');
+      arr.id = 'madar-ctx-arrow';
+      arr.className = 'hidden';
+      arr.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(arr);
+      arrowEl = arr;
+    }
+    return wrapEl;
+  }
+
+  function render() {
+    if (!activePlace || !PLACES[activePlace]) return;
+    const el = ensureElements();
+    const en = isEnglish();
+    const copy = en ? PLACES[activePlace].en : PLACES[activePlace].ar;
+    const card = el.querySelector('#madar-ctx-help-card');
+    card.setAttribute('dir', en ? 'ltr' : 'rtl');
+    el.setAttribute('dir', en ? 'ltr' : 'rtl');
+    el.classList.toggle('reroute-pos', activePlace === 'ride_reroute');
+    el.querySelector('#madar-ctx-title').textContent = copy.title;
+    el.querySelector('#madar-ctx-body').textContent = copy.body;
+    el.querySelector('#madar-ctx-got-it').textContent = en ? 'Got it' : 'فهمت';
+    el.querySelector('#madar-ctx-skip-all').textContent = en ? 'Skip all tips' : 'تخطي كل الشروحات';
+    el.classList.remove('hidden');
+    if (activePlace === 'ride_reroute') {
+      try {
+        if (typeof state !== 'undefined' && state && state.ride && state.ride.active && state.ride.simulating && !state.ride.paused) {
+          state.ride.paused = true;
+          state.ride.lastSimTickMs = Date.now();
+          ctxHeldRide = true;
+          ctxHeldWasSimulating = true;
+          if (typeof window.syncPauseButtonUI === 'function') window.syncPauseButtonUI();
+        }
+      } catch (_) {}
+      positionRerouteArrow();
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(positionRerouteArrow);
+      setTimeout(positionRerouteArrow, 120);
+    } else {
+      clearRerouteHighlight();
+    }
+  }
+
+  function releaseHeldRide() {
+    if (!ctxHeldRide) return;
+    ctxHeldRide = false;
+    try {
+      if (typeof state !== 'undefined' && state && state.ride && state.ride.active) {
+        state.ride.paused = false;
+        state.ride.pauseAnchorPos = null;
+        state.ride.pauseMotionStreak = 0;
+        state.ride.pauseMotionAlertShown = false;
+        if (state.ride.simulating) state.ride.lastSimTickMs = Date.now();
+        if (typeof window.syncPauseButtonUI === 'function') window.syncPauseButtonUI();
+      }
+    } catch (_) {}
+    ctxHeldWasSimulating = false;
+  }
+
+  function hide(reason) {
+    const wasRideTip = activePlace === 'ride_reroute';
+    activePlace = null;
+    clearRerouteHighlight();
+    if (wrapEl) wrapEl.classList.add('hidden');
+    // Safety/modal hiding must NOT mark seen and must NOT resume a held preview.
+    // Only Got it / Skip all (reason='user') releases the held ride/preview.
+    if (wasRideTip && reason === 'user') releaseHeldRide();
+    if (wasRideTip && !(typeof state !== 'undefined' && state && state.ride && state.ride.active)) {
+      ctxHeldRide = false;
+      ctxHeldWasSimulating = false;
+    }
+  }
+
+  function holdRideForTip(simulate) {
+    if (isSkippedAll() || hasSeenPlace('ride_reroute')) return false;
+    if (hasBlockingModal()) return false;
+    const btn = document.getElementById('btn-reroute-ride');
+    if (!btn) return false;
+    try {
+      if (typeof state !== 'undefined' && state && state.ride) {
+        state.ride.paused = true;
+        if (state.ride.simulating || simulate) state.ride.lastSimTickMs = Date.now();
+      }
+    } catch (_) {}
+    ctxHeldRide = true;
+    ctxHeldWasSimulating = !!simulate;
+    activePlace = 'ride_reroute';
+    render();
+    if (typeof window.syncPauseButtonUI === 'function') window.syncPauseButtonUI();
+    return true;
+  }
+
+  function onEnterPlace(placeKey) {
+    if (!PLACES[placeKey]) return false;
+    if (activePlace && activePlace !== placeKey) hide();
+    if (!isSafeToShow(placeKey)) return false;
+    activePlace = placeKey;
+    render();
+    return true;
+  }
+
+  function refreshLang() {
+    const lbl = document.getElementById('btn-replay-ctx-help-label');
+    if (lbl) lbl.textContent = isEnglish() ? 'Replay place tips' : 'إعادة شروحات الأماكن';
+    if (activePlace && wrapEl && !wrapEl.classList.contains('hidden')) render();
+  }
+
+  function injectReplayButton() {
+    if (document.getElementById('btn-replay-ctx-help')) return;
+    const host = document.getElementById('set-about-card') || document.getElementById('view-settings');
+    if (!host) return;
+    const btn = document.createElement('button');
+    btn.id = 'btn-replay-ctx-help';
+    btn.type = 'button';
+    btn.className = 'w-full py-2.5 px-3 min-h-[42px] rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-xs font-extrabold text-sky-300 flex items-center justify-center gap-2 transition cursor-pointer';
+    btn.innerHTML = '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span id="btn-replay-ctx-help-label">' + (isEnglish() ? 'Replay place tips' : 'إعادة شروحات الأماكن') + '</span>';
+    btn.addEventListener('click', () => {
+      resetAll();
+      hide('user');
+      if (typeof showToast === 'function') {
+        showToast(isEnglish() ? 'Place tips reset — they will appear as you visit each screen.' : 'تمت إعادة تفعيل شروحات الأماكن — ستظهر عند دخول كل قسم.', 'success');
+      }
+      setTimeout(() => onEnterPlace('settings'), 180);
+    });
+    host.insertBefore(btn, host.firstChild);
+  }
+
+  function monitorRideSafety() {
+    try {
+      if (activePlace && hasBlockingModal()) {
+        hide('safety');
+        return;
+      }
+      if (hasSeenPlace('ride_reroute') || isSkippedAll()) {
+        if (activePlace === 'ride_reroute') hide('user');
+        return;
+      }
+      const inRide = (typeof state !== 'undefined' && state && state.ride && state.ride.active) ||
+        (document.body && document.body.classList && document.body.classList.contains('ride-fullscreen'));
+      if (!inRide) {
+        if (activePlace === 'ride_reroute') hide('safety');
+        ctxHeldRide = false;
+        ctxHeldWasSimulating = false;
+        return;
+      }
+      // If user manually resumed a held preview, hold it again until Got it/Skip.
+      if (activePlace === 'ride_reroute' && typeof state !== 'undefined' && state && state.ride && state.ride.simulating && !state.ride.paused) {
+        state.ride.paused = true;
+        state.ride.lastSimTickMs = Date.now();
+        ctxHeldRide = true;
+        ctxHeldWasSimulating = true;
+        if (typeof window.syncPauseButtonUI === 'function') window.syncPauseButtonUI();
+        positionRerouteArrow();
+        return;
+      }
+      if (isSafeToShow('ride_reroute')) {
+        if (activePlace !== 'ride_reroute') onEnterPlace('ride_reroute');
+        else positionRerouteArrow();
+      } else if (activePlace === 'ride_reroute') {
+        // Real motion: hide without marking seen; it returns at first safe pause.
+        ctxHeldRide = false;
+        ctxHeldWasSimulating = false;
+        hide('safety');
+      }
+    } catch (_) {}
+  }
+
+  window.__madarContextHelp = {
+    SKIP_ALL_KEY: SKIP_ALL_KEY,
+    SEEN_PREFIX: SEEN_PREFIX,
+    PLACES: PLACES,
+    isSkippedAll: isSkippedAll,
+    hasSeenPlace: hasSeenPlace,
+    markPlaceSeen: markPlaceSeen,
+    skipAll: skipAll,
+    resetAll: resetAll,
+    isSafeToShow: isSafeToShow,
+    onEnterPlace: onEnterPlace,
+    hide: hide,
+    refreshLang: refreshLang,
+    injectReplayButton: injectReplayButton,
+    monitorRideSafety: monitorRideSafety,
+    holdRideForTip: holdRideForTip,
+    isHoldingRide: function() { return ctxHeldRide; }
+  };
+
+  function boot() {
+    injectReplayButton();
+    // Initial clean open: show ONLY Home contextual explanation (NO 6-screen startup tour)
+    setTimeout(() => {
+      injectReplayButton();
+      onEnterPlace('home');
+    }, 650);
+    if (!lastRideCheckTimer && typeof setInterval === 'function') {
+      lastRideCheckTimer = setInterval(monitorRideSafety, 400);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', boot);
+  } else {
+    boot();
+  }
+})();
+</script>
 </body>
 </html>
