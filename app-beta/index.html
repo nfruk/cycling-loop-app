@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.33-beta-web';
+  var APP_VERSION = '8.6.34-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -7454,8 +7454,8 @@ ${trkpts}
     } catch (probeErr) { setMadarAiStatus('unavailable', String((probeErr && probeErr.message) || probeErr)); }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.33-beta';
-    const MADAR_BUILT_CODE = 114;
+    const MADAR_BUILT_VERSION = '8.6.34-beta';
+    const MADAR_BUILT_CODE = 115;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -9219,11 +9219,13 @@ ${trkpts}
         pLb?.classList.remove('hidden');
         if (tLb) tLb.className = 'social-tab-btn py-1.5 rounded-lg text-xs font-black bg-orange-500 text-slate-950 cursor-pointer';
         loadPublicLeaderboard();
+        if (window.__madarContextHelp) setTimeout(() => window.__madarContextHelp.onEnterPlace('community_leaderboard'), 240);
       } else if (tab === 'challenges') {
         pChal?.classList.remove('hidden');
         if (tChal) tChal.className = 'social-tab-btn py-1.5 rounded-lg text-xs font-black bg-orange-500 text-slate-950 cursor-pointer';
         renderWeeklyChallengeCard();
         renderFriendChallengesPanel();
+        if (window.__madarContextHelp) setTimeout(() => window.__madarContextHelp.onEnterPlace('community_challenges'), 240);
       } else if (tab === 'admin' && friendState.isOwner) {
         pAdm?.classList.remove('hidden');
         if (tAdm) {
@@ -9234,6 +9236,7 @@ ${trkpts}
       } else {
         pFriends?.classList.remove('hidden');
         if (tFriends) tFriends.className = 'social-tab-btn py-1.5 rounded-lg text-xs font-black bg-orange-500 text-slate-950 cursor-pointer';
+        if (window.__madarContextHelp) setTimeout(() => window.__madarContextHelp.onEnterPlace('community_friends'), 240);
       }
     }
 
@@ -10419,6 +10422,9 @@ ${trkpts}
             renderAuthOrDashboard();
           }
           window.scrollTo({ top: 0, behavior: 'instant' });
+          if (window.__madarContextHelp && typeof window.__madarContextHelp.onEnterPlace === 'function') {
+            setTimeout(() => window.__madarContextHelp.onEnterPlace(tabKey), 260);
+          }
         } catch (_) {}
       };
 
@@ -10802,7 +10808,7 @@ ${trkpts}
       var p=n.parentNode; if(!p) return NodeFilter.FILTER_REJECT;
       var tag=(p.tagName||'').toUpperCase();
       if(tag==='SCRIPT'||tag==='STYLE'||tag==='TEXTAREA') return NodeFilter.FILTER_REJECT;
-      if(p.closest && p.closest('#madar-onboarding-overlay')) return NodeFilter.FILTER_REJECT;
+      if(p.closest && p.closest('#madar-ctx-help-wrap')) return NodeFilter.FILTER_REJECT;
       return NodeFilter.FILTER_ACCEPT;
     }});
     var nodes=[]; while(tw.nextNode()) nodes.push(tw.currentNode);
@@ -10841,7 +10847,7 @@ ${trkpts}
     window.__madarLang=lang;
     try{localStorage.setItem('madar_lang',lang);}catch(e){}
     apply();
-    if(window.__madarOnboarding && typeof window.__madarOnboarding.refreshLang === 'function') window.__madarOnboarding.refreshLang();
+    if(window.__madarContextHelp && typeof window.__madarContextHelp.refreshLang === 'function') window.__madarContextHelp.refreshLang();
   };
   function injectSwitcher(){
     if(document.getElementById('madar-lang-card')) return;
@@ -10873,159 +10879,181 @@ ${trkpts}
 </script>
 
 
-<!-- Madar 8.6.33-beta: New-User Onboarding Tour (local-only, bilingual AR/EN, no external assets) -->
-<style id="madar-onboarding-style">
-  #madar-onboarding-overlay {
+<!-- Madar 8.6.34-beta: Contextual First-Visit Place Explanations (replaces 6-screen tour) -->
+<style id="madar-ctx-help-style">
+  #madar-ctx-help-wrap {
     position: fixed;
-    inset: 0;
-    z-index: 12000;
+    left: 12px;
+    right: 12px;
+    bottom: 84px;
+    z-index: 12100;
     display: flex;
-    align-items: center;
     justify-content: center;
-    padding: 16px;
-    background: rgba(2, 6, 23, 0.84);
-    backdrop-filter: blur(8px);
-    -webkit-backdrop-filter: blur(8px);
+    pointer-events: none;
   }
-  #madar-onboarding-overlay.hidden {
+  #madar-ctx-help-wrap.hidden {
     display: none !important;
   }
-  #madar-onboarding-card {
+  #madar-ctx-help-wrap.reroute-pos {
+    bottom: 118px;
+  }
+  #madar-ctx-help-card {
+    pointer-events: auto;
     width: 100%;
-    max-width: 420px;
-    max-height: calc(100dvh - 32px);
-    overflow-y: auto;
-    background: linear-gradient(180deg, rgba(15, 23, 42, 0.98) 0%, rgba(2, 6, 23, 0.98) 100%);
-    border: 1px solid rgba(52, 211, 153, 0.35);
-    border-radius: 24px;
-    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.55);
-    padding: 20px 18px 18px;
+    max-width: 400px;
+    background: rgba(15, 23, 42, 0.96);
+    border: 1px solid rgba(56, 189, 248, 0.45);
+    border-radius: 18px;
+    box-shadow: 0 18px 46px rgba(0, 0, 0, 0.55);
+    padding: 13px 14px 12px;
     color: #f1f5f9;
+    backdrop-filter: blur(10px);
+    -webkit-backdrop-filter: blur(10px);
   }
-  #madar-ob-icon-wrap {
-    width: 64px;
-    height: 64px;
-    margin: 0 auto 14px;
-    border-radius: 20px;
-    background: rgba(16, 185, 129, 0.14);
-    border: 1px solid rgba(52, 211, 153, 0.35);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    color: #34d399;
+  #madar-ctx-help-wrap.reroute-pos #madar-ctx-help-card {
+    border-color: rgba(56, 189, 248, 0.78);
+    box-shadow: 0 18px 50px rgba(14, 165, 233, 0.30);
   }
-  #madar-ob-icon-wrap svg {
-    width: 32px;
-    height: 32px;
+  #madar-ctx-arrow {
+    position: fixed;
+    width: 16px;
+    height: 16px;
+    background: rgba(15, 23, 42, 0.96);
+    border-right: 1px solid rgba(56, 189, 248, 0.78);
+    border-bottom: 1px solid rgba(56, 189, 248, 0.78);
+    transform: rotate(45deg);
+    z-index: 12099;
+    pointer-events: none;
   }
-  .madar-ob-dot {
-    width: 24px;
-    height: 24px;
-    padding: 8px 4px !important;
-    border-radius: 9999px;
-    background: #334155;
-    background-clip: content-box;
-    transition: width 180ms ease, background-color 180ms ease;
-    cursor: pointer;
-    border: 0;
+  #madar-ctx-arrow.hidden {
+    display: none !important;
   }
-  .madar-ob-dot.active {
-    width: 40px;
-    background: #34d399;
-    background-clip: content-box;
+  .madar-reroute-highlight {
+    position: relative;
+    z-index: 12050 !important;
+    outline: 3px solid #38bdf8 !important;
+    outline-offset: 3px !important;
+    box-shadow: 0 0 0 6px rgba(56, 189, 248, 0.28), 0 0 22px rgba(56, 189, 248, 0.55) !important;
+    animation: madarReroutePulse 1.5s ease-in-out infinite;
   }
-  .madar-ob-btn {
-    min-height: 44px;
-    border-radius: 14px;
+  @keyframes madarReroutePulse {
+    0%, 100% { outline-color: rgba(56, 189, 248, 0.95); }
+    50% { outline-color: rgba(125, 211, 252, 0.45); }
+  }
+  .madar-ctx-btn {
+    min-height: 40px;
+    border-radius: 12px;
+    font-size: 12px;
     font-weight: 800;
-    font-size: 14px;
     cursor: pointer;
-    transition: opacity 150ms ease, transform 120ms ease;
+    padding: 0 14px;
+    transition: opacity 140ms ease, transform 120ms ease;
   }
-  .madar-ob-btn:active {
+  .madar-ctx-btn:active {
     transform: scale(0.98);
   }
 </style>
-<script id="madar-onboarding-script">
+<script id="madar-ctx-help-script">
 (function() {
-  const OB_STORAGE_KEY = 'madar_onboarding_v1_seen';
-  const OB_STEPS = [
-    {
-      key: 'welcome',
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18.5" cy="17.5" r="3.5"/><circle cx="5.5" cy="17.5" r="3.5"/><circle cx="15" cy="5" r="1"/><path d="M12 17.5V14l-3-3 4-3 2 3h2"/></svg>',
-      ar: {
-        title: 'أهلاً بك في مدار',
-        body: 'اختر المسافة، ومدار يرسم لك مساراً دائرياً من مكانك ويرجعك لنفس النقطة.'
-      },
-      en: {
-        title: 'Welcome to Madar',
-        body: 'Choose a distance, and Madar draws a circular route from where you are and brings you back to the same point.'
-      }
-    },
-    {
-      key: 'home',
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="3 6 9 3 15 6 21 3 21 18 15 21 9 18 3 21"/><line x1="9" y1="3" x2="9" y2="18"/><line x1="15" y1="6" x2="15" y2="21"/></svg>',
+  const SKIP_ALL_KEY = 'madar_help_skip_all';
+  const SEEN_PREFIX = 'madar_help_seen_';
+  const PLACES = {
+    home: {
       ar: {
         title: 'الرئيسية',
-        body: 'هنا الخريطة والطقس واختيار المسافة وتوليد المسار وبدء الرحلة. جرّب «اتجاه آخر» إذا ما عجبك المسار.'
+        body: 'من هنا تبدأ: اختر المسافة ثم اضغط توليد مسار دائري عشوائي، ومدار يرسم مساراً من مكانك ويرجعك لنفس النقطة. إذا ما عجبك المسار جرّب اتجاهاً آخر.'
       },
       en: {
         title: 'Home',
-        body: 'This is where you see the map and weather, choose a distance, generate a route, and start your ride. Try “Another direction” if you do not like the route.'
+        body: 'Start here: choose a distance, then tap Generate random loop route. Madar draws a route from where you are and brings you back to the same point. If you do not like it, try another direction.'
       }
     },
-    {
-      key: 'community',
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>',
+    community: {
       ar: {
         title: 'المجتمع',
-        body: 'أضف أصدقاءك، شوف المتصدرين والتحديات، وافتح رحلة جماعية عشان تشوفون بعض على الخريطة.'
+        body: 'هنا الأصدقاء والمتصدرون والتحديات. تقدر تفتح رحلة جماعية وتشوف أصدقاءك على الخريطة.'
       },
       en: {
         title: 'Community',
-        body: 'Add friends, view the leaderboard and challenges, and start a group ride so you can see each other on the map.'
+        body: 'Friends, the leaderboard, and challenges live here. You can also start a group ride and see your friends on the map.'
       }
     },
-    {
-      key: 'assistant',
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.9 5.8a2 2 0 0 0 1.3 1.3L21 12l-5.8 1.9a2 2 0 0 0-1.3 1.3L12 21l-1.9-5.8a2 2 0 0 0-1.3-1.3L3 12l5.8-1.9a2 2 0 0 0 1.3-1.3L12 3z"/></svg>',
+    community_friends: {
+      ar: {
+        title: 'الأصدقاء',
+        body: 'ابحث عن صديقك باسم المستخدم وأضفه، ثم ادعُه لرحلة جماعية على نفس المسار.'
+      },
+      en: {
+        title: 'Friends',
+        body: 'Search for a friend by username and add them, then invite them to a group ride on the same route.'
+      }
+    },
+    community_leaderboard: {
+      ar: {
+        title: 'المتصدرون',
+        body: 'هنا ترتيب الدراجين حسب المسافات. ظهورك في القائمة العامة تقدر تتحكم فيه من إعدادات حسابك.'
+      },
+      en: {
+        title: 'Leaderboard',
+        body: 'This is the rider ranking by distance. You can control whether you appear on the public list in your account settings.'
+      }
+    },
+    community_challenges: {
+      ar: {
+        title: 'التحديات',
+        body: 'هنا تحدياتك مع الأصدقاء والتحدي الأسبوعي. أكمل المسافة المطلوبة قبل نهاية المدة.'
+      },
+      en: {
+        title: 'Challenges',
+        body: 'Find friend challenges and the weekly challenge here. Complete the required distance before the deadline.'
+      }
+    },
+    ai: {
       ar: {
         title: 'المساعد',
-        body: 'اكتب طلبك بكلامك، مثل: «أبي مسار 15 كم هادي بعيد عن الزحمة»، والمساعد يجهّز المسار والخيارات لك.'
+        body: 'اكتب طلبك بكلامك، مثل: أبي مسار 15 كم هادي بعيد عن الزحمة، والمساعد يجهّز المسار والخيارات لك.'
       },
       en: {
         title: 'Assistant',
-        body: 'Type your request in your own words, such as “I want a quiet 15 km route away from traffic”, and the assistant prepares the route and options for you.'
+        body: 'Type your request in your own words, such as ‘I want a quiet 15 km route away from traffic’, and the assistant prepares the route and options for you.'
       }
     },
-    {
-      key: 'rides',
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>',
+    rides: {
       ar: {
         title: 'رحلاتي',
-        body: 'هنا رحلاتك السابقة ومسافاتك وإحصائياتك وبطاقة مشاركة الرحلة.'
+        body: 'هنا رحلاتك السابقة ومسافاتك وإحصائياتك، وتقدر تصنع بطاقة مشاركة لرحلتك.'
       },
       en: {
         title: 'My Rides',
-        body: 'Find your previous rides, distances, statistics, and ride share card here.'
+        body: 'Find your previous rides, distances, and statistics here, and create a share card for your ride.'
       }
     },
-    {
-      key: 'settings',
-      icon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>',
+    settings: {
       ar: {
         title: 'الإعدادات',
-        body: 'اللغة، الخريطة 2D/3D، الصوت، ربط ساعة أو جهاز نبض، والتحديثات.'
+        body: 'هنا اللغة والخريطة 2D/3D والصوت وربط ساعة أو جهاز نبض والتحديثات وإعادة شروحات الأماكن.'
       },
       en: {
         title: 'Settings',
-        body: 'Language, 2D/3D map, sound, watch or heart-rate device pairing, and updates.'
+        body: 'Language, 2D/3D map, sound, watch or heart-rate device pairing, updates, and replaying place explanations live here.'
+      }
+    },
+    ride_reroute: {
+      ar: {
+        title: 'إعادة بناء المسار العشوائي',
+        body: 'إذا واجهك طريق مغلق أو ممنوع، قف في مكان آمن واضغط هذا الزر. مدار يبني مساراً عشوائياً جديداً من موقعك الحالي ويرجعك إلى نقطة انطلاقك الأولى.'
+      },
+      en: {
+        title: 'Rebuild random route',
+        body: 'If you reach a closed or forbidden road, stop somewhere safe and tap this button. Madar builds a new random route from your current location back to your original starting point.'
       }
     }
-  ];
+  };
 
-  let currentStep = 0;
-  let overlayEl = null;
+  let activePlace = null;
+  let wrapEl = null;
+  let arrowEl = null;
+  let lastRideCheckTimer = null;
 
   function isEnglish() {
     try {
@@ -11038,193 +11066,274 @@ ${trkpts}
     return false;
   }
 
-  function hasSeen() {
-    try { return localStorage.getItem(OB_STORAGE_KEY) === '1'; } catch (_) { return false; }
+  function isSkippedAll() {
+    try { return localStorage.getItem(SKIP_ALL_KEY) === '1'; } catch (_) { return false; }
   }
 
-  function markSeen() {
-    try { localStorage.setItem(OB_STORAGE_KEY, '1'); } catch (_) {}
+  function hasSeenPlace(placeKey) {
+    try { return localStorage.getItem(SEEN_PREFIX + placeKey) === '1'; } catch (_) { return false; }
   }
 
-  function clearSeen() {
-    try { localStorage.removeItem(OB_STORAGE_KEY); } catch (_) {}
+  function markPlaceSeen(placeKey) {
+    try { localStorage.setItem(SEEN_PREFIX + placeKey, '1'); } catch (_) {}
+  }
+
+  function skipAll() {
+    try { localStorage.setItem(SKIP_ALL_KEY, '1'); } catch (_) {}
+    hide();
+  }
+
+  function resetAll() {
+    try {
+      localStorage.removeItem(SKIP_ALL_KEY);
+      Object.keys(PLACES).forEach(k => localStorage.removeItem(SEEN_PREFIX + k));
+    } catch (_) {}
   }
 
   function isElementVisible(el) {
     if (!el) return false;
     if (el.classList && el.classList.contains('hidden')) return false;
     try {
-      const style = window.getComputedStyle ? window.getComputedStyle(el) : null;
-      if (style && (style.display === 'none' || style.visibility === 'hidden' || style.opacity === '0')) return false;
+      const st = window.getComputedStyle ? window.getComputedStyle(el) : null;
+      if (st && (st.display === 'none' || st.visibility === 'hidden' || st.opacity === '0')) return false;
     } catch (_) {}
     return true;
   }
 
-  function isSafeToAutoShow() {
+  function hasBlockingModal() {
+    const blockingIds = [
+      'ai-assistant-modal',
+      'friends-modal',
+      'ride-summary-card',
+      'adv-options-sheet',
+      'ride-feedback-modal',
+      'paused-motion-banner',
+      'fs-reroute-modal',
+      'wx-detail-modal',
+      'mapbox-modal'
+    ];
+    for (let i = 0; i < blockingIds.length; i++) {
+      if (isElementVisible(document.getElementById(blockingIds[i]))) return true;
+    }
+    return false;
+  }
+
+  function isSafeToShow(placeKey) {
+    if (!PLACES[placeKey]) return false;
+    if (isSkippedAll() || hasSeenPlace(placeKey)) return false;
     try {
-      if (typeof state !== 'undefined' && state && state.ride && (state.ride.active || state.ride.simulating)) return false;
-      if (document.body && document.body.classList && document.body.classList.contains('ride-fullscreen')) return false;
-      const blockingIds = ['ai-assistant-modal', 'friends-modal', 'ride-summary-card', 'adv-options-sheet', 'ride-feedback-modal', 'paused-motion-banner', 'fs-reroute-modal', 'wx-detail-modal', 'mapbox-modal'];
-      for (let i = 0; i < blockingIds.length; i++) {
-        const el = document.getElementById(blockingIds[i]);
-        if (isElementVisible(el)) return false;
+      if (typeof state !== 'undefined' && state && state.ride && state.ride.simulating) return false;
+      if (hasBlockingModal()) return false;
+
+      if (placeKey === 'ride_reroute') {
+        const inRide = (typeof state !== 'undefined' && state && state.ride && state.ride.active) ||
+          (document.body && document.body.classList && document.body.classList.contains('ride-fullscreen'));
+        if (!inRide) return false;
+        const btn = document.getElementById('btn-reroute-ride');
+        if (!btn) return false;
+        const paused = !!(typeof state !== 'undefined' && state && state.ride && state.ride.paused);
+        const speed = Number((typeof state !== 'undefined' && state && state.ride && (state.ride.currentSpeedKmh || state.ride.speedKmh || 0)) || 0);
+        const elapsed = Number((typeof state !== 'undefined' && state && state.ride && state.ride.elapsedSec) || 0);
+        const covered = Number((typeof state !== 'undefined' && state && state.ride && state.ride.coveredKm) || 0);
+        // Only show BEFORE starting movement (stationary / start of ride) OR when safely paused
+        if (paused) return true;
+        if (speed < 2 && covered < 0.05) return true;
+        return false;
       }
+
+      if (typeof state !== 'undefined' && state && state.ride && state.ride.active) return false;
+      if (document.body && document.body.classList && document.body.classList.contains('ride-fullscreen')) return false;
       return true;
     } catch (_) {
       return false;
     }
   }
 
-  function ensureOverlay() {
-    if (overlayEl && document.body.contains(overlayEl)) return overlayEl;
-    const el = document.createElement('div');
-    el.id = 'madar-onboarding-overlay';
-    el.className = 'hidden';
-    el.setAttribute('role', 'dialog');
-    el.setAttribute('aria-modal', 'true');
-    el.setAttribute('aria-labelledby', 'madar-ob-title');
-    el.innerHTML = [
-      '<div id="madar-onboarding-card">',
-      '  <div class="flex items-center justify-between gap-3 mb-4">',
-      '    <span id="madar-ob-counter" class="text-xs font-mono font-bold text-slate-400">1 / 6</span>',
-      '    <button id="madar-ob-skip" type="button" class="px-3 py-1.5 min-h-[40px] rounded-xl bg-slate-800/90 hover:bg-slate-700 border border-slate-700 text-xs font-bold text-slate-200 cursor-pointer"></button>',
-      '  </div>',
-      '  <div id="madar-ob-icon-wrap" aria-hidden="true"></div>',
-      '  <h2 id="madar-ob-title" class="text-xl font-black text-white text-center mb-2.5 leading-snug"></h2>',
-      '  <p id="madar-ob-body" class="text-sm font-medium text-slate-300 text-center leading-relaxed mb-5 px-1"></p>',
-      '  <div id="madar-ob-dots" class="flex items-center justify-center gap-2 mb-5" role="tablist"></div>',
-      '  <div class="flex items-center gap-2.5">',
-      '    <button id="madar-ob-prev" type="button" class="madar-ob-btn px-4 bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200"></button>',
-      '    <button id="madar-ob-next" type="button" class="madar-ob-btn flex-1 px-4 bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-lg shadow-emerald-500/20"></button>',
-      '  </div>',
-      '</div>'
-    ].join('\n');
-    document.body.appendChild(el);
+  function clearRerouteHighlight() {
+    const btn = document.getElementById('btn-reroute-ride');
+    if (btn && btn.classList) btn.classList.remove('madar-reroute-highlight');
+    if (arrowEl) arrowEl.classList.add('hidden');
+  }
 
-    el.querySelector('#madar-ob-skip').addEventListener('click', () => close(true));
-    el.querySelector('#madar-ob-prev').addEventListener('click', () => go(currentStep - 1));
-    el.querySelector('#madar-ob-next').addEventListener('click', () => {
-      if (currentStep >= OB_STEPS.length - 1) {
-        close(true);
-        if (typeof window.switchMainNav === 'function') {
-          try { window.switchMainNav('home'); } catch (_) {}
+  function positionRerouteArrow() {
+    if (activePlace !== 'ride_reroute') {
+      clearRerouteHighlight();
+      return;
+    }
+    const btn = document.getElementById('btn-reroute-ride');
+    if (!btn) return;
+    btn.classList.add('madar-reroute-highlight');
+    if (arrowEl && btn.getBoundingClientRect && wrapEl) {
+      try {
+        const br = btn.getBoundingClientRect();
+        if (br && br.width > 0) {
+          arrowEl.style.left = Math.round(br.left + br.width / 2 - 8) + 'px';
+          arrowEl.style.top = Math.round(br.top - 18) + 'px';
+          arrowEl.classList.remove('hidden');
         }
-      } else {
-        go(currentStep + 1);
-      }
-    });
-    overlayEl = el;
-    return el;
+      } catch (_) {}
+    }
+  }
+
+  function ensureElements() {
+    if (!wrapEl || !document.body.contains(wrapEl)) {
+      const el = document.createElement('div');
+      el.id = 'madar-ctx-help-wrap';
+      el.className = 'hidden';
+      el.setAttribute('role', 'dialog');
+      el.setAttribute('aria-live', 'polite');
+      el.innerHTML = [
+        '<div id="madar-ctx-help-card">',
+        '  <div class="flex items-start justify-between gap-2 mb-1.5">',
+        '    <h3 id="madar-ctx-title" class="text-sm font-black text-sky-300 leading-snug"></h3>',
+        '    <button id="madar-ctx-skip-all" type="button" class="text-[11px] font-bold text-slate-400 hover:text-slate-200 underline whitespace-nowrap cursor-pointer shrink-0 min-h-[40px] px-2"></button>',
+        '  </div>',
+        '  <p id="madar-ctx-body" class="text-xs font-medium text-slate-200 leading-relaxed mb-3"></p>',
+        '  <div class="flex items-center justify-end">',
+        '    <button id="madar-ctx-got-it" type="button" class="madar-ctx-btn bg-emerald-500 hover:bg-emerald-400 text-slate-950 shadow-md shadow-emerald-500/20"></button>',
+        '  </div>',
+        '</div>'
+      ].join('\n');
+      document.body.appendChild(el);
+      el.querySelector('#madar-ctx-got-it').addEventListener('click', () => {
+        const donePlace = activePlace;
+        if (donePlace) markPlaceSeen(donePlace);
+        hide();
+        if (donePlace === 'community') {
+          const friendsPanel = document.getElementById('social-panel-friends');
+          if (friendsPanel && !friendsPanel.classList.contains('hidden')) {
+            setTimeout(() => onEnterPlace('community_friends'), 180);
+          }
+        }
+      });
+      el.querySelector('#madar-ctx-skip-all').addEventListener('click', () => skipAll());
+      wrapEl = el;
+    }
+    if (!arrowEl || !document.body.contains(arrowEl)) {
+      const arr = document.createElement('div');
+      arr.id = 'madar-ctx-arrow';
+      arr.className = 'hidden';
+      arr.setAttribute('aria-hidden', 'true');
+      document.body.appendChild(arr);
+      arrowEl = arr;
+    }
+    return wrapEl;
   }
 
   function render() {
-    const el = ensureOverlay();
+    if (!activePlace || !PLACES[activePlace]) return;
+    const el = ensureElements();
     const en = isEnglish();
-    const step = OB_STEPS[currentStep] || OB_STEPS[0];
-    const copy = en ? step.en : step.ar;
-
-    const card = el.querySelector('#madar-onboarding-card');
+    const copy = en ? PLACES[activePlace].en : PLACES[activePlace].ar;
+    const card = el.querySelector('#madar-ctx-help-card');
     card.setAttribute('dir', en ? 'ltr' : 'rtl');
     el.setAttribute('dir', en ? 'ltr' : 'rtl');
-
-    el.querySelector('#madar-ob-counter').textContent = (currentStep + 1) + ' / ' + OB_STEPS.length;
-    el.querySelector('#madar-ob-skip').textContent = en ? 'Skip' : 'تخطي';
-    el.querySelector('#madar-ob-icon-wrap').innerHTML = step.icon;
-    el.querySelector('#madar-ob-title').textContent = copy.title;
-    el.querySelector('#madar-ob-body').textContent = copy.body;
-
-    const prevBtn = el.querySelector('#madar-ob-prev');
-    prevBtn.textContent = en ? 'Back' : 'السابق';
-    if (currentStep === 0) {
-      prevBtn.classList.add('hidden');
-      prevBtn.disabled = true;
-    } else {
-      prevBtn.classList.remove('hidden');
-      prevBtn.disabled = false;
-    }
-
-    const nextBtn = el.querySelector('#madar-ob-next');
-    if (currentStep === OB_STEPS.length - 1) {
-      nextBtn.textContent = en ? 'Start your first route' : 'ابدأ أول مسار';
-    } else {
-      nextBtn.textContent = en ? 'Next' : 'التالي';
-    }
-
-    const dotsHost = el.querySelector('#madar-ob-dots');
-    dotsHost.innerHTML = '';
-    OB_STEPS.forEach((s, idx) => {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'madar-ob-dot' + (idx === currentStep ? ' active' : '');
-      b.setAttribute('role', 'tab');
-      b.setAttribute('aria-selected', idx === currentStep ? 'true' : 'false');
-      b.setAttribute('aria-label', (idx + 1) + ' / ' + OB_STEPS.length);
-      b.addEventListener('click', () => go(idx));
-      dotsHost.appendChild(b);
-    });
-  }
-
-  function go(idx) {
-    currentStep = Math.max(0, Math.min(OB_STEPS.length - 1, idx));
-    render();
-  }
-
-  function open(startIdx) {
-    currentStep = (typeof startIdx === 'number') ? Math.max(0, Math.min(OB_STEPS.length - 1, startIdx)) : 0;
-    const el = ensureOverlay();
-    render();
+    el.classList.toggle('reroute-pos', activePlace === 'ride_reroute');
+    el.querySelector('#madar-ctx-title').textContent = copy.title;
+    el.querySelector('#madar-ctx-body').textContent = copy.body;
+    el.querySelector('#madar-ctx-got-it').textContent = en ? 'Got it' : 'فهمت';
+    el.querySelector('#madar-ctx-skip-all').textContent = en ? 'Skip all tips' : 'تخطي كل الشروحات';
     el.classList.remove('hidden');
+    if (activePlace === 'ride_reroute') {
+      positionRerouteArrow();
+    } else {
+      clearRerouteHighlight();
+    }
   }
 
-  function close(persistSeen) {
-    if (persistSeen !== false) markSeen();
-    if (overlayEl) overlayEl.classList.add('hidden');
+  function hide() {
+    activePlace = null;
+    clearRerouteHighlight();
+    if (wrapEl) wrapEl.classList.add('hidden');
   }
 
-  function refreshLang() {
-    const replayLbl = document.getElementById('btn-replay-onboarding-label');
-    if (replayLbl) replayLbl.textContent = isEnglish() ? 'Replay onboarding tour' : 'إعادة جولة الشرح';
-    if (overlayEl && !overlayEl.classList.contains('hidden')) render();
-  }
-
-  function injectReplayButton() {
-    if (document.getElementById('btn-replay-onboarding')) return;
-    const host = document.getElementById('set-about-card') || document.getElementById('view-settings');
-    if (!host) return;
-    const btn = document.createElement('button');
-    btn.id = 'btn-replay-onboarding';
-    btn.type = 'button';
-    btn.className = 'w-full py-2.5 px-3 min-h-[42px] rounded-xl bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/35 text-xs font-extrabold text-emerald-300 flex items-center justify-center gap-2 transition cursor-pointer';
-    btn.innerHTML = '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span id="btn-replay-onboarding-label">' + (isEnglish() ? 'Replay onboarding tour' : 'إعادة جولة الشرح') + '</span>';
-    btn.addEventListener('click', () => open(0));
-    host.insertBefore(btn, host.firstChild);
-  }
-
-  function maybeAutoShow() {
-    injectReplayButton();
-    if (hasSeen()) return false;
-    if (!isSafeToAutoShow()) return false;
-    open(0);
+  function onEnterPlace(placeKey) {
+    if (!PLACES[placeKey]) return false;
+    if (activePlace && activePlace !== placeKey) hide();
+    if (!isSafeToShow(placeKey)) return false;
+    activePlace = placeKey;
+    render();
     return true;
   }
 
-  window.__madarOnboarding = {
-    STORAGE_KEY: OB_STORAGE_KEY,
-    STEPS: OB_STEPS,
-    open: open,
-    close: close,
-    go: go,
-    hasSeen: hasSeen,
-    reset: clearSeen,
-    isSafeToAutoShow: isSafeToAutoShow,
+  function refreshLang() {
+    const lbl = document.getElementById('btn-replay-ctx-help-label');
+    if (lbl) lbl.textContent = isEnglish() ? 'Replay place tips' : 'إعادة شروحات الأماكن';
+    if (activePlace && wrapEl && !wrapEl.classList.contains('hidden')) render();
+  }
+
+  function injectReplayButton() {
+    if (document.getElementById('btn-replay-ctx-help')) return;
+    const host = document.getElementById('set-about-card') || document.getElementById('view-settings');
+    if (!host) return;
+    const btn = document.createElement('button');
+    btn.id = 'btn-replay-ctx-help';
+    btn.type = 'button';
+    btn.className = 'w-full py-2.5 px-3 min-h-[42px] rounded-xl bg-sky-500/15 hover:bg-sky-500/25 border border-sky-400/35 text-xs font-extrabold text-sky-300 flex items-center justify-center gap-2 transition cursor-pointer';
+    btn.innerHTML = '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span id="btn-replay-ctx-help-label">' + (isEnglish() ? 'Replay place tips' : 'إعادة شروحات الأماكن') + '</span>';
+    btn.addEventListener('click', () => {
+      resetAll();
+      hide();
+      if (typeof showToast === 'function') {
+        showToast(isEnglish() ? 'Place tips reset — they will appear as you visit each screen.' : 'تمت إعادة تفعيل شروحات الأماكن — ستظهر عند دخول كل قسم.', 'success');
+      }
+      setTimeout(() => onEnterPlace('settings'), 180);
+    });
+    host.insertBefore(btn, host.firstChild);
+  }
+
+  function monitorRideSafety() {
+    try {
+      if (activePlace && (hasBlockingModal() || (typeof state !== 'undefined' && state && state.ride && state.ride.simulating))) {
+        hide();
+        return;
+      }
+      if (hasSeenPlace('ride_reroute') || isSkippedAll()) {
+        if (activePlace === 'ride_reroute') hide();
+        return;
+      }
+      const inRide = (typeof state !== 'undefined' && state && state.ride && state.ride.active) ||
+        (document.body && document.body.classList && document.body.classList.contains('ride-fullscreen'));
+      if (!inRide) {
+        if (activePlace === 'ride_reroute') hide();
+        return;
+      }
+      if (isSafeToShow('ride_reroute')) {
+        if (activePlace !== 'ride_reroute') onEnterPlace('ride_reroute');
+      } else if (activePlace === 'ride_reroute') {
+        // Hide safely if rider starts moving so we never distract while riding
+        hide();
+      }
+    } catch (_) {}
+  }
+
+  window.__madarContextHelp = {
+    SKIP_ALL_KEY: SKIP_ALL_KEY,
+    SEEN_PREFIX: SEEN_PREFIX,
+    PLACES: PLACES,
+    isSkippedAll: isSkippedAll,
+    hasSeenPlace: hasSeenPlace,
+    markPlaceSeen: markPlaceSeen,
+    skipAll: skipAll,
+    resetAll: resetAll,
+    isSafeToShow: isSafeToShow,
+    onEnterPlace: onEnterPlace,
+    hide: hide,
     refreshLang: refreshLang,
-    maybeAutoShow: maybeAutoShow,
-    injectReplayButton: injectReplayButton
+    injectReplayButton: injectReplayButton,
+    monitorRideSafety: monitorRideSafety
   };
 
   function boot() {
     injectReplayButton();
-    setTimeout(maybeAutoShow, 650);
+    // Initial clean open: show ONLY Home contextual explanation (NO 6-screen startup tour)
+    setTimeout(() => {
+      injectReplayButton();
+      onEnterPlace('home');
+    }, 650);
+    if (!lastRideCheckTimer && typeof setInterval === 'function') {
+      lastRideCheckTimer = setInterval(monitorRideSafety, 1200);
+    }
   }
 
   if (document.readyState === 'loading') {
@@ -11232,16 +11341,7 @@ ${trkpts}
   } else {
     boot();
   }
-  document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') {
-      injectReplayButton();
-      if (!hasSeen() && (!overlayEl || overlayEl.classList.contains('hidden'))) {
-        maybeAutoShow();
-      }
-    }
-  });
 })();
 </script>
-
 </body>
 </html>
