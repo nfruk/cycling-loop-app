@@ -1,5 +1,5 @@
 // Madar Web service worker: network-first for page (never trap on stale version), cache-first for static shell assets
-const CACHE='madar-web-beta-v37';
+const CACHE='madar-web-beta-v38';
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(CACHE).then(c=>c.addAll(['./','./index.html','./manifest.webmanifest','./icon.svg']).catch(()=>{})));});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(ks=>Promise.all(ks.filter(k=>k.startsWith('madar-web-beta-')&&k!==CACHE).map(k=>caches.delete(k)))).then(()=>self.clients.claim()));});
 self.addEventListener('fetch',e=>{
