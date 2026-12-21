@@ -1110,6 +1110,7 @@
 
         <!-- Start Ride Inside App Button -->
         <div id="start-ride-actions" class="hidden space-y-2 pt-2 border-t border-slate-800">
+          <div id="route-surface-summary" class="hidden text-[11px] font-bold rounded-xl px-3 py-2 border"></div>
           <button id="btn-start-ride" type="button" class="w-full py-3.5 px-4 rounded-xl bg-sky-500 hover:bg-sky-400 active:scale-[0.99] text-slate-950 font-extrabold text-base shadow-lg shadow-sky-500/25 flex items-center justify-center gap-2 transition cursor-pointer">
             <i data-lucide="navigation" class="w-5 h-5 fill-current"></i>
             <span>ابدأ الرحلة على الخريطة 3D</span>
@@ -1437,12 +1438,62 @@
             <button id="btn-reroute-ride" type="button" title="إعادة بناء مسار عشوائي للعودة للبداية" class="liquid-glass-orb h-14 w-14 rounded-full text-sky-300 flex items-center justify-center shrink-0 cursor-pointer">
               <i data-lucide="shuffle" class="w-5 h-5"></i>
             </button>
+            <button id="btn-road-report" type="button" title="بلاغ عن هذا الجزء من الطريق" aria-label="بلاغ عن هذا الجزء من الطريق" class="liquid-glass-orb h-14 w-14 rounded-full text-amber-300 flex items-center justify-center shrink-0 cursor-pointer">
+              <i data-lucide="triangle-alert" class="w-5 h-5"></i>
+            </button>
             <button id="btn-finish-ride" type="button" class="flex-1 h-14 rounded-full bg-gradient-to-r from-rose-500 via-pink-600 to-rose-600 hover:brightness-110 border border-white/35 text-white font-black text-sm sm:text-base flex items-center justify-center gap-2 shadow-[0_8px_28px_rgba(244,63,94,0.55),inset_0_1.5px_1px_rgba(255,255,255,0.45)] transition active:scale-95 cursor-pointer">
               <span class="w-3.5 h-3.5 rounded-[4px] bg-white shadow shrink-0"></span>
               <span>إنهاء الرحلة</span>
             </button>
           </div>
         </div>
+
+  <!-- Road segment report (8.6.39): compact sheet, map stays visible -->
+  <div id="road-report-modal" class="hidden fixed inset-0 z-[10030] pointer-events-none flex items-end justify-center">
+    <div id="road-report-sheet" data-collapsed="false" style="max-height:28vh" class="liquid-glass-card pointer-events-auto rounded-t-[22px] max-w-md w-full px-3 pt-2 pb-3 space-y-1.5 text-white overflow-hidden shadow-2xl" role="dialog" aria-modal="false" aria-labelledby="road-report-title">
+      <div class="flex items-center justify-between gap-2">
+        <h3 id="road-report-title" class="text-sm font-black truncate">بلاغ عن هذا الجزء من الطريق</h3>
+        <span class="flex items-center gap-1.5 shrink-0">
+          <button id="btn-road-report-collapse" type="button" aria-expanded="true" class="text-[11px] font-black text-amber-200 px-2.5 py-1 rounded-lg bg-amber-500/20 border border-amber-400/40 cursor-pointer">تصغير ⌄</button>
+          <button id="btn-close-road-report" type="button" class="text-[11px] text-white/75 hover:text-white px-2.5 py-1 rounded-lg bg-white/10 cursor-pointer">إغلاق</button>
+        </span>
+      </div>
+      <p id="road-report-pick-note" class="text-[11px] leading-snug font-black text-sky-200 bg-sky-500/15 border border-sky-400/40 rounded-lg px-2 py-1.5">👆 اضغط على جزء المسار — الدائرة الحمراء هي الجزء المبلّغ فقط.</p>
+      <p id="road-report-segment-note" class="hidden"></p>
+      <div id="road-report-body" class="space-y-1.5">
+        <div id="road-report-types" class="flex gap-1.5 overflow-x-auto pb-0.5" style="scrollbar-width:none">
+          <button type="button" data-report-type="unpaved" class="road-report-type shrink-0 whitespace-nowrap py-1.5 px-2.5 rounded-lg bg-white/10 border border-white/15 text-[11px] font-black cursor-pointer">طريق ترابي</button>
+          <button type="button" data-report-type="forbidden" class="road-report-type shrink-0 whitespace-nowrap py-1.5 px-2.5 rounded-lg bg-white/10 border border-white/15 text-[11px] font-black cursor-pointer">ممنوع / خاص</button>
+          <button type="button" data-report-type="wrong" class="road-report-type shrink-0 whitespace-nowrap py-1.5 px-2.5 rounded-lg bg-white/10 border border-white/15 text-[11px] font-black cursor-pointer">غير صحيح / غير موجود</button>
+          <button type="button" data-report-type="closed" class="road-report-type shrink-0 whitespace-nowrap py-1.5 px-2.5 rounded-lg bg-white/10 border border-white/15 text-[11px] font-black cursor-pointer">طريق مغلق</button>
+          <button type="button" data-report-type="dangerous" class="road-report-type shrink-0 whitespace-nowrap py-1.5 px-2.5 rounded-lg bg-white/10 border border-white/15 text-[11px] font-black cursor-pointer">خطير / غير مناسب للدراجة</button>
+        </div>
+        <label class="flex items-center gap-2 text-[11px] font-black">
+          <span class="shrink-0">طول الجزء</span>
+          <input id="road-report-length" type="range" min="50" max="500" step="50" value="200" class="flex-1 min-w-0" />
+          <span id="road-report-length-val" class="shrink-0 w-12 text-center">200 م</span>
+        </label>
+        <p id="road-report-status" class="hidden text-[11px] font-bold rounded-lg px-2 py-1.5 border"></p>
+        <div class="flex gap-1.5">
+          <button id="btn-road-report-use-suggested" type="button" class="shrink-0 py-2 px-2 rounded-lg bg-white/10 border border-white/20 text-white font-black text-[11px] cursor-pointer">الاقتراح الحالي هو المقصود</button>
+          <button id="btn-confirm-road-report" type="button" disabled class="flex-1 py-2 px-2 rounded-lg bg-amber-400 hover:bg-amber-300 disabled:opacity-40 disabled:cursor-not-allowed text-slate-950 font-black text-xs cursor-pointer">هذا هو الجزء — تأكيد البلاغ</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Owner road-report map view banner (8.6.38) -->
+  <div id="road-report-view-banner" class="hidden fixed top-3 inset-x-3 z-[10025] max-w-md mx-auto bg-slate-950/92 border border-amber-400/50 rounded-2xl px-3 py-2.5 text-white shadow-2xl">
+    <div class="flex items-center justify-between gap-2">
+      <span id="road-report-view-text" class="text-xs font-black leading-relaxed"></span>
+      <button id="btn-close-road-report-view" type="button" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/20 text-[11px] font-black cursor-pointer">إغلاق العرض</button>
+    </div>
+    <div class="flex gap-1.5 mt-2">
+      <button id="btn-rr-banner-approve" type="button" class="flex-1 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[11px] font-black cursor-pointer">اعتماد</button>
+      <button id="btn-rr-banner-reject" type="button" class="flex-1 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[11px] font-black cursor-pointer">رفض</button>
+      <button id="btn-rr-banner-delete" type="button" class="flex-1 py-1.5 rounded-lg bg-red-600/25 border border-red-400/50 text-red-200 text-[11px] font-black cursor-pointer">حذف البلاغ</button>
+    </div>
+  </div>
 
   <!-- Madar Community & Friends Modal -->
   <div id="friends-modal" class="hidden fixed inset-0 z-[10001] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
@@ -1779,6 +1830,16 @@
               <input id="adm-chk-notify-new-account" type="checkbox" checked class="w-4 h-4 accent-emerald-400 cursor-pointer" />
             </label>
             <div id="adm-new-account-status" class="text-[10px] text-white/55"></div>
+          </div>
+
+          <!-- Owner Road Reports review (8.6.37-beta) -->
+          <div id="adm-road-reports-section" class="bg-slate-950/75 border border-amber-400/40 rounded-2xl p-3 space-y-2">
+            <div class="flex items-center justify-between">
+              <span class="text-xs font-black text-amber-300">⚠️ بلاغات الطريق <span id="adm-road-reports-badge" class="hidden mr-1 px-1.5 py-0.5 rounded-full bg-rose-600 text-white text-[9px] font-black">0</span></span>
+              <button id="btn-adm-road-reports-refresh" type="button" class="px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 text-amber-200 border border-amber-400/30 text-[10px] font-bold cursor-pointer">تحديث البلاغات</button>
+            </div>
+            <div id="adm-road-reports-note" class="text-[10px] text-white/60">البلاغات الجديدة بانتظار مراجعتك، ولا تؤثر على مسارات الجميع إلا بعد اعتمادك. اعرض البلاغ على الخريطة لترى الخط المؤشر عليه بالدائرة قبل القرار.</div>
+            <div id="adm-road-reports-list" class="space-y-1.5 max-h-64 overflow-y-auto"></div>
           </div>
 
           <!-- Owner Ride Feedbacks Section (v7.3 / v7.4) -->
@@ -2622,6 +2683,7 @@
             if (state.ride.active && ev && ev.originalEvent) state.ride.followMap = false;
           });
           mbMap.on('click', (e) => {
+            if (window.__madarRoadReportPicking && typeof window.__madarPickRoadReportPoint === 'function') { window.__madarPickRoadReportPoint(e.lngLat.lat, e.lngLat.lng); return; }
             if (state.ride.active) return;
             updateStartPoint(e.lngLat.lat, e.lngLat.lng, 'نقطة محددة على الخريطة');
             if (typeof showToast === 'function') showToast('تم تحديث نقطة البداية والنهاية', 'success');
@@ -2662,6 +2724,7 @@
               mbStartMarker = new sdk.Marker({ element: sEl }).setLngLat([state.startLng, state.startLat]).addTo(mbMap);
             }
             syncMapboxRoute();
+            try { if (window.__madarRoadReports && window.__madarRoadReports.redrawCurrent) window.__madarRoadReports.redrawCurrent(); } catch (_) {}
           });
           mbMap.on('error', () => {
             if (activeMode === 'ofm' && !window._ofmStyleLoaded && typeof window.AndroidBleBridge === 'undefined') {
@@ -3218,6 +3281,7 @@
     window.setStartPoint = updateStartPoint;
 
     map.on('click', (e) => {
+      if (window.__madarRoadReportPicking && typeof window.__madarPickRoadReportPoint === 'function') { window.__madarPickRoadReportPoint(e.latlng.lat, e.latlng.lng); return; }
       if (state.ride.active) return;
       updateStartPoint(e.latlng.lat, e.latlng.lng, 'نقطة محددة على الخريطة');
       showToast('تم تحديث نقطة البداية والنهاية', 'success');
@@ -3680,6 +3744,749 @@
     }
 
 
+
+    // --- ROAD SEGMENT REPORTS + SURFACE (8.6.39) ---
+    // 8.6.37: reports are PENDING owner review. The reporter keeps an
+    // immediate personal avoidance on their own device; a report only
+    // affects everyone after the owner approves it in the owner panel.
+    // The exact segment is drawn thick + circled + end-marked so an
+    // asphalt line is never cancelled by mistake.
+    // A report is a short polyline segment, never the whole route. Local
+    // reports always apply on this device; Firestore sync is best-effort
+    // under existing rules and is only claimed after an OK response.
+    const MADAR_ROAD_REPORTS_KEY = 'madar_road_reports_v1';
+    let madarRoadReportDraft = null;
+    let madarRoadReportLayer = null;
+    let madarRoadReportResumePreview = false;
+    let madarRoadReportPicking = false;
+    let madarRoadReportChosen = false;
+    let madarRoadReportAnchor = null;
+    let madarRoadReportViewId = null;
+    let madarRoadReportCurrentDraw = null;
+    let madarMbReportMarkers = [];
+    let madarRoadReportCollapsed = false;
+    let madarRoadReportLastFit = null;
+    function madarRoadLang() {
+      try { const v = localStorage.getItem('madar_lang'); if (v === 'en' || v === 'ar') return v; } catch (_) {}
+      return (navigator.language || '').toLowerCase().startsWith('en') ? 'en' : 'ar';
+    }
+    function madarCurrentUsername() {
+      try { return (typeof friendState !== 'undefined' && friendState.user && friendState.user.username) ? String(friendState.user.username) : ''; }
+      catch (_) { return ''; }
+    }
+    function normalizeMadarRoadReport(r) {
+      if (!r || typeof r !== 'object') return r;
+      const out = Object.assign({}, r);
+      if (!out.status) out.status = 'pending'; // legacy 8.6.36 local reports await review too
+      if (typeof out.mine !== 'boolean') out.mine = true; // created on this device
+      return out;
+    }
+    function loadMadarRoadReports() {
+      try { const v = JSON.parse(localStorage.getItem(MADAR_ROAD_REPORTS_KEY) || '[]'); return Array.isArray(v) ? v.map(normalizeMadarRoadReport) : []; }
+      catch (_) { return []; }
+    }
+    function saveMadarRoadReports(list) {
+      try { localStorage.setItem(MADAR_ROAD_REPORTS_KEY, JSON.stringify((list || []).slice(0, 200))); } catch (_) {}
+    }
+    function madarRoadReportApplies(r, nowMs) {
+      if (!r || !Array.isArray(r.segment) || r.segment.length < 2) return false;
+      const now = Number(nowMs || Date.now());
+      if (Number(r.expiresAtMs || 0) > 0 && Number(r.expiresAtMs) <= now) return false;
+      const st = r.status || 'pending';
+      if (st === 'rejected') return false;
+      if (st === 'approved') return true; // owner-approved: applies to everyone
+      // pending: personal avoidance for the reporter only, never global
+      return r.mine !== false;
+    }
+    function activeMadarRoadReports(nowMs) {
+      return loadMadarRoadReports().filter(r => madarRoadReportApplies(r, nowMs));
+    }
+    function classifyMadarSurface(tags) {
+      const t = tags || {};
+      const surface = String(t.surface || '').toLowerCase();
+      const tracktype = String(t.tracktype || '').toLowerCase();
+      const highway = String(t.highway || '').toLowerCase();
+      if (/^(paved|asphalt|concrete|concrete:plates|concrete:lanes|paving_stones|sett|cobblestone|metal|wood)$/.test(surface)) return 'paved';
+      if (/^(unpaved|dirt|earth|ground|sand|gravel|fine_gravel|compacted|grass|mud|pebblestone|grass_paver)$/.test(surface)) return 'unpaved';
+      if (/^grade[2-5]$/.test(tracktype)) return 'unpaved';
+      if (tracktype === 'grade1') return 'paved';
+      if (highway === 'track' || highway === 'path' || highway === 'bridleway') return 'unpaved';
+      if (/^(motorway|trunk|primary|secondary|tertiary|unclassified|residential|living_street|service|cycleway)(_link)?$/.test(highway)) return 'unknown';
+      return 'unknown';
+    }
+    function routeSurfaceStats(route) {
+      if (route && route._surfaceStats) return route._surfaceStats;
+      const d = Number(route && route.distance || 0);
+      return { pavedM: 0, unpavedM: 0, unknownM: d, totalM: d, known: false, engine: (route && route._engine) || 'osrm-unknown' };
+    }
+    function madarPointSegDistM(p, a, b) {
+      const lat0 = (a[0] + b[0]) / 2 * Math.PI / 180;
+      const xy = q => [q[1] * 111320 * Math.cos(lat0), q[0] * 110540];
+      const P = xy(p), A = xy(a), B = xy(b);
+      const dx = B[0] - A[0], dy = B[1] - A[1];
+      const len2 = dx * dx + dy * dy;
+      let t = len2 ? ((P[0] - A[0]) * dx + (P[1] - A[1]) * dy) / len2 : 0;
+      t = Math.max(0, Math.min(1, t));
+      return Math.hypot(P[0] - (A[0] + t * dx), P[1] - (A[1] + t * dy));
+    }
+    function madarDistToPolylineM(p, line) {
+      let best = Infinity;
+      for (let i = 0; i < line.length - 1; i++) best = Math.min(best, madarPointSegDistM(p, line[i], line[i + 1]));
+      return best;
+    }
+    function roadReportPenaltyForRoute(route, reportsOpt, nowMs) {
+      const coords = ((route && route.geometry && route.geometry.coordinates) || []).map(c => [c[1], c[0]]);
+      const reports = reportsOpt || activeMadarRoadReports(nowMs);
+      let penalty = 0; const hits = [];
+      if (coords.length < 2 || !reports.length) return { penalty: 0, hits };
+      for (const r of reports) {
+        if (!madarRoadReportApplies(r, nowMs)) continue;
+        if (r.type === 'unpaved' && !state.avoidUnpaved) continue;
+        let overlapM = 0;
+        for (let i = 0; i < coords.length - 1; i++) {
+          const a = coords[i], b = coords[i + 1];
+          const segM = haversineKm(a[0], a[1], b[0], b[1]) * 1000;
+          if (!segM) continue;
+          const mid = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+          // Sample long subsegments so a short reported segment is matched
+          // geometrically, while a far-away route gets no penalty at all.
+          const samples = Math.max(1, Math.min(20, Math.ceil(segM / 25)));
+          let near = 0;
+          for (let k = 0; k < samples; k++) {
+            const f = (k + 0.5) / samples;
+            const q = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f];
+            if (madarDistToPolylineM(q, r.segment) <= 40) near++;
+          }
+          overlapM += segM * near / samples;
+        }
+        if (overlapM >= 15) {
+          const strong = r.type !== 'unpaved';
+          const p = (strong ? 6000 : 3000) + overlapM * 25;
+          penalty += p; hits.push({ id: r.id, type: r.type, overlapM: Math.round(overlapM), penalty: Math.round(p) });
+        }
+      }
+      return { penalty, hits };
+    }
+    function extractMadarReportSegment(lengthM, anchorOpt) {
+      const coords = state.currentRoute && Array.isArray(state.currentRoute.coords) ? state.currentRoute.coords : [];
+      if (coords.length < 2) return null;
+      let anchor = anchorOpt || madarRoadReportAnchor || ((state.ride && state.ride.lastPos) ? state.ride.lastPos : null);
+      if (!anchor) { try { const c = map.getCenter(); anchor = [c.lat, c.lng]; } catch (_) { anchor = [state.startLat, state.startLng]; } }
+      const cum = [0];
+      for (let i = 1; i < coords.length; i++) cum.push(cum[i - 1] + haversineKm(coords[i-1][0], coords[i-1][1], coords[i][0], coords[i][1]) * 1000);
+      // nearest point ON the route line (not just a vertex), so a tap
+      // anywhere along the line moves the circle exactly there
+      let bestD = Infinity, centerM = 0, centerPt = coords[0];
+      for (let i = 0; i < coords.length - 1; i++) {
+        const a = coords[i], b = coords[i + 1];
+        const lat0 = (a[0] + b[0]) / 2 * Math.PI / 180;
+        const xy = q => [q[1] * 111320 * Math.cos(lat0), q[0] * 110540];
+        const P = xy(anchor), A = xy(a), B = xy(b);
+        const dx = B[0] - A[0], dy = B[1] - A[1];
+        const len2 = dx * dx + dy * dy;
+        let t = len2 ? ((P[0] - A[0]) * dx + (P[1] - A[1]) * dy) / len2 : 0;
+        t = Math.max(0, Math.min(1, t));
+        const proj = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        const d = Math.hypot(P[0] - (A[0] + t * dx), P[1] - (A[1] + t * dy));
+        if (d < bestD) { bestD = d; centerPt = proj; centerM = cum[i] + t * (cum[i + 1] - cum[i]); }
+      }
+      const wanted = Math.max(50, Math.min(500, Number(lengthM || 200)));
+      const fromM = Math.max(0, centerM - wanted / 2), toM = Math.min(cum[cum.length - 1], centerM + wanted / 2);
+      const pointAt = (m) => {
+        for (let i = 1; i < coords.length; i++) if (m <= cum[i]) {
+          const span = Math.max(1, cum[i] - cum[i-1]), f = (m - cum[i-1]) / span;
+          return [coords[i-1][0] + (coords[i][0] - coords[i-1][0]) * f, coords[i-1][1] + (coords[i][1] - coords[i-1][1]) * f];
+        }
+        return coords[coords.length - 1];
+      };
+      const segment = [pointAt(fromM)];
+      coords.forEach((c, i) => { if (cum[i] > fromM && cum[i] < toM) segment.push([c[0], c[1]]); });
+      segment.push(pointAt(toM));
+      const sampled = segment.length <= 25 ? segment : segment.filter((_, i) => i === 0 || i === segment.length - 1 || i % Math.ceil(segment.length / 23) === 0);
+      return { segment: sampled, lengthM: Math.max(1, Math.round(toM - fromM)), anchor: [anchor[0], anchor[1]], center: centerPt, distToRouteM: Math.round(bestD) };
+    }
+    let madarRoadReportDrawnParts = [];
+    function madarSegmentCenter(segment) {
+      if (!segment || !segment.length) return null;
+      return segment[Math.floor(segment.length / 2)];
+    }
+    function madarSegmentLengthM(segment) {
+      let m = 0;
+      for (let i = 1; i < (segment || []).length; i++) m += haversineKm(segment[i-1][0], segment[i-1][1], segment[i][0], segment[i][1]) * 1000;
+      return m;
+    }
+    // Draw the EXACT reported segment: thick highlighted line over the
+    // route + a circle around the report point + start/end markers, so
+    // the owner/reporter can see precisely which line is meant.
+    function clearMbReportDraw() {
+      try { madarMbReportMarkers.forEach(m => { try { m.remove(); } catch (_) {} }); } catch (_) {}
+      madarMbReportMarkers = [];
+      try {
+        if (typeof mbMap !== 'undefined' && mbMap && mbMap.isStyleLoaded && mbMap.isStyleLoaded()) {
+          ['madar-rr-line','madar-rr-circle-fill','madar-rr-circle-line'].forEach(id => { if (mbMap.getLayer(id)) mbMap.removeLayer(id); });
+          ['madar-rr-line-src','madar-rr-circle-src'].forEach(id => { if (mbMap.getSource(id)) mbMap.removeSource(id); });
+        }
+      } catch (_) {}
+    }
+    function drawMbReportSegment(segment, center) {
+      // OpenFreeMap/MapLibre is the VISIBLE map; Leaflet sits hidden under
+      // it, so the circled segment must be drawn here too or Ryan sees
+      // nothing (8.6.37 bug).
+      try {
+        if (typeof mbMap === 'undefined' || !mbMap) return false;
+        if (!mbMap.isStyleLoaded || !mbMap.isStyleLoaded()) {
+          setTimeout(() => { if (madarRoadReportCurrentDraw) drawMadarReportSegment(madarRoadReportCurrentDraw.segment, madarRoadReportCurrentDraw.center); }, 700);
+          return false;
+        }
+        clearMbReportDraw();
+        const sdk = (typeof mbEngineType !== 'undefined' && mbEngineType === 'ofm') ? window.maplibregl : (window.mapboxgl || window.maplibregl);
+        const lenM = madarSegmentLengthM(segment);
+        const radiusM = Math.max(50, lenM / 2);
+        const circlePts = [];
+        for (let i = 0; i <= 48; i++) {
+          const ang = i / 48 * 2 * Math.PI;
+          circlePts.push([center[1] + (radiusM * Math.cos(ang)) / (111320 * Math.cos(center[0] * Math.PI / 180)), center[0] + (radiusM * Math.sin(ang)) / 110540]);
+        }
+        mbMap.addSource('madar-rr-circle-src', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'Polygon', coordinates: [circlePts] } } });
+        mbMap.addLayer({ id: 'madar-rr-circle-fill', type: 'fill', source: 'madar-rr-circle-src', paint: { 'fill-color': '#ef4444', 'fill-opacity': 0.14 } });
+        mbMap.addLayer({ id: 'madar-rr-circle-line', type: 'line', source: 'madar-rr-circle-src', paint: { 'line-color': '#ef4444', 'line-width': 3 } });
+        madarRoadReportDrawnParts.push('mb-circle');
+        mbMap.addSource('madar-rr-line-src', { type: 'geojson', data: { type: 'Feature', geometry: { type: 'LineString', coordinates: segment.map(c => [c[1], c[0]]) } } });
+        mbMap.addLayer({ id: 'madar-rr-line', type: 'line', source: 'madar-rr-line-src', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#f59e0b', 'line-width': 13, 'line-opacity': 0.95 } });
+        madarRoadReportDrawnParts.push('mb-line');
+        if (sdk && sdk.Marker) {
+          const mk = (pt, bg, size, draggable) => {
+            const el = document.createElement('div');
+            el.style.cssText = `width:${size}px;height:${size}px;border-radius:50%;background:${bg};border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.65);cursor:${draggable ? 'grab' : 'default'};`;
+            const m = new sdk.Marker({ element: el, draggable: !!draggable }).setLngLat([pt[1], pt[0]]).addTo(mbMap);
+            if (draggable) m.on('dragend', () => { const ll = m.getLngLat(); pickMadarReportPoint(ll.lat, ll.lng); });
+            madarMbReportMarkers.push(m);
+            return m;
+          };
+          mk(segment[0], '#22c55e', 16, false); madarRoadReportDrawnParts.push('mb-start');
+          mk(segment[segment.length - 1], '#ef4444', 16, false); madarRoadReportDrawnParts.push('mb-end');
+          mk(center, '#f59e0b', 20, madarRoadReportPicking); madarRoadReportDrawnParts.push('mb-center');
+        }
+        return true;
+      } catch (_) { return false; }
+    }
+
+    function madarRoadReportPanelHeightPx() {
+      const sheet = document.getElementById('road-report-sheet');
+      const modal = document.getElementById('road-report-modal');
+      if (!sheet || !modal || modal.classList.contains('hidden')) return 0;
+      const h = Number(sheet.offsetHeight || 0);
+      if (h > 0) return h;
+      return Math.round((window.innerHeight || 700) * (madarRoadReportCollapsed ? 0.12 : 0.28));
+    }
+    function fitMadarReportSegmentInView(segment, centerOpt) {
+      if (!segment || segment.length < 2) return false;
+      const center = centerOpt || madarSegmentCenter(segment);
+      const lenM = madarSegmentLengthM(segment);
+      const radiusM = Math.max(60, lenM / 2 + 30);
+      const dLat = radiusM / 110540;
+      const dLng = radiusM / (111320 * Math.max(0.2, Math.cos(center[0] * Math.PI / 180)));
+      const lats = segment.map(c => c[0]).concat([center[0] - dLat, center[0] + dLat]);
+      const lngs = segment.map(c => c[1]).concat([center[1] - dLng, center[1] + dLng]);
+      const panelH = madarRoadReportPanelHeightPx();
+      const bottomPad = panelH + 28; // segment sits ABOVE the sheet, never under it
+      madarRoadReportLastFit = { bottomPad, panelH, collapsed: madarRoadReportCollapsed, center: center.slice() };
+      try {
+        if (typeof mbMap !== 'undefined' && mbMap && mbMap.fitBounds) {
+          mbMap.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]],
+            { padding: { top: 110, bottom: bottomPad, left: 36, right: 36 }, maxZoom: 17, duration: 350 });
+        }
+      } catch (_) {}
+      try {
+        if (typeof map !== 'undefined' && map && map.fitBounds && typeof L !== 'undefined' && L.latLngBounds) {
+          map.fitBounds(L.latLngBounds([[Math.min(...lats), Math.min(...lngs)], [Math.max(...lats), Math.max(...lngs)]]),
+            { paddingTopLeft: [36, 110], paddingBottomRight: [36, bottomPad], maxZoom: 17, animate: true });
+        }
+      } catch (_) {}
+      return true;
+    }
+    function setMadarRoadReportCollapsed(collapsed) {
+      madarRoadReportCollapsed = !!collapsed;
+      const sheet = document.getElementById('road-report-sheet');
+      const body = document.getElementById('road-report-body');
+      const btn = document.getElementById('btn-road-report-collapse');
+      const en = madarRoadLang() === 'en';
+      if (sheet) {
+        sheet.dataset.collapsed = madarRoadReportCollapsed ? 'true' : 'false';
+        sheet.style.maxHeight = madarRoadReportCollapsed ? '13vh' : '28vh';
+      }
+      if (body) body.classList.toggle('hidden', madarRoadReportCollapsed);
+      if (btn) {
+        btn.textContent = madarRoadReportCollapsed ? (en ? 'Expand ⌃' : 'توسيع ⌃') : (en ? 'Collapse ⌄' : 'تصغير ⌄');
+        btn.setAttribute('aria-expanded', madarRoadReportCollapsed ? 'false' : 'true');
+      }
+      // selection/type/length live in state + DOM inputs, untouched by collapse;
+      // re-frame so the circled part is in the visible area above the sheet
+      if (madarRoadReportCurrentDraw) {
+        setTimeout(() => { if (madarRoadReportCurrentDraw) fitMadarReportSegmentInView(madarRoadReportCurrentDraw.segment, madarRoadReportCurrentDraw.center); }, 60);
+      }
+      return madarRoadReportCollapsed;
+    }
+    function drawMadarReportSegment(segment, centerOpt) {
+      madarRoadReportDrawnParts = [];
+      madarRoadReportCurrentDraw = (segment && segment.length >= 2) ? { segment, center: centerOpt || madarSegmentCenter(segment) } : null;
+      try {
+        if (madarRoadReportLayer) { map.removeLayer(madarRoadReportLayer); madarRoadReportLayer = null; }
+        if (!segment || segment.length < 2) { clearMbReportDraw(); return []; }
+        const center = centerOpt || madarSegmentCenter(segment);
+        if (typeof L !== 'undefined') {
+          const lenM = madarSegmentLengthM(segment);
+          const parts = [];
+          const line = L.polyline(segment, { color: '#f59e0b', weight: 13, opacity: 0.95, lineCap: 'round' });
+          parts.push(line); madarRoadReportDrawnParts.push('line');
+          if (center && typeof L.circle === 'function') {
+            parts.push(L.circle(center, { radius: Math.max(50, lenM / 2), color: '#ef4444', weight: 3, fillColor: '#ef4444', fillOpacity: 0.12 }));
+            madarRoadReportDrawnParts.push('circle');
+          }
+          if (typeof L.circleMarker === 'function') {
+            parts.push(L.circleMarker(segment[0], { radius: 8, color: '#ffffff', weight: 3, fillColor: '#22c55e', fillOpacity: 1 }));
+            madarRoadReportDrawnParts.push('start');
+            parts.push(L.circleMarker(segment[segment.length - 1], { radius: 8, color: '#ffffff', weight: 3, fillColor: '#ef4444', fillOpacity: 1 }));
+            madarRoadReportDrawnParts.push('end');
+          }
+          if (center && L.marker && L.divIcon) {
+            const icon = L.divIcon({ className: 'madar-rr-center-icon', html: '<div style="width:20px;height:20px;border-radius:50%;background:#f59e0b;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.65)"></div>', iconSize: [20, 20], iconAnchor: [10, 10] });
+            const cm = L.marker(center, { icon, draggable: !!madarRoadReportPicking });
+            if (cm.on) cm.on('dragend', () => { const ll = cm.getLatLng(); pickMadarReportPoint(ll.lat, ll.lng); });
+            parts.push(cm); madarRoadReportDrawnParts.push('center');
+          }
+          madarRoadReportLayer = (typeof L.layerGroup === 'function') ? L.layerGroup(parts) : line;
+          madarRoadReportLayer.addTo(map);
+          if (line.bringToFront) line.bringToFront();
+        }
+        drawMbReportSegment(segment, center);
+      } catch (_) {}
+      return madarRoadReportDrawnParts.slice();
+    }
+    function pickMadarReportPoint(lat, lng) {
+      if (!madarRoadReportPicking) return false;
+      const en = madarRoadLang() === 'en';
+      const lenEl = document.getElementById('road-report-length');
+      const len = lenEl ? Number(lenEl.value || 200) : 200;
+      const ex = extractMadarReportSegment(len, [Number(lat), Number(lng)]);
+      if (!ex) return false;
+      if (ex.distToRouteM > 150) {
+        const note = document.getElementById('road-report-pick-note');
+        if (note) note.textContent = en
+          ? `That tap is ${ex.distToRouteM} m from the route line — tap ON the route line itself.`
+          : `ضغطتك بعيدة ${ex.distToRouteM} م عن خط المسار — اضغط على خط المسار نفسه.`;
+        showToast(en ? 'Tap on the route line itself' : 'اضغط على خط المسار نفسه', 'info');
+        refreshMadarReportDraft(); // redraw previous/suggested circle
+        return false;
+      }
+      madarRoadReportAnchor = ex.center;
+      madarRoadReportChosen = true;
+      refreshMadarReportDraft();
+      const note = document.getElementById('road-report-pick-note');
+      if (note) note.textContent = en
+        ? '✅ Circled part selected — adjust type/length, then confirm.'
+        : '✅ اخترت الجزء داخل الدائرة — عدّل النوع/الطول ثم أكّد.';
+      fitMadarReportSegmentInView(madarRoadReportDraft.segment, madarRoadReportDraft.center);
+      return true;
+    }
+    window.__madarPickRoadReportPoint = pickMadarReportPoint;
+    function refreshMadarReportDraft() {
+      const lenEl = document.getElementById('road-report-length');
+      const len = lenEl ? Number(lenEl.value || 200) : 200;
+      const val = document.getElementById('road-report-length-val');
+      const en = madarRoadLang() === 'en';
+      if (val) val.textContent = en ? `${len} m` : `${len} م`;
+      const ex = extractMadarReportSegment(len);
+      if (!ex) return false;
+      madarRoadReportDraft = Object.assign({}, madarRoadReportDraft || { type: 'unpaved' }, ex);
+      drawMadarReportSegment(ex.segment, ex.center);
+      const note = document.getElementById('road-report-segment-note');
+      if (note) note.textContent = en ? `${ex.lengthM} m segment only` : `جزء ${ex.lengthM} م فقط`;
+      const confirmBtn = document.getElementById('btn-confirm-road-report');
+      if (confirmBtn) confirmBtn.disabled = !madarRoadReportChosen;
+      return true;
+    }
+    function paintMadarReportTypes() {
+      document.querySelectorAll('.road-report-type').forEach(btn => {
+        const on = madarRoadReportDraft && btn.dataset.reportType === madarRoadReportDraft.type;
+        btn.className = 'road-report-type shrink-0 whitespace-nowrap py-1.5 px-2.5 rounded-lg border text-[11px] font-black cursor-pointer ' +
+          (on ? 'bg-amber-400 text-slate-950 border-amber-200' : 'bg-white/10 text-white border-white/15');
+      });
+    }
+    function closeMadarRoadReport() {
+      madarRoadReportPicking = false; window.__madarRoadReportPicking = false;
+      madarRoadReportChosen = false; madarRoadReportAnchor = null;
+      document.getElementById('road-report-modal')?.classList.add('hidden');
+      drawMadarReportSegment(null);
+      if (madarRoadReportResumePreview && state.ride && state.ride.simulating) state.ride.paused = false;
+      madarRoadReportResumePreview = false;
+    }
+    function openMadarRoadReport() {
+      const en = madarRoadLang() === 'en';
+      if (!state.currentRoute || !state.currentRoute.coords || state.currentRoute.coords.length < 2) {
+        showToast(en ? 'Generate a route first' : 'ولّد مساراً أولاً', 'info'); return;
+      }
+      const speed = Number(state.ride && state.ride.currentSpeedKmh || 0);
+      if (state.ride && state.ride.active && !state.ride.simulating && !state.ride.paused && speed >= 3) {
+        showToast(en ? 'Stop somewhere safe first, then report this segment' : 'توقف في مكان آمن أولاً، ثم بلّغ عن هذا الجزء', 'info'); return;
+      }
+      madarRoadReportResumePreview = !!(state.ride && state.ride.simulating && !state.ride.paused);
+      if (madarRoadReportResumePreview) state.ride.paused = true;
+      madarRoadReportDraft = { type: 'unpaved' };
+      madarRoadReportPicking = true; window.__madarRoadReportPicking = true;
+      madarRoadReportChosen = false; madarRoadReportAnchor = null;
+      hideMadarRoadReportView();
+      const pickNote = document.getElementById('road-report-pick-note');
+      if (pickNote) pickNote.textContent = en
+        ? '👆 Tap the route part — the red circle is the reported part only.'
+        : '👆 اضغط على جزء المسار — الدائرة الحمراء هي الجزء المبلّغ فقط.';
+      const status = document.getElementById('road-report-status');
+      if (status) { status.classList.add('hidden'); status.textContent = ''; }
+      setMadarRoadReportCollapsed(false);
+      if (!refreshMadarReportDraft()) return;
+      paintMadarReportTypes();
+      document.getElementById('road-report-modal')?.classList.remove('hidden');
+      if (madarRoadReportDraft) setTimeout(() => fitMadarReportSegmentInView(madarRoadReportDraft.segment, madarRoadReportDraft.center), 80);
+    }
+    async function syncMadarRoadReport(report) {
+      try {
+        const base = (typeof MADAR_FS_BASE !== 'undefined' && MADAR_FS_BASE) ? MADAR_FS_BASE :
+          'https://firestore.googleapis.com/v1/projects/madar-ebb8d/databases/(default)/documents';
+        const headers = { 'Content-Type': 'application/json' };
+        try {
+          if (typeof getNativeFirebaseIdToken === 'function') {
+            const token = await getNativeFirebaseIdToken();
+            if (token) headers.Authorization = `Bearer ${token}`;
+          }
+        } catch (_) {}
+        const res = await fetch(`${base}/roadReports/${encodeURIComponent(report.id)}`, {
+          method: 'PATCH', headers,
+          body: JSON.stringify({ fields: {
+            type: { stringValue: report.type },
+            lengthM: { integerValue: String(report.lengthM) },
+            createdAtMs: { integerValue: String(report.createdAtMs) },
+            expiresAtMs: { integerValue: String(report.expiresAtMs || 0) },
+            username: { stringValue: report.username || '' },
+            status: { stringValue: report.status || 'pending' },
+            centerJson: { stringValue: JSON.stringify(report.center || madarSegmentCenter(report.segment)) },
+            segmentJson: { stringValue: JSON.stringify(report.segment) },
+            source: { stringValue: 'madar-8.6.39' }
+          } })
+        });
+        return !!(res && res.ok);
+      } catch (_) { return false; }
+    }
+
+    const MADAR_ROAD_TYPE_AR = { unpaved: 'طريق ترابي', forbidden: 'ممنوع / خاص', wrong: 'غير صحيح / غير موجود', closed: 'طريق مغلق', dangerous: 'خطير / غير مناسب للدراجة' };
+    function madarRoadFsBase() {
+      try { if (typeof MADAR_FS_BASE !== 'undefined' && MADAR_FS_BASE) return MADAR_FS_BASE; } catch (_) {}
+      return 'https://firestore.googleapis.com/v1/projects/madar-ebb8d/databases/(default)/documents';
+    }
+    async function madarRoadAuthHeaders() {
+      const headers = { 'Content-Type': 'application/json' };
+      try {
+        if (typeof getNativeFirebaseIdToken === 'function') {
+          const token = await getNativeFirebaseIdToken();
+          if (token) headers.Authorization = `Bearer ${token}`;
+        }
+      } catch (_) {}
+      return headers;
+    }
+    function buildRoadReportEmailPayload(report) {
+      const center = report.center || madarSegmentCenter(report.segment) || [0, 0];
+      const when = new Date(Number(report.createdAtMs || Date.now())).toLocaleString('ar-SA', { timeZone: 'Asia/Riyadh' });
+      const maps = `https://www.google.com/maps?q=${Number(center[0]).toFixed(6)},${Number(center[1]).toFixed(6)}`;
+      const message = [
+        'وصل بلاغ طريق جديد في مدار ⚠️', '',
+        'النوع: ' + (MADAR_ROAD_TYPE_AR[report.type] || report.type),
+        'طول الجزء المبلّغ عنه: ' + Math.round(Number(report.lengthM || 0)) + ' متر فقط (ليس المسار كاملاً)',
+        'المبلّغ: ' + (report.username ? '@' + report.username : 'ضيف/غير معروف'),
+        'الوقت: ' + when + ' بتوقيت الرياض',
+        'موقع مركز الجزء: ' + maps,
+        'الحالة: بانتظار مراجعتك (pending) — لن يؤثر على مسارات الجميع إلا بعد اعتمادك.',
+        '', 'راجعها في لوحة المالك في مدار > بلاغات الطريق > عرض على الخريطة، ثم اعتماد أو رفض.'
+      ].join('\n');
+      let key = '';
+      try { key = MADAR_NEW_ACCOUNT_EMAIL_KEY || ''; } catch (_) {}
+      return { access_key: key, subject: 'مدار: بلاغ طريق جديد بانتظار المراجعة — ' + (MADAR_ROAD_TYPE_AR[report.type] || report.type), from_name: 'مدار', message };
+    }
+    async function sendRoadReportEmail(report) {
+      try {
+        const payload = buildRoadReportEmailPayload(report);
+        if (!payload.access_key) return false;
+        const res = await fetch('https://api.web3forms.com/submit', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+          body: JSON.stringify(payload)
+        });
+        if (!res || !res.ok) return false;
+        try { const j = await res.json(); return j && j.success !== false; } catch (_) { return true; }
+      } catch (_) { return false; }
+    }
+    function parseMadarRoadReportDoc(doc) {
+      const f = (doc && doc.fields) || {};
+      const sv = k => (f[k] && f[k].stringValue) || '';
+      const iv = k => Number((f[k] && f[k].integerValue) || 0);
+      let segment = [], center = null;
+      try { segment = JSON.parse(sv('segmentJson') || '[]'); } catch (_) {}
+      try { center = JSON.parse(sv('centerJson') || 'null'); } catch (_) {}
+      const id = String((doc && doc.name) || '').split('/').pop();
+      if (!id || !Array.isArray(segment) || segment.length < 2) return null;
+      const username = sv('username');
+      return normalizeMadarRoadReport({
+        id, type: sv('type') || 'unpaved', segment, center,
+        lengthM: iv('lengthM'), createdAtMs: iv('createdAtMs'), expiresAtMs: iv('expiresAtMs'),
+        username, status: sv('status') || 'pending', synced: true, source: 'firestore',
+        mine: !!username && username === madarCurrentUsername()
+      });
+    }
+    function mergeMadarRoadReports(remote) {
+      const byId = {};
+      loadMadarRoadReports().forEach(r => { byId[r.id] = r; });
+      (remote || []).forEach(r => {
+        if (!r) return;
+        const local = byId[r.id];
+        byId[r.id] = Object.assign({}, local || {}, r, { mine: !!(local && local.mine) || !!r.mine });
+      });
+      const list = Object.values(byId).sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
+      saveMadarRoadReports(list);
+      return list;
+    }
+    // Approved reports apply to everyone once fetched. Under current
+    // published rules this read may be refused; then nothing is claimed.
+    async function fetchApprovedRoadReports() {
+      try {
+        const headers = await madarRoadAuthHeaders();
+        const res = await fetch(`${madarRoadFsBase()}/roadReports?pageSize=200`, { cache: 'no-store', headers });
+        if (!res.ok) return { ok: false, status: res.status, reports: [] };
+        const data = await res.json();
+        const all = (data.documents || []).map(parseMadarRoadReportDoc).filter(Boolean);
+        mergeMadarRoadReports(all.filter(r => r.status === 'approved'));
+        return { ok: true, status: res.status, reports: all };
+      } catch (_) { return { ok: false, status: 0, reports: [] }; }
+    }
+    let madarOwnerRoadReportsFetch = null;
+    function renderOwnerRoadReports() {
+      const listEl = document.getElementById('adm-road-reports-list');
+      const badge = document.getElementById('adm-road-reports-badge');
+      const note = document.getElementById('adm-road-reports-note');
+      const en = madarRoadLang() === 'en';
+      const list = loadMadarRoadReports();
+      const pending = list.filter(r => (r.status || 'pending') === 'pending' && madarRoadReportApplies(Object.assign({}, r, { mine: true })));
+      if (badge) { badge.textContent = String(pending.length); badge.classList.toggle('hidden', pending.length === 0); }
+      if (note && madarOwnerRoadReportsFetch && !madarOwnerRoadReportsFetch.ok) {
+        note.textContent = en
+          ? 'Showing reports saved on this device only. Reports from other devices will not reach this panel until the proposed roadReports Firestore rules are published.'
+          : 'تظهر هنا بلاغات هذا الجهاز فقط. بلاغات الأجهزة الأخرى لن تصل اللوحة حتى تُنشر قواعد roadReports المقترحة في Firestore.';
+      }
+      if (!listEl) return list;
+      if (!list.length) {
+        listEl.innerHTML = `<div class="text-[11px] text-white/55">${en ? 'No road reports yet.' : 'لا توجد بلاغات طريق بعد.'}</div>`;
+        return list;
+      }
+      const esc = v => String(v == null ? '' : v).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+      const statusAr = { pending: 'بانتظار المراجعة', approved: 'معتمد', rejected: 'مرفوض' };
+      listEl.innerHTML = list.slice(0, 50).map(r => {
+        const st = r.status || 'pending';
+        const when = r.createdAtMs ? new Date(Number(r.createdAtMs)).toLocaleString(en ? 'en-GB' : 'ar-SA', { timeZone: 'Asia/Riyadh' }) : '—';
+        const src = r.synced ? (en ? 'synced' : 'مزامَن') : (en ? 'this device only' : 'هذا الجهاز فقط');
+        return `<div class="bg-slate-900/80 border border-white/10 rounded-xl p-2.5 space-y-1.5" data-road-report-row="${esc(r.id)}">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-[11px] font-black text-white">${esc(en ? r.type : (MADAR_ROAD_TYPE_AR[r.type] || r.type))} • ${Math.round(Number(r.lengthM || 0))} ${en ? 'm' : 'م'}</span>
+            <span class="text-[10px] font-black ${st === 'approved' ? 'text-emerald-300' : st === 'rejected' ? 'text-rose-300' : 'text-amber-300'}">${esc(en ? st : (statusAr[st] || st))}</span>
+          </div>
+          <div class="text-[10px] text-white/60">${esc(r.username ? '@' + r.username : (en ? 'guest' : 'ضيف'))} • ${esc(when)} • ${esc(src)}</div>
+          <div class="flex gap-1.5">
+            <button type="button" data-rr-show="${esc(r.id)}" class="flex-1 py-1.5 rounded-lg bg-sky-500/20 border border-sky-400/40 text-sky-200 text-[11px] font-black cursor-pointer">${en ? 'Show on map' : 'عرض على الخريطة'}</button>
+            <button type="button" data-rr-approve="${esc(r.id)}" class="flex-1 py-1.5 rounded-lg bg-emerald-500/20 border border-emerald-400/40 text-emerald-200 text-[11px] font-black cursor-pointer">${en ? 'Approve' : 'اعتماد'}</button>
+            <button type="button" data-rr-reject="${esc(r.id)}" class="flex-1 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-200 text-[11px] font-black cursor-pointer">${en ? 'Reject' : 'رفض'}</button>
+            <button type="button" data-rr-delete="${esc(r.id)}" class="flex-1 py-1.5 rounded-lg bg-red-600/25 border border-red-400/50 text-red-200 text-[11px] font-black cursor-pointer">${en ? 'Delete' : 'حذف'}</button>
+          </div>
+        </div>`;
+      }).join('');
+      listEl.querySelectorAll('[data-rr-show]').forEach(b => b.addEventListener('click', () => showMadarRoadReportOnMap(b.dataset.rrShow)));
+      listEl.querySelectorAll('[data-rr-approve]').forEach(b => b.addEventListener('click', () => setMadarRoadReportStatus(b.dataset.rrApprove, 'approved')));
+      listEl.querySelectorAll('[data-rr-reject]').forEach(b => b.addEventListener('click', () => setMadarRoadReportStatus(b.dataset.rrReject, 'rejected')));
+      listEl.querySelectorAll('[data-rr-delete]').forEach(b => b.addEventListener('click', () => deleteMadarRoadReport(b.dataset.rrDelete)));
+      return list;
+    }
+    async function loadOwnerRoadReports() {
+      const res = await fetchApprovedRoadReports();
+      madarOwnerRoadReportsFetch = res;
+      if (res.ok) mergeMadarRoadReports(res.reports); // owner sees pending too
+      return renderOwnerRoadReports();
+    }
+    function hideMadarRoadReportView() {
+      madarRoadReportViewId = null;
+      document.getElementById('road-report-view-banner')?.classList.add('hidden');
+    }
+    function closeMadarRoadReportView() {
+      hideMadarRoadReportView();
+      drawMadarReportSegment(null);
+    }
+    function showMadarRoadReportOnMap(id) {
+      const r = loadMadarRoadReports().find(x => x.id === id);
+      if (!r) return false;
+      madarRoadReportViewId = id;
+      document.getElementById('friends-modal')?.classList.add('hidden');
+      // Owner panel lives in Community view; the map lives in Home.
+      // 8.6.37 drew on the hidden map and stayed in admin — switch first.
+      if (typeof window.switchMainNav === 'function') window.switchMainNav('home');
+      const en = madarRoadLang() === 'en';
+      const statusAr = { pending: 'بانتظار المراجعة', approved: 'معتمد', rejected: 'مرفوض' };
+      const banner = document.getElementById('road-report-view-banner');
+      const bannerText = document.getElementById('road-report-view-text');
+      if (bannerText) bannerText.textContent = en
+        ? `⚠️ ${r.type} • ${Math.round(Number(r.lengthM || 0))} m • ${r.status || 'pending'} — thick line inside the red circle is the exact reported part.`
+        : `⚠️ ${MADAR_ROAD_TYPE_AR[r.type] || r.type} • ${Math.round(Number(r.lengthM || 0))} م • ${statusAr[r.status || 'pending'] || r.status} — الخط السميك داخل الدائرة الحمراء هو الجزء المبلّغ بالضبط.`;
+      if (banner) banner.classList.remove('hidden');
+      const drawAndFit = () => {
+        try { if (map && map.invalidateSize) map.invalidateSize(true); } catch (_) {}
+        try { if (typeof mbMap !== 'undefined' && mbMap && mbMap.resize) mbMap.resize(); } catch (_) {}
+        drawMadarReportSegment(r.segment, r.center || madarSegmentCenter(r.segment));
+        try {
+          const lats = r.segment.map(c => c[0]), lngs = r.segment.map(c => c[1]);
+          if (typeof mbMap !== 'undefined' && mbMap && mbMap.fitBounds) {
+            mbMap.fitBounds([[Math.min(...lngs), Math.min(...lats)], [Math.max(...lngs), Math.max(...lats)]], { padding: { top: 110, bottom: 170, left: 60, right: 60 }, maxZoom: 17, duration: 600 });
+          }
+          if (typeof L !== 'undefined' && L.latLngBounds) map.fitBounds(L.latLngBounds(r.segment).pad(0.6));
+        } catch (_) {}
+      };
+      drawAndFit();
+      setTimeout(drawAndFit, 180);
+      setTimeout(() => { if (madarRoadReportViewId === id) drawMadarReportSegment(r.segment, r.center || madarSegmentCenter(r.segment)); }, 650);
+      showToast(en ? 'Exact reported segment: thick line inside the circle' : 'الجزء المبلّغ بالضبط: الخط السميك داخل الدائرة', 'info');
+      return true;
+    }
+    async function deleteMadarRoadReport(id, skipConfirm) {
+      const en = madarRoadLang() === 'en';
+      const r = loadMadarRoadReports().find(x => x.id === id);
+      if (!r) return false;
+      if (!skipConfirm && typeof window.confirm === 'function') {
+        const okDel = window.confirm(en
+          ? 'Delete this road report? Its avoidance effect stops immediately.'
+          : 'تحذف هذا البلاغ؟ راح يزول أثره من تجنب المسارات فوراً.');
+        if (!okDel) return false;
+      }
+      saveMadarRoadReports(loadMadarRoadReports().filter(x => x.id !== id));
+      if (madarRoadReportViewId === id) closeMadarRoadReportView();
+      renderOwnerRoadReports();
+      let synced = false;
+      try {
+        const headers = await madarRoadAuthHeaders();
+        const res = await fetch(`${madarRoadFsBase()}/roadReports/${encodeURIComponent(id)}`, { method: 'DELETE', headers });
+        synced = !!(res && (res.ok || res.status === 404));
+      } catch (_) {}
+      renderOwnerRoadReports();
+      showToast(synced
+        ? (en ? 'Report deleted' : 'حُذف البلاغ')
+        : (en ? 'Deleted on this device — Firestore refused remote delete' : 'حُذف من هذا الجهاز — رفض Firestore الحذف عن بعد'), synced ? 'success' : 'info');
+      return { deleted: true, synced };
+    }
+    async function setMadarRoadReportStatus(id, status) {
+      const list = loadMadarRoadReports().map(r => r.id === id ? Object.assign({}, r, { status, reviewedAtMs: Date.now() }) : r);
+      saveMadarRoadReports(list);
+      renderOwnerRoadReports();
+      let synced = false;
+      try {
+        const headers = await madarRoadAuthHeaders();
+        const res = await fetch(`${madarRoadFsBase()}/roadReports/${encodeURIComponent(id)}?updateMask.fieldPaths=status&updateMask.fieldPaths=reviewedAtMs`, {
+          method: 'PATCH', headers,
+          body: JSON.stringify({ fields: { status: { stringValue: status }, reviewedAtMs: { integerValue: String(Date.now()) } } })
+        });
+        synced = !!(res && res.ok);
+      } catch (_) {}
+      if (synced) saveMadarRoadReports(loadMadarRoadReports().map(r => r.id === id ? Object.assign({}, r, { synced: true }) : r));
+      renderOwnerRoadReports();
+      const en = madarRoadLang() === 'en';
+      showToast(synced
+        ? (en ? 'Report status updated and synced' : 'حُدّثت حالة البلاغ وزُومنت')
+        : (en ? 'Status updated on this device only — Firestore refused sync' : 'حُدّثت الحالة على هذا الجهاز فقط — رفض Firestore المزامنة'), synced ? 'success' : 'info');
+      return { status, synced };
+    }
+    document.getElementById('btn-adm-road-reports-refresh')?.addEventListener('click', async () => { await loadOwnerRoadReports(); if (madarRoadReportViewId) showMadarRoadReportOnMap(madarRoadReportViewId); });
+    setTimeout(() => { fetchApprovedRoadReports(); }, 4000);
+    async function confirmMadarRoadReport() {
+      const en0 = madarRoadLang() === 'en';
+      if (!madarRoadReportChosen) {
+        showToast(en0 ? 'Tap the part of the route first, then confirm' : 'اضغط جزء المسار أولاً، ثم أكّد', 'info');
+        return false;
+      }
+      if (!madarRoadReportDraft || !refreshMadarReportDraft()) return false;
+      const en = madarRoadLang() === 'en';
+      const now = Date.now();
+      const username = (typeof friendState !== 'undefined' && friendState.user && friendState.user.username) ? String(friendState.user.username) : '';
+      const report = {
+        id: 'rr_' + now.toString(36) + '_' + Math.random().toString(36).slice(2, 9),
+        type: madarRoadReportDraft.type || 'unpaved',
+        segment: madarRoadReportDraft.segment,
+        lengthM: madarRoadReportDraft.lengthM,
+        createdAtMs: now,
+        expiresAtMs: madarRoadReportDraft.type === 'closed' ? now + 30 * 24 * 60 * 60 * 1000 : 0,
+        username, synced: false, status: 'pending', mine: true,
+        center: madarRoadReportDraft.center || madarSegmentCenter(madarRoadReportDraft.segment),
+        emailSent: false
+      };
+      const list = loadMadarRoadReports(); list.unshift(report); saveMadarRoadReports(list);
+      const status = document.getElementById('road-report-status');
+      if (status) {
+        status.className = 'text-[11px] font-bold rounded-xl px-3 py-2 border bg-emerald-500/15 border-emerald-400/35 text-emerald-200';
+        status.textContent = en ? 'Saved on this device for this segment only. Trying to sync…' : 'حُفظ على هذا الجهاز لهذا الجزء فقط. جاري محاولة المزامنة…';
+      }
+      const synced = await syncMadarRoadReport(report);
+      const emailSent = await sendRoadReportEmail(report);
+      saveMadarRoadReports(loadMadarRoadReports().map(r => r.id === report.id ? Object.assign({}, r, { synced, emailSent }) : r));
+      try { renderOwnerRoadReports(); } catch (_) {}
+      if (status) status.textContent = (en
+        ? `Pending owner review — personal avoidance on this device now; it affects everyone only after approval. ${synced ? 'Synced.' : 'Saved on this device only (sync refused under current rules).'} ${emailSent ? 'Owner email sent.' : 'Owner email could not be sent.'}`
+        : `بانتظار مراجعة المالك — تجنب شخصي على جهازك الآن، ولا يؤثر على الجميع إلا بعد الاعتماد. ${synced ? 'زُومِن.' : 'حُفظ على هذا الجهاز فقط (رُفضت المزامنة بالقواعد الحالية).'} ${emailSent ? 'أُرسل بريد للمالك.' : 'تعذر إرسال بريد المالك.'}`);
+      showToast(en ? 'Report saved — pending owner review' : 'حُفظ البلاغ — بانتظار مراجعة المالك', 'success');
+      madarRoadReportPicking = false; window.__madarRoadReportPicking = false;
+      setTimeout(closeMadarRoadReport, 2200);
+      return report;
+    }
+    function updateRouteSurfaceSummary(routeData, isFallback) {
+      const el = document.getElementById('route-surface-summary');
+      if (!el) return;
+      const en = madarRoadLang() === 'en';
+      const st = routeSurfaceStats(routeData);
+      const km = m => (Number(m || 0) / 1000).toFixed(1);
+      el.classList.remove('hidden');
+      if (isFallback || !st.known) {
+        el.className = 'text-[11px] font-bold rounded-xl px-3 py-2 border bg-slate-800/80 border-slate-600 text-slate-200';
+        el.textContent = en
+          ? `Surface: unknown for ${km(st.unknownM)} km (fallback route — paved surface is not guaranteed).`
+          : `السطح: مجهول لمسافة ${km(st.unknownM)} كم (مسار احتياطي — لا ضمان أنه مزفلت).`;
+        return;
+      }
+      const warn = st.unpavedM >= 30;
+      el.className = 'text-[11px] font-bold rounded-xl px-3 py-2 border ' + (warn
+        ? 'bg-amber-500/15 border-amber-400/40 text-amber-200'
+        : 'bg-emerald-500/15 border-emerald-400/35 text-emerald-200');
+      el.textContent = en
+        ? `Surface: paved ${km(st.pavedM)} km • unpaved ${km(st.unpavedM)} km • unknown ${km(st.unknownM)} km${warn ? ' — warning: this route includes unpaved sections.' : '.'}`
+        : `السطح: مزفلت ${km(st.pavedM)} كم • ترابي ${km(st.unpavedM)} كم • مجهول ${km(st.unknownM)} كم${warn ? ' — تنبيه: المسار فيه مقاطع ترابية.' : '.'}`;
+    }
+    document.getElementById('btn-road-report')?.addEventListener('click', openMadarRoadReport);
+    document.getElementById('btn-close-road-report')?.addEventListener('click', closeMadarRoadReport);
+    document.getElementById('btn-road-report-collapse')?.addEventListener('click', () => setMadarRoadReportCollapsed(!madarRoadReportCollapsed));
+    document.getElementById('btn-confirm-road-report')?.addEventListener('click', confirmMadarRoadReport);
+    document.getElementById('btn-road-report-use-suggested')?.addEventListener('click', () => {
+      const ex = extractMadarReportSegment(Number(document.getElementById('road-report-length')?.value || 200));
+      if (ex) { madarRoadReportAnchor = ex.center; madarRoadReportChosen = true; refreshMadarReportDraft(); fitMadarReportSegmentInView(madarRoadReportDraft.segment, madarRoadReportDraft.center); }
+    });
+    document.getElementById('btn-close-road-report-view')?.addEventListener('click', closeMadarRoadReportView);
+    document.getElementById('btn-rr-banner-approve')?.addEventListener('click', async () => { if (madarRoadReportViewId) { await setMadarRoadReportStatus(madarRoadReportViewId, 'approved'); showMadarRoadReportOnMap(madarRoadReportViewId); } });
+    document.getElementById('btn-rr-banner-reject')?.addEventListener('click', async () => { if (madarRoadReportViewId) { await setMadarRoadReportStatus(madarRoadReportViewId, 'rejected'); showMadarRoadReportOnMap(madarRoadReportViewId); } });
+    document.getElementById('btn-rr-banner-delete')?.addEventListener('click', () => { if (madarRoadReportViewId) deleteMadarRoadReport(madarRoadReportViewId); });
+    document.getElementById('road-report-length')?.addEventListener('input', refreshMadarReportDraft);
+    document.querySelectorAll('.road-report-type').forEach(btn => btn.addEventListener('click', () => {
+      if (!madarRoadReportDraft) madarRoadReportDraft = {};
+      madarRoadReportDraft.type = btn.dataset.reportType;
+      paintMadarReportTypes();
+    }));
+    window.__madarRoadReports = { load: loadMadarRoadReports, active: activeMadarRoadReports, penalty: roadReportPenaltyForRoute, draw: drawMadarReportSegment, drawnParts: () => madarRoadReportDrawnParts.slice(), applies: madarRoadReportApplies, setStatus: setMadarRoadReportStatus, loadOwner: loadOwnerRoadReports, renderOwner: renderOwnerRoadReports, showOnMap: showMadarRoadReportOnMap, pickPoint: pickMadarReportPoint, redrawCurrent: () => { if (madarRoadReportCurrentDraw) drawMadarReportSegment(madarRoadReportCurrentDraw.segment, madarRoadReportCurrentDraw.center); }, deleteReport: deleteMadarRoadReport, closeView: closeMadarRoadReportView, picking: () => madarRoadReportPicking, collapsed: () => madarRoadReportCollapsed, setCollapsed: setMadarRoadReportCollapsed, fitSegment: fitMadarReportSegmentInView, lastFit: () => madarRoadReportLastFit, panelHeight: madarRoadReportPanelHeightPx, chosen: () => madarRoadReportChosen, draft: () => madarRoadReportDraft, viewId: () => madarRoadReportViewId, emailPayload: buildRoadReportEmailPayload, sendEmail: sendRoadReportEmail, fetchApproved: fetchApprovedRoadReports, merge: mergeMadarRoadReports, classifySurface: classifyMadarSurface, surfaceStats: routeSurfaceStats, extractSegment: extractMadarReportSegment, open: openMadarRoadReport, setAvoidUnpaved: v => { state.avoidUnpaved = !!v; }, setRouteForTest: (coords,lastPos) => { state.currentRoute = { coords, distanceKm: 1 }; state.ride.lastPos = lastPos || null; }, brouterRoute: (feature) => brouterToOsrmRoute(feature) };
+
     // v8.6.15 (Ghaith fix): OSRM public demo ignores the profile in the URL —
     // /route/v1/bike and /route/v1/driving return byte-identical CAR routes, so
     // "bike" never avoided طريق القادسية main carriageway. Overpass patching on
@@ -3723,8 +4530,9 @@
       const spans = []; let acc = 0;
       msgs.forEach(m => {
         const d = Number(m[3] || 0);
-        const tag = String(m[9] || '').split(/\s+/).find(t => t.startsWith('highway='));
-        spans.push({ from: acc, to: acc + d, hw: tag ? tag.slice(8) : '' });
+        const tags = {};
+        String(m[9] || '').split(/\s+/).forEach(t => { const i = t.indexOf('='); if (i > 0) tags[t.slice(0, i)] = t.slice(i + 1); });
+        spans.push({ from: acc, to: acc + d, hw: tags.highway || '', surface: tags.surface || '', tracktype: tags.tracktype || '', tags });
         acc += d;
       });
       const classAt = (distM) => {
@@ -3791,6 +4599,15 @@
       };
       const ms = routeMajorStats(route);
       route._majorKm = ms.majorKm; route._majorRatio = ms.majorRatio;
+      const surfaceStats = { pavedM: 0, unpavedM: 0, unknownM: 0, totalM: 0, known: true, engine: 'brouter-trekking' };
+      spans.forEach(sp => {
+        const d = Math.max(0, sp.to - sp.from);
+        surfaceStats.totalM += d;
+        surfaceStats[classifyMadarSurface(sp.tags) + 'M'] += d;
+      });
+      if (!surfaceStats.totalM) { surfaceStats.unknownM = distance; surfaceStats.totalM = distance; surfaceStats.known = false; }
+      route._surfaceStats = surfaceStats;
+      route._unpavedM = surfaceStats.unpavedM;
       return route;
     }
 
@@ -3808,8 +4625,9 @@
           const feature = data && data.features && data.features[0];
           if (!feature) throw new Error('BRouter no feature');
           const route = brouterToOsrmRoute(feature);
-          if (!best || route._majorRatio < best._majorRatio) best = route;
-          if (best._majorRatio <= 0.08) break; // clean enough; don't burn time
+          const routeCost = (r) => (r._majorRatio || 0) * 10000 + (state.avoidUnpaved ? (r._unpavedM || 0) * 4 : 0) + roadReportPenaltyForRoute(r).penalty;
+          if (!best || routeCost(route) < routeCost(best)) best = route;
+          if (best._majorRatio <= 0.08 && (!state.avoidUnpaved || (best._unpavedM || 0) < 30) && roadReportPenaltyForRoute(best).penalty === 0) break; // clean enough; don't burn time
           // huge detour candidate will be rejected by scoring; don't burn alt retries
           let perimM = 0;
           for (let i = 1; i < queryPts.length; i++) perimM += haversineKm(queryPts[i-1][0], queryPts[i-1][1], queryPts[i][0], queryPts[i][1]) * 1000;
@@ -4379,7 +5197,8 @@
         roadSuffix: seg.roadSuffix || ''
       }));
 
-      state.currentRoute = { coords: latLngs, waypoints, distanceKm, steps, navSteps, segments: routeSegments, allDrawnSteps };
+      state.currentRoute = { coords: latLngs, waypoints, distanceKm, steps, navSteps, segments: routeSegments, allDrawnSteps, surfaceStats: routeSurfaceStats(routeData) };
+      updateRouteSurfaceSummary(routeData, isFallback);
       elBtnGpx.disabled = false;
       elStartRideActions.classList.remove('hidden');
 
@@ -4510,8 +5329,11 @@
       const majorStats = routeMajorStats(route);
       const majorPenalty = (state.avoidHighways || state.preferServiceRoads)
         ? (majorStats.majorRatio * 900 + majorStats.majorKm * 40) : 0;
-      const totalScore = distPenalty + overlapPenalty + uturnPenalty + tunnelPenalty + fbAdjust + diversityPenalty + majorPenalty - serviceBonus;
-      return { totalScore, distKm, errRatio, uturns, tunnels, overlap, fbAdjust, majorKm: majorStats.majorKm, majorRatio: majorStats.majorRatio };
+      const surf = routeSurfaceStats(route);
+      const surfacePenalty = state.avoidUnpaved ? (surf.unpavedM * 4 + (surf.known ? 0 : 120)) : 0;
+      const reportPenalty = roadReportPenaltyForRoute(route).penalty;
+      const totalScore = distPenalty + overlapPenalty + uturnPenalty + tunnelPenalty + fbAdjust + diversityPenalty + majorPenalty + surfacePenalty + reportPenalty - serviceBonus;
+      return { totalScore, distKm, errRatio, uturns, tunnels, overlap, fbAdjust, majorKm: majorStats.majorKm, majorRatio: majorStats.majorRatio, surfaceStats: surf, surfacePenalty, reportPenalty };
     }
 
     function setGenProgress(msg) {
@@ -5996,7 +6818,7 @@ ${trkpts}
             let wps = generateReturnWaypoints(curLat, curLng, homeLat, homeLng, targetReturnKm, state.numWaypoints, 1.0, baseAngle + a * 0.5);
             wps = await snapWaypointsToServiceRoads(wps);
             const cand = await fetchOsrmPointToPoint(curLat, curLng, wps, homeLat, homeLng);
-            const score = state.noOverlapLoop ? computeRouteOverlapScore(cand) : 0;
+            const score = (state.noOverlapLoop ? computeRouteOverlapScore(cand) : 0) + roadReportPenaltyForRoute(cand).penalty + (state.avoidUnpaved ? routeSurfaceStats(cand).unpavedM * 4 : 0);
             if (score < bestScore) {
               bestScore = score;
               bestRoute = cand;
@@ -6532,8 +7354,8 @@ ${trkpts}
     } catch (probeErr) { setMadarAiStatus('unavailable', String((probeErr && probeErr.message) || probeErr)); }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.35';
-    const MADAR_BUILT_CODE = 116;
+    const MADAR_BUILT_VERSION = '8.6.39';
+    const MADAR_BUILT_CODE = 120;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -8740,6 +9562,7 @@ ${trkpts}
       window.AndroidBleBridge?.fetchAdminFeedbacks?.();
       fetchOwnerPresenceAndVisits();
       loadOwnerNewAccountNotify();
+      try { loadOwnerRoadReports(); } catch (_) {}
       try {
         const sRaw = window.AndroidBleBridge?.getOwnerNotifSettings?.();
         if (sRaw) {
@@ -9860,7 +10683,7 @@ ${trkpts}
 <script>
 /* v8.6.23 i18n: Arabic/English UI. Default: device language if English, else Arabic. Choice saved. */
 (function(){
-  var EN = {"إشعار حساب جديد بالإيميل": "Email me when a new account is created", "إشعار الحساب الجديد بالإيميل: مفعّل": "New-account email: on", "إشعار الحساب الجديد بالإيميل: مطفأ": "New-account email: off", "المساعد الذكي: جاهز للتجربة": "Smart assistant: ready to try", "مثال: ابي مسار 15 كم هادي بعيد عن الزحمة / a quiet 15 km loop": "e.g. a quiet 15 km loop away from traffic", ") والصقه هنا:": ") and paste it here:", "0 متصل": "0 online", "1 إحماء": "1 Warm-up", "10 كم": "10 km", "2 بعيدة": "2 Far", "21.5433,39.1728,جدة": "21.5433,39.1728,Jeddah", "3 عادي": "3 Normal", "3D مجاني": "Free 3D", "4 قريبة": "4 Close", "5 ممتاز": "5 Excellent", "آمن للدراجات": "Bike-safe", "أجواء مقبولة، انتبه للرياح والحرارة 🌬️": "Fair conditions — watch the wind and heat 🌬️", "أضف أصدقاءك، شاركوا نفس المسار وشاهدوا بعض": "Add friends, share the same route and see each other", "أكملت الرحلة كضيف — هل تريد حفظها في حسابك؟": "You finished as a guest — save this ride to your account?", "أنت تتصفح كضيف — الحفظ الدائم والمزامنة متاحان عند تسجيل الدخول": "You're browsing as a guest — sign in for permanent saving and sync", "إجمالي الرحلات والكيلومترات:": "Total rides and distance:", "إرسال": "Send", "إرشادات واضحة": "Clear directions", "إطلالة جميلة": "Beautiful view", "إعادة المحاولة": "Retry", "إعدادات استرجاع الحساب والرمز": "Account recovery & code settings", "إنشاء حساب": "Create account", "ابحث عن صديقك باليوزر لإضافته.": "Search by username to add your friend.", "اختر ساعتك من قائمة البلوتوث...": "Choose your watch from the Bluetooth list...", "استئناف": "Resume", "اضغط على المتصدرون لتحميل الترتيب...": "Tap Leaderboard to load rankings...", "الإصدار 5.0": "Version 5.0", "التحقق من التحديثات التلقائية": "Check for automatic updates", "الجهاز لا يدعم تتبع GPS المباشر": "This device doesn't support live GPS tracking", "الخيارات الذكية ونقطة البداية": "Smart options & start point", "الرحلات": "Rides", "السرعة": "Speed", "الصوت": "Sound", "الغرف النشطة": "Active rooms", "المتابعة كضيف": "Continue as guest", "المتصفح لا يدعم GPS": "This browser doesn't support GPS", "المجتمع": "Community", "المسافة المطلوبة": "Target distance", "النبض": "Heart rate", "امان": "Safety", "انتهت رحلتك كضيف — اختر «حفظ في حسابي» أو «لاحقاً»": "Your guest ride has ended — choose “Save to my account” or “Later”", "باقي 50.0 كم لتصل إلى 🚴 هاوٍ": "50.0 km to go to reach 🚴 Amateur", "بدون التفافات مزعجة": "No annoying detours", "بيانات المسار غير مكتملة": "Route data is incomplete", "تجربة بطاقة المشاركة": "Try the share card", "تحديث الآن من داخل التطبيق": "Update now in the app", "تحليل وتحسين المسارات بالذكاء الاصطناعي": "AI route analysis & improvement", "تذكير خفيف: خذ رشفة ماء للحفاظ على نشاطك": "Quick reminder: take a sip of water to stay energized", "تصغير": "Zoom out", "تطبيق مدار للدراجات": "Madar cycling app", "تعذر التحميل": "Couldn't load", "تعذر تحميل Mapbox — تم الإبقاء على الخريطة القياسية": "Couldn't load Mapbox — kept the standard map", "تعذر تشغيل الصوت": "Couldn't play audio", "تغيير نمط الخريطة": "Change map style", "تفعيل إشعارات التقييمات الجديدة": "Enable new rating notifications", "تقييم جودة وأمان المسار الحالي": "Rate this route's quality & safety", "تم إرسال الطلب": "Request sent", "تم إيقاف الرحلة مؤقتاً": "Ride paused", "تم التحويل إلى الخريطة القياسية": "Switched to the standard map", "تم بناء مسار عشوائي جديد للعودة إلى نقطة البداية": "Built a new random route back to the start", "تم تحميل ملف GPX": "GPX file loaded", "تم تفعيل العرض ثلاثي الأبعاد 3D": "3D view enabled", "تم تفعيل وضع الوضوح العالي للشمس": "High-visibility sunlight mode enabled", "تم حفظ صورة رحلتك!": "Your ride image has been saved!", "تمت المراجعة ✅": "Reviewed ✅", "جاري البحث…": "Searching…", "جاري تحديد موقعك الحالي...": "Finding your current location...", "جاري تحميل مسار صديقك...": "Loading your friend's route...", "جاهز للتوليد": "Ready to generate", "جرّب مدار": "Try Madar", "حرق دهون": "Fat burn", "حفظ الصورة": "Save image", "حفظ وتفعيل Mapbox 3D": "Save & enable Mapbox 3D", "خريطة OpenFreeMap 3D المجانية": "Free OpenFreeMap 3D map", "خيارات المسار المتقدمة": "Advanced route options", "دعوات رحلة واردة:": "Incoming ride invitations:", "ربط جهاز دقات القلب": "Connect heart rate device", "رحلة دراجة مكتملة 🚴": "Bike ride complete 🚴", "رفض": "Decline", "سجل الرحلات": "Ride history", "سنذكّرك بالتحديث غداً، ويمكنك التحديث في أي وقت من الإعدادات": "We'll remind you tomorrow — you can update anytime in Settings", "شارك تطبيق مدار مع أصدقائك": "Share Madar with your friends", "شكل المسار": "Route shape", "شوف بطاقة مشاركة الرحلة وجرّب مشاركتها وحفظها بدون ما تطلع بالدراجة.": "Preview the ride share card and try sharing or saving it — no ride needed.", "صعب": "Hard", "طريق غير آمن": "Unsafe road", "عرض المسار كامل": "Show full route", "غرفة": "Room", "فك الحظر": "Unblock", "قبل المغرب": "Before sunset", "كل الوقت": "All time", "كيف كان المسار؟": "How was the route?", "لا توجد رحلة مكتملة لمشاركتها بعد": "No completed ride to share yet", "لاحقاً": "Later", "لم تُحفظ الرحلة في أي حساب — يمكنك مراجعة الملخص هنا قبل إغلاقه": "This ride wasn't saved to any account — review the summary here before closing it", "ليلي": "Night", "متوسط السرعة": "Average speed", "مركزك:": "Your rank:", "مسار محفوظ بخصوصية": "Privately saved route", "مساعد مدار الذكي": "Madar AI assistant", "مسطح": "Flat", "مفعّل": "Enabled", "مناسب للتمارين": "Good for training", "موقع مخصص على الخريطة": "Custom location on map", "نسخ الكود": "Copy code", "نقطة البداية والنهاية": "Start & finish point", "هادئ": "Quiet", "هذه أول رحلة مسجّلة لك في مدار — نقطة بداية رائعة!": "This is your first recorded ride in Madar — a great start!", "وتيرة أسرع للعودة بالوقت": "Faster pace to get back in time", "وقت": "Time", "ومفضل حسب تقييماتك السابقة": "and preferred based on your past ratings", "يعمل الصوت المسجل الجديد بنجاح على جهازك.": "The new recorded voice works on your device.", "• التقييم العام:": "• Overall rating:", "⏱️ بمتوسط 25 كم/س": "⏱️ At an average of 25 km/h", "⚠️ أمان": "⚠️ Safety", "⛈️ عاصفة رعدية": "⛈️ Thunderstorm", "🌫️ ضباب": "🌫️ Fog", "🏅 مستواك": "🏅 Your level", "💧 ماء مقترح": "💧 Suggested water", "🔔 إعدادات إشعارات التقييمات": "🔔 Rating notification settings", "🚴 مؤشر الركوب": "🚴 Ride score", "🥈 50 كم": "🥈 50 km", "-- كم/س": "-- km/h", "0.0 كم": "0.0 km", "1 غير آمن": "1 Unsafe", "100 كم": "100 km", "2 حرق دهون": "2 Fat burn", "24.7136,46.6753,الرياض": "24.7136,46.6753,Riyadh", "3 متوسطة": "3 Moderate", "4 جميل": "4 Great", "5 أقصى": "5 Max", "50 كم": "50 km", "أبها": "Abha", "أحسنت! أكملت رحلتك 🚴": "Well done! You completed your ride 🚴", "أطول رحلة": "Longest ride", "أكملت جميع مستويات التحدي الأسبوعي!": "You've completed all weekly challenge levels!", "أهدأ": "Calmer", "إحماء": "Warm-up", "إرسال التقييم": "Send rating", "إشعار تجريبي": "Test notification", "إظهار": "Show", "إعادة بناء مسار العودة للبداية": "Rebuild return route to start", "إغلاق": "Close", "إنهاء / مغادرة الرحلة الجماعية": "End / leave group ride", "ابدأ الرحلة على الخريطة 3D": "Start ride on 3D map", "اختر صديقاً...": "Choose a friend...", "استخدام الخريطة العادية": "Use standard map", "الأصدقاء": "Friends", "الإعدادات": "Settings", "التصدير والتحديثات وحول مدار": "Export, updates & about Madar", "الحساب والمجتمع ولوحة المالك": "Account, community & owner panel", "الدمام": "Dammam", "الرحلة متوقفة مؤقتاً — استئناف؟": "Ride paused — resume?", "السعرات": "Calories", "الصوت مكتوم داخل التطبيق — فعّله من زر الصوت أولاً.": "Sound is muted in the app — turn it on with the sound button first.", "القصوى": "Max", "المتبقي": "Remaining", "المتصفح لا يدعم النطق الصوتي": "Browser doesn't support speech", "المدة": "Duration", "المسافة المطلوبة للعودة": "Distance needed to return", "الوضع الليلي": "Night mode", "انتهت المعاينة الحية": "Live preview ended", "انضمام": "Join", "بانتظار القبول": "Awaiting acceptance", "بدون طلعات": "No rides", "تأكد من تفعيل \"بث معدل ضربات القلب\" في ساعة هواوي": "Make sure \"Heart rate broadcast\" is on in your Huawei watch", "تجربة صوت مدار، الإرشاد الصوتي يعمل بنجاح": "Madar voice test. Voice guidance is working.", "تحدَّ": "Challenge", "تخطي": "Skip", "تذكير خفيف: خذ وجبة خفيفة أو تمر/جل للطاقة": "Quick reminder: grab a snack or dates/energy gel", "تطبيق": "App", "تعديل خيارات المسار المتقدمة": "Edit advanced route options", "تعذر الوصول إلى GPS، يمكنك النقر على الخريطة": "Couldn't access GPS — you can tap the map", "تعذر تحميل OpenFreeMap — تم الإبقاء على الخريطة القياسية": "Couldn't load OpenFreeMap — keeping the standard map", "تعذر تشغيل الصوت المسجل على هذا الجهاز.": "Couldn't play recorded audio on this device.", "تفاصيل الطقس وأجواء الركوب": "Weather & riding conditions", "تقرير المسار:": "Route report:", "تكبير": "Zoom in", "تم إرسال عبارة التجربة لمحرك الصوت في المتصفح.": "Test phrase sent to the browser voice engine.", "تم اختبار الصوت": "Voice tested", "تم التحويل إلى العرض المسطح 2D": "Switched to flat 2D view", "تم تحديث نقطة البداية والنهاية": "Start and end points updated", "تم تسجيل الخروج": "Signed out", "تم تفعيل الوضع الليلي لتوفير البطارية": "Night mode on to save battery", "تم توسيط الخريطة على موقعك": "Map centered on your location", "تم كتم الصوت": "Sound muted", "توسيط موقعي": "Center on my location", "جاري التحقق من التحديثات...": "Checking for updates...", "جاري تحسين وبناء أفضل مسار مناسب لك...": "Building the best route for you...", "جاري فتح الرحلة الجماعية...": "Opening group ride...", "جدة": "Jeddah", "جمال الطريق:": "Road scenery:", "حسابات المطور": "Developer accounts", "حفظ بيانات الاسترجاع": "Save recovery info", "حمّل تطبيق مدار:": "Download the Madar app:", "خريطة المسار محفوظة ✓": "Route map saved ✓", "خيارات متقدمة": "Advanced options", "دعوة لمساري": "Invite to my route", "ربط ساعة هواوي أو جهاز دقات القلب عبر البلوتوث": "Connect a Huawei watch or heart-rate device via Bluetooth", "رحلة مع صديق": "Ride with a friend", "زحم": "Congested", "سرعة الدراجة": "Cycling speed", "سهل": "Easy", "شارك رحلتك": "Share your ride", "شكل المسار فقط — بدون موقعك الدقيق": "Route shape only — without your exact location", "شوفه بالخريطة": "See it on the map", "صوت الوسائط في الجوال مكتوم أو عند 0 — ارفع الصوت لتعمل التوجيهات.": "Phone media volume is muted or at 0 — turn it up for voice directions.", "طريق مغلق أو غير مناسب": "Road closed or unsuitable", "عرض المسار كامل — اسحب أو كبّر بحرية": "Full route view — drag or zoom freely", "فتح": "Open", "في انتظار إشارة GPS...": "Waiting for GPS signal...", "قبول": "Accept", "كم": "km", "لا توجد تحديات أصدقاء نشطة حالياً.": "No active friend challenges right now.", "لا توجد سجلات بعد.": "No records yet.", "لاحقاً / عدم الحفظ": "Later / Don't save", "لم يتم تسجيل رحلات بعد.": "No rides recorded yet.", "مبتدئ": "Beginner", "مجتمع مدار والأصدقاء": "Madar community & friends", "مركزي": "Central", "مسار مريح": "Comfortable route", "مسافة غير دقيقة": "Inaccurate distance", "مشاركة": "Share", "مكة": "Makkah", "منعطف": "turn", "موقعك الحالي": "Your current location", "نسيت كلمة المرور؟": "Forgot password?", "نقطة انطلاقك الأولى": "Your first starting point", "هذا الأسبوع": "This week", "هذي عينة تجريبية — ما تنحفظ في تاريخك ولا الصدارة": "This is a sample — it won't be saved to your history or leaderboard", "وصلت إلى أعلى مستوى في مدار! 🏆": "You've reached the top level in Madar! 🏆", "وقت مثالي للركوب 🚴": "Perfect time to ride 🚴", "وينتهي عند": "and ends at", "يعمل الصوت لكن حزمة اللغة العربية غير مثبتة في محرك TTS بالجوال.": "Voice works, but the Arabic language pack isn't installed in the phone's TTS engine.", "• الطول الفعلي:": "• Actual length:", "☀️ جاري التحميل...": "☀️ Loading...", "⚠️ تحذير سلامة: فعّلت السير عكس السير — انتبه جيداً للمركبات القادمة": "⚠️ Safety warning: wrong-way riding is on — watch out for oncoming vehicles", "⭐ تقييمات وملاحظات الرحلات": "⭐ Ride ratings & feedback", "🌱 مبتدئ": "🌱 Beginner", "🏆 أسطورة مدار": "🏆 Madar Legend", "💨 الرياح": "💨 Wind", "🔥 سعرات تقديرية": "🔥 Estimated calories", "🚴 هاوٍ": "🚴 Enthusiast", "🥈 منجز 50كم": "🥈 50 km Achiever", "0 أصدقاء": "0 friends", "0.0 كم • 0 رحلة": "0.0 km • 0 rides", "1 غير دقيقة": "1 – Inaccurate", "18.2164,42.5053,أبها": "18.2164,42.5053,Abha", "2 ضعيف": "2 – Poor", "25 كم": "25 km", "3 مقبول": "3 – Fair", "4 جيد": "4 – Good", "5 دقيقة": "5 min", "، الالتفافات:": ", detours:", "أجواء جيدة للركوب 👍": "Great riding weather 👍", "أدخل بريدك الإلكتروني المسجل، وراح يوصلك رابط رسمي مجاني لإعادة تعيين كلمة المرور فوراً.": "Enter your registered email and you'll instantly receive an official free password reset link.", "أقصى": "Max", "أكملت رحلة": "Completed a ride", "أهلاً بك في مجتمع مدار!": "Welcome to the Madar community!", "إخفاء": "Hide", "إرسال رابط الاستعادة ومعرفة اسم حسابي": "Send recovery link and show my username", "إضافة صديق": "Add friend", "إظهار مقتطف الملاحظة في الإشعار": "Show note snippet in notification", "إعادة بناء مسار عشوائي للعودة للبداية": "Rebuild a random route back to the start", "إلغاء البحث": "Cancel search", "إنهاء الرحلة": "End ride", "اختر الحفظ في المعرض من قائمة المشاركة": "Choose Save to gallery from the share menu", "اختر عدد النجوم أولاً": "Select a star rating first", "استمر للأمام": "Continue straight", "الأمان:": "Safety:", "الاسترجاع": "Recovery", "التفاف": "Detour", "الخريطة والمظهر والساعة": "Map, appearance & watch", "الذكي. أقدر أحلل مسارك الحالي، أقلل الالتفافات والتقاطعات الخطرة، أو أعدّل المسافة ونوع الشوارع تلقائياً. اختر أمراً جاهزاً أو اكتب طلبك بالأسفل.": "Smart. I can analyze your current route, reduce detours and hazardous intersections, or automatically adjust the distance and street types. Pick a preset command or type your request below.", "الرحلة متوقفة مؤقتاً، هل تريد الاستئناف؟": "Ride paused. Resume?", "السماح باستخدام ملاحظتي لتحسين المسارات": "Allow my feedback to be used to improve routes", "الصوت مكتوم داخل التطبيق، فعّله أولاً": "Sound is muted in the app — turn it on first", "الكيلومترات": "Kilometers", "المتصدرون": "Leaderboard", "المتصفح لا يدعم النطق الصوتي.": "Browser doesn't support voice output.", "المساعد": "Assistant", "المستخدمون": "Users", "الوضع الليلي للخريطة": "Map night mode", "انتهت المعاينة الحية — لم تُحفظ كرحلة": "Live preview ended — not saved as a ride", "انطلق على المسار المحدد بالأخضر": "Ride along the route highlighted in green", "بحث": "Search", "بشوارع خدمة وهادئة": "Via service and quiet streets", "تجاهل": "Ignore", "تجريبية": "Beta", "تحسين المسار تلقائياً": "Auto-improve route", "تداخل": "Overlap", "تذكير: خذ رشفة ماء": "Reminder: take a sip of water", "تطبيق / ويب": "App / Web", "تعذر الاتصال بخادم الطرق، تم رسم مسار تقديري": "Couldn't reach the routing server — drew an estimated route", "تعذر بناء مسار العودة، حاول مجدداً": "Couldn't build the return route. Try again", "تعذر تحميل التحديث": "Couldn't download the update", "تعذر تشغيل النطق — راجع إعدادات TTS في الجوال": "Couldn't start voice output — check your phone's TTS settings", "تفصيلية": "Detailed", "تقليل الالتفافات": "Reduce detours", "تم": "Done", "تم إكمال الرحلة بنجاح": "Ride completed successfully", "تم اختبار الصوت بنجاح": "Voice test successful", "تم التحويل إلى الوضع النهاري": "Switched to day mode", "تم تحديد موقعك بنجاح!": "Location found!", "تم تشغيل الصوت — يُنصح بتثبيت حزمة العربية في إعدادات TTS": "Voice is on — installing the Arabic pack in TTS settings is recommended", "تم تفعيل خريطة OpenFreeMap 3D المجانية": "Free OpenFreeMap 3D map enabled", "تم حفظ الرحلة في حسابك بنجاح": "Ride saved to your account", "تم نسخ رابط المشاركة!": "Share link copied!", "توليد مسار دائري عشوائي": "Generate a random loop route", "جاري التحميل...": "Loading...", "جاري تحميل المتصدرين...": "Loading leaderboard...", "جاري فحص 5 مسارات بديلة واختيار الأفضل والأكثر أماناً...": "Checking 5 alternative routes and picking the best, safest one...", "جدد اليوم/أسبوع": "New today / this week", "حدث خطأ في الاتصال بالرحلة": "Ride connection error", "حظر": "Block", "حفظ في حسابي": "Save to my account", "خدم": "Service", "خطوات المسار الدائري": "Loop route steps", "دراج": "Cyclist", "دقة المسافة:": "Distance accuracy:", "رجوع": "Back", "رحلتك المكتملة محفوظة مؤقتاً — أكمل الدخول أو إنشاء الحساب ليتم حفظها تلقائياً دون إعادة الرحلة.": "Your completed ride is saved temporarily — sign in or create an account to save it automatically without redoing the ride.", "زيارات الأسبوع": "Visits this week", "سريع": "Fast", "سيتم إيقاف الرحلة مؤقتاً ورسم مسار عشوائي جديد يبدأ من": "Your ride will be paused and a new random route drawn starting from", "شارك مدار": "Share Madar", "شوارع هادئة وخدمة فقط": "Quiet and service streets only", "صديق": "Friend", "صوت الوسائط في الجوال مكتوم — ارفع الصوت لتسمع التوجيهات": "Phone media volume is muted — turn it up to hear directions", "طلبات صداقة واردة:": "Incoming friend requests:", "عينة تجريبية": "Demo sample", "فتح الحساب والمجتمع": "Open account & community", "في رحلتك القادمة سنقارن المسافة والإيقاع تلقائياً بتقدمك.": "On your next ride, we'll automatically compare your distance and pace with your progress.", "قصة رحلتك": "Your ride story", "كم على تطبيق مدار 🚴🔥\\nمسار دائري جديد كل رحلة، يبدأ وينتهي من مكانك. جرّبه: https://madar-loop.ai.studio/": "km on the Madar app 🚴🔥\\nA new loop route every ride, starting and ending where you are. Try it: https://madar-loop.ai.studio/", "لا توجد تقييمات بعد.": "No ratings yet.", "لا توجد نتائج.": "No results.", "للحسابات الموجودة فقط. إن لم يكن لديك حساب فانتقل إلى «إنشاء حساب».": "For existing accounts only. If you don't have an account, go to \"Create account\".", "لم يُعثر على نتائج مطابقة": "No matching results found", "متصل": "online", "مدار": "Madar", "مسار دائري جديد كل رحلة": "A new loop route every ride", "مساعد الذكاء الاصطناعي لتحسين المسار": "AI route-improvement assistant", "مستقيم": "Straight", "مشاركة التطبيق، تصدير GPX، والتحقق من أحدث إصدار.": "Share the app, export GPX, and check for the latest version.", "ملخص الرحلة المكتملة": "Completed ride summary", "منعطفات كثيرة": "Many turns", "موقعي": "My location", "نشر": "Post", "نقطة محددة على الخريطة": "Selected point on the map", "هذا الأسبوع!": "This week!", "هوائي": "Aerial", "وضع المطور: اختيار مدينة/نقطة بداية": "Developer mode: pick a city/start point", "ولّد مساراً أولاً أو اطلب من المساعد إنشاء مسار جديد": "Generate a route first, or ask the assistant to create a new one", "يتحداك في": "challenges you in", "يمكنك تجربة التطبيق وتوليد المسارات وبدء الرحلات كضيف؛ الحفظ الدائم والمزامنة يحتاجان حساباً فقط.": "You can try the app, generate routes, and start rides as a guest; permanent saving and sync just need an account.", "• عدد المنعطفات:": "• Number of turns:", "☀️ صافي": "☀️ Clear", "⚡ محترف": "⚡ Pro", "🌦️ زخات مطر": "🌦️ Rain showers", "🎯 عدد الرحلات": "🎯 Number of rides", "🏆 التحدي الأسبوعي التلقائي": "🏆 Automatic weekly challenge", "📏 مجموع مسافاتك": "📏 Your total distance", "🔥 متمرس": "🔥 Experienced", "🥇 100 كم": "🥇 100 km", "🥉 25 كم": "🥉 25 km", "0 جديد": "0 new", "1\n        ? 'يوجد أكثر من التفاف": "1\n        ? 'More than one turn", "1 غير مناسب": "1 Unsuitable", "2 أقل": "2 Lower", "21.3891,39.8579,مكة المكرمة": "21.3891,39.8579,Makkah", "26.4207,50.0888,الدمام": "26.4207,50.0888,Dammam", "3 هوائي": "3 Aerobic", "4 عتبة": "4 Threshold", "5 رائع": "5 Great", "، التقييم:": ", rating:", "أجواء غير مناسبة للركوب حالياً ⚠️": "Conditions aren't suitable for riding right now ⚠️", "أسرع": "Faster", "أكمل 25 / 50 / 100 كم هذا الأسبوع": "Complete 25 / 50 / 100 km this week", "أمان": "Safety", "أهلاً بك! أنا مساعد": "Welcome! I'm an assistant", "إدارة حسابك، الأصدقاء، ولوحة تحكم المالك وتقييمات الرحلات.": "Manage your account, friends, owner dashboard, and ride ratings.", "إرشادات غير واضحة": "Unclear directions", "إضافة صديق جديد:": "Add a new friend:", "إظهاري في المتصدرين العامين": "Show me on the public leaderboard", "إعادة تحميل للتحديث": "Reload to update", "إلى": "onto", "إيقاف مؤقت": "Pause", "اختر المسافة المطلوبة ثم اضغط «توليد مسار دائري عشوائي» ثم «ابدأ الرحلة على الخريطة 3D».": "Choose your distance, then tap “Generate random loop route”, then “Start ride on 3D map”.", "ادعُ صديقاً من قائمتك أو افتح رحلة جماعية لتراه على الخريطة.": "Invite a friend from your list or start a group ride to see them on the map.", "اضغط «تحليل» أو «تحسين» للبدء": "Tap “Analyze” or “Improve” to start", "الإدارة 👑": "Admin 👑", "التحديات": "Challenges", "التنقل الرئيسي": "Main navigation", "الخطوة 1": "Step 1", "الرئيسية": "Home", "الرياض": "Riyadh", "الصعوبة:": "Difficulty:", "الطقس": "Weather", "المالك 👑": "Owner 👑", "المتصدرون متاحون داخل تطبيق الأندرويد APK": "Leaderboard is available in the Android APK app", "المتصلون معك في المسار الآن:": "Online with you on the route now:", "المسافة": "Distance", "المقطوع": "Covered", "الوقت": "Time", "انتهت المعاينة الحية — لم تُحفظ كرحلة ولم تُحتسب في الإحصائيات": "Live preview ended — not saved as a ride or counted in stats", "انقر على الخريطة للتغيير": "Tap the map to change", "بدأت الرحلة، انطلق على المسار الأخضر": "Ride started — follow the green route", "بناء مسار عشوائي والانطلاق": "Build a random route and go", "تجربة الصوت": "Test sound", "تحديث": "Update", "تحليل الأمان والمنعطفات": "Safety & turns analysis", "تذكير الشرب والأكل أثناء الرحلة": "Drink & eat reminders during ride", "تسجيل الدخول": "Sign in", "تطبيق مدار": "Madar app", "تعذر التحقق من نسخة الويب حالياً": "Couldn't check the web version right now", "تعذر تحديث الطقس، تأكد من الاتصال بالإنترنت": "Couldn't update weather — check your internet connection", "تعذر تحميل المسار المشترك": "Couldn't load the shared route", "تعذّر الاتصال بخدمة البحث": "Couldn't connect to the search service", "تفضيل خط الخدمة والطرق الفرعية": "Prefer service roads & side streets", "تقييم": "Rating", "تم إخفاء وضع المطور": "Developer mode hidden", "تم إلغاء البحث عن المسار": "Route search cancelled", "تم استئناف الرحلة": "Ride resumed", "تم العودة إلى ثيم زجاج سائل": "Back to Liquid Glass theme", "تم تحديد موقعك تلقائياً": "Your location was detected automatically", "تم تفعيل الصوت": "Sound enabled", "تم تفعيل وضع المطور لاختيار المدينة": "Developer mode enabled for city selection", "تم حفظ رحلتك تلقائياً في حسابك!": "Your ride was saved automatically to your account!", "تمت المراجعة": "Reviewed", "جاري البحث عن أفضل مسار...": "Finding the best route...", "جاري بناء المسار العشوائي...": "Building your random route...", "جاري تحميل محرك Mapbox 3D...": "Loading Mapbox 3D engine...", "جاري فحص حالة الطقس في موقعك...": "Checking weather at your location...", "جرّب اتجاهاً آخر": "Try another direction", "حذف": "Delete", "حفظ الخريطة...": "Saving map...", "حفظ ملف GPX": "Save GPX file", "خروج": "Exit", "خيارات المسار الذكية": "Smart route options", "دراج مدار": "Madar cyclist", "ربط الساعة يعمل مباشرة داخل تطبيق الأندرويد APK أو متصفح Chrome": "Watch linking works directly in the Android APK app or Chrome browser", "رحلاتي": "My rides", "رحلتي في مدار": "My Madar ride", "زيارات اليوم": "Today's visits", "سعرة": "kcal", "شارع مزدحم": "Busy street", "شارك مدار مع صديق": "Share Madar with a friend", "شوارع هادئة/خدمة": "Quiet/service streets", "صديقك بالفعل": "Already your friend", "طرق معبدة وسلسة": "Paved, smooth roads", "عتبة": "Threshold", "عينة تجريبية لبطاقة مشاركة رحلة مدار 🚴\\nمسار دائري جديد كل رحلة، يبدأ وينتهي من مكانك. جرّبه: https://madar-loop.ai.studio/": "Sample Madar ride share card 🚴\\nA new loop route every ride, starting and ending where you are. Try it: https://madar-loop.ai.studio/", "فتح رحلة جماعية من مساري الحالي": "Start a group ride from my current route", "قائمة أصدقائي:": "My friends list:", "قيد التقدم": "In progress", "كم/س": "km/h", "لا توجد رحلة مكتملة لحفظها بعد": "No completed ride to save yet", "لا يوجد متصدرون ظاهرون حالياً.": "No leaderboard riders visible right now.", "للحصول على مباني ثلاثية الأبعاد حقيقية وحركة كاميرا فائقة السلاسة في السعودية، سجّل حساباً مجانياً في": "For real 3D buildings and ultra-smooth camera movement in Saudi Arabia, create a free account at", "لوحة المالك": "Owner dashboard", "متصل الآن": "Online now", "مدار — ملاحة الدراجات 3D": "Madar — 3D cycling navigation", "مسار دائري جديد من مكانك": "A new loop route from where you are", "مساعد مدار": "Madar Assistant", "مسح": "Clear", "مطفأ": "Off", "مناسب": "Suitable", "مواجهة السير": "Against traffic", "ميزة الرحلة الجماعية متاحة داخل تطبيق الأندرويد APK": "Group ride is available in the Android APK app", "نشط": "Active", "نهاري": "Day", "هذا الشهر": "This month", "وانسخ مفتاح": "and copy a key", "وضع الوضوح العالي للشمس": "High-visibility sunlight mode", "ولّد مساراً دائرياً أولاً ثم افتح رحلة جماعية": "Generate a loop route first, then start a group ride", "يتوفر تحديث جديد لتطبيق مدار": "A new Madar update is available", "يوتيرن": "U-turn", "⏱️ بمتوسط 20 كم/س": "⏱️ at an average of 20 km/h", "⚔️ تحدي صديق لأسبوع": "⚔️ Challenge a friend for a week", "⛅ غائم جزئياً": "⛅ Partly cloudy", "🌧️ أمطار": "🌧️ Rain", "🏁 أطول رحلة": "🏁 Longest ride", "💧 الرطوبة": "💧 Humidity", "📢 نشر إعلان عام لجميع المستخدمين": "📢 Post a public announcement to all users", "🗺️ مسافة المسار": "🗺️ Route distance", "🥇 بطل 100كم": "🥇 100 km Champion", "🥉 منطلق 25كم": "🥉 25 km Starter", "م": "m", "رحلة": "ride", "أصدقاء": "friends", "جديد": "new", "دقيقة": "min", "ساعة": "h", "متر": "meters", "متراً": "meters", "بعد": "In", "اتجه يميناً": "Turn right", "اتجه يساراً": "Turn left", "استدر للخلف": "Make a U-turn", "وصلت إلى نقطة النهاية": "You have arrived at your destination", "اللغة": "Language", "العربية": "Arabic", "English": "English", "أو أدخل كود رحلة (6 أرقام)": "Or enter a ride code (6 digits)", "ابحث باليوزر (مثلاً: ahmed)": "Search by username (e.g. ahmed)", "ابحث عن مدينة أو مكان (مثال: جدة، الرياض)": "Search for a city or place (e.g. Jeddah, Riyadh)", "ابحث عن مستخدم...": "Search for a user...", "اسم المستخدم بالإنجليزي (مثلاً: ryan)": "Username in English (e.g. ryan)", "اسمك الظاهر للأصدقاء (مثلاً: ريان)": "Display name for friends (e.g. Ryan)", "البريد الإلكتروني (اختياري للدخول من جهاز جديد)": "Email (optional, for signing in on a new device)", "البريد الإلكتروني للاسترجاع (name@gmail.com)": "Recovery email (name@gmail.com)", "رابط اختياري (https://...)": "Optional link (https://...)", "عندك ملاحظة عن الطريق؟ (اختياري - خاصة بك وبالدعم)": "Note about the route? (optional - private to you and support)", "كلمة المرور (6 أحرف أو أرقام على الأقل)": "Password (at least 6 characters)", "كلمة مرور جديدة (6 أحرف/أرقام - اختياري)": "New password (6+ characters - optional)", "مثال: حسّن المسار، خله 20 كم، قلل المنعطفات...": "e.g. Improve the route, make it 20 km, fewer turns...", "نص الإعلان (اتركه فارغاً لإيقاف الإعلان)": "Announcement text (leave empty to stop it)", "عمرك (لحساب مناطق جهد النبض)": "Your age (for heart-rate effort zones)", "ربط جهاز دقات القلب (BLE)، العرض 3D، الوضع الليلي، ومستوى الزوم.": "Heart-rate device (BLE), 3D view, night mode, and zoom level.", "تجنب الطرق السريعة (motorway / trunk)": "Avoid highways (motorway / trunk)", "بدأت الرحلة": "Ride started", "انتهت الرحلة": "Ride finished", "خذ رشفة ماء": "Take a sip of water", "خذ وجبة خفيفة": "Have a small snack", "يميناً": "right", "يساراً": "left", "للأمام": "straight", "المنعطفات": "turns", "المسافة المتبقية": "Distance remaining", "السرعة الحالية": "Current speed", "كلمة المرور": "Password", "البريد الإلكتروني": "Email", "اسم المستخدم": "Username", "حفظ": "Save", "إلغاء": "Cancel", "تعديل": "Edit", "الآن": "now", "اليوم": "today", "أسبوع": "week", "شهر": "month", "معاينة حية (محاكاة 3D)": "Live preview (3D simulation)", "استرجاع الحساب وكلمة المرور (مجاناً)": "Account & password recovery (free)", "الرحلة الجماعية نشطة (كود):": "Group ride active (code):", "سجل إجراءات الإدارة (adminLogs):": "Admin action log (adminLogs):", "مل": "ml", "مستوى التكبير والتصغير (الزوم)": "Zoom level", "المكرمة": "", "افتراضي": "default", "تفعيل خرائط Mapbox 3D (GTA)": "Enable Mapbox 3D maps (GTA)", "تقييمات Detailed (اختياري)": "Detailed ratings (optional)", "شارك إنجازك (ستوري)": "Share your achievement (Story)", "شارك إنجازك (مربع)": "Share your achievement (Square)", "مثلث (3 نقاط)": "Triangle (3 points)", "دائري متوازن (4 نقاط)": "Balanced loop (4 points)", "متعرج عشوائي (5 نقاط)": "Random winding (5 points)", "هادئة": "Calm", "متوسطة": "Moderate", "سريعة": "Fast", "السير عكس السير (المسار الأيسر مواجهة السيارات)": "Wrong-way riding (left side, facing cars)", "تجنب الطرق غير المزفلتة (الترابية)": "Avoid unpaved (dirt) roads", "مسار دائري صافي (بدون Back على نفس الخط)": "Pure loop (no backtracking on the same line)", "ما حددت عمرك، فالحساب على عمر 30 افتراضياً": "You haven't set your age, so it's calculated for age 30 by default", "أقصى نبض": "max HR", "عدّله لتصير المناطق أدق": "Adjust it for more accurate zones", "تقييمات": "Ratings", "اختياري": "optional", "مسار دائري صافي": "Pure loop", "بدون": "without", "على نفس الخط": "on the same line", "يبدأ بـ": "starts with"};
+  var EN = {"بلاغات الطريق": "Road reports", "تحديث البلاغات": "Refresh reports", "عرض على الخريطة": "Show on map", "اعتماد": "Approve", "البلاغات الجديدة بانتظار مراجعتك، ولا تؤثر على مسارات الجميع إلا بعد اعتمادك. اعرض البلاغ على الخريطة لترى الخط المؤشر عليه بالدائرة قبل القرار.": "New reports await your review and do not affect everyone until you approve them. Show a report on the map to see the circled line before deciding.", "بلاغ عن هذا الجزء من الطريق": "Report this road segment", "تصغير ⌄": "Collapse ⌄", "توسيع ⌃": "Expand ⌃", "طول الجزء": "Segment length", "الاقتراح الحالي هو المقصود": "Use suggested part", "البلاغ على الجزء المظلل فقط، وليس على المسار كاملاً.": "This report covers only the highlighted segment — not the whole route.", "طريق ترابي": "Unpaved road", "ممنوع / خاص": "Forbidden / private", "غير صحيح / غير موجود": "Wrong / does not exist", "طريق مغلق": "Road closed", "خطير / غير مناسب للدراجة": "Dangerous / unsuitable for cycling", "طول الجزء المبلغ عنه": "Reported segment length", "تأكيد بلاغ هذا الجزء فقط": "Confirm report for this segment only", "هذا هو الجزء — تأكيد البلاغ": "This is the segment — confirm report", "الاقتراح الحالي هو الجزء المقصود": "The suggested part is the one I mean", "إغلاق العرض": "Close view", "حذف البلاغ": "Delete report", "حذف": "Delete", "👆 اضغط على الجزء من المسار اللي تبي تبلّغ عنه، وراح تنتقل الدائرة له. تقدر تسحب العلامة الصفراء على المسار بعد.": "👆 Tap the part of the route you want to report — the circle will move there. You can also drag the yellow marker along the route.", "إشعار حساب جديد بالإيميل": "Email me when a new account is created", "إشعار الحساب الجديد بالإيميل: مفعّل": "New-account email: on", "إشعار الحساب الجديد بالإيميل: مطفأ": "New-account email: off", "المساعد الذكي: جاهز للتجربة": "Smart assistant: ready to try", "مثال: ابي مسار 15 كم هادي بعيد عن الزحمة / a quiet 15 km loop": "e.g. a quiet 15 km loop away from traffic", ") والصقه هنا:": ") and paste it here:", "0 متصل": "0 online", "1 إحماء": "1 Warm-up", "10 كم": "10 km", "2 بعيدة": "2 Far", "21.5433,39.1728,جدة": "21.5433,39.1728,Jeddah", "3 عادي": "3 Normal", "3D مجاني": "Free 3D", "4 قريبة": "4 Close", "5 ممتاز": "5 Excellent", "آمن للدراجات": "Bike-safe", "أجواء مقبولة، انتبه للرياح والحرارة 🌬️": "Fair conditions — watch the wind and heat 🌬️", "أضف أصدقاءك، شاركوا نفس المسار وشاهدوا بعض": "Add friends, share the same route and see each other", "أكملت الرحلة كضيف — هل تريد حفظها في حسابك؟": "You finished as a guest — save this ride to your account?", "أنت تتصفح كضيف — الحفظ الدائم والمزامنة متاحان عند تسجيل الدخول": "You're browsing as a guest — sign in for permanent saving and sync", "إجمالي الرحلات والكيلومترات:": "Total rides and distance:", "إرسال": "Send", "إرشادات واضحة": "Clear directions", "إطلالة جميلة": "Beautiful view", "إعادة المحاولة": "Retry", "إعدادات استرجاع الحساب والرمز": "Account recovery & code settings", "إنشاء حساب": "Create account", "ابحث عن صديقك باليوزر لإضافته.": "Search by username to add your friend.", "اختر ساعتك من قائمة البلوتوث...": "Choose your watch from the Bluetooth list...", "استئناف": "Resume", "اضغط على المتصدرون لتحميل الترتيب...": "Tap Leaderboard to load rankings...", "الإصدار 5.0": "Version 5.0", "التحقق من التحديثات التلقائية": "Check for automatic updates", "الجهاز لا يدعم تتبع GPS المباشر": "This device doesn't support live GPS tracking", "الخيارات الذكية ونقطة البداية": "Smart options & start point", "الرحلات": "Rides", "السرعة": "Speed", "الصوت": "Sound", "الغرف النشطة": "Active rooms", "المتابعة كضيف": "Continue as guest", "المتصفح لا يدعم GPS": "This browser doesn't support GPS", "المجتمع": "Community", "المسافة المطلوبة": "Target distance", "النبض": "Heart rate", "امان": "Safety", "انتهت رحلتك كضيف — اختر «حفظ في حسابي» أو «لاحقاً»": "Your guest ride has ended — choose “Save to my account” or “Later”", "باقي 50.0 كم لتصل إلى 🚴 هاوٍ": "50.0 km to go to reach 🚴 Amateur", "بدون التفافات مزعجة": "No annoying detours", "بيانات المسار غير مكتملة": "Route data is incomplete", "تجربة بطاقة المشاركة": "Try the share card", "تحديث الآن من داخل التطبيق": "Update now in the app", "تحليل وتحسين المسارات بالذكاء الاصطناعي": "AI route analysis & improvement", "تذكير خفيف: خذ رشفة ماء للحفاظ على نشاطك": "Quick reminder: take a sip of water to stay energized", "تصغير": "Zoom out", "تطبيق مدار للدراجات": "Madar cycling app", "تعذر التحميل": "Couldn't load", "تعذر تحميل Mapbox — تم الإبقاء على الخريطة القياسية": "Couldn't load Mapbox — kept the standard map", "تعذر تشغيل الصوت": "Couldn't play audio", "تغيير نمط الخريطة": "Change map style", "تفعيل إشعارات التقييمات الجديدة": "Enable new rating notifications", "تقييم جودة وأمان المسار الحالي": "Rate this route's quality & safety", "تم إرسال الطلب": "Request sent", "تم إيقاف الرحلة مؤقتاً": "Ride paused", "تم التحويل إلى الخريطة القياسية": "Switched to the standard map", "تم بناء مسار عشوائي جديد للعودة إلى نقطة البداية": "Built a new random route back to the start", "تم تحميل ملف GPX": "GPX file loaded", "تم تفعيل العرض ثلاثي الأبعاد 3D": "3D view enabled", "تم تفعيل وضع الوضوح العالي للشمس": "High-visibility sunlight mode enabled", "تم حفظ صورة رحلتك!": "Your ride image has been saved!", "تمت المراجعة ✅": "Reviewed ✅", "جاري البحث…": "Searching…", "جاري تحديد موقعك الحالي...": "Finding your current location...", "جاري تحميل مسار صديقك...": "Loading your friend's route...", "جاهز للتوليد": "Ready to generate", "جرّب مدار": "Try Madar", "حرق دهون": "Fat burn", "حفظ الصورة": "Save image", "حفظ وتفعيل Mapbox 3D": "Save & enable Mapbox 3D", "خريطة OpenFreeMap 3D المجانية": "Free OpenFreeMap 3D map", "خيارات المسار المتقدمة": "Advanced route options", "دعوات رحلة واردة:": "Incoming ride invitations:", "ربط جهاز دقات القلب": "Connect heart rate device", "رحلة دراجة مكتملة 🚴": "Bike ride complete 🚴", "رفض": "Decline", "سجل الرحلات": "Ride history", "سنذكّرك بالتحديث غداً، ويمكنك التحديث في أي وقت من الإعدادات": "We'll remind you tomorrow — you can update anytime in Settings", "شارك تطبيق مدار مع أصدقائك": "Share Madar with your friends", "شكل المسار": "Route shape", "شوف بطاقة مشاركة الرحلة وجرّب مشاركتها وحفظها بدون ما تطلع بالدراجة.": "Preview the ride share card and try sharing or saving it — no ride needed.", "صعب": "Hard", "طريق غير آمن": "Unsafe road", "عرض المسار كامل": "Show full route", "غرفة": "Room", "فك الحظر": "Unblock", "قبل المغرب": "Before sunset", "كل الوقت": "All time", "كيف كان المسار؟": "How was the route?", "لا توجد رحلة مكتملة لمشاركتها بعد": "No completed ride to share yet", "لاحقاً": "Later", "لم تُحفظ الرحلة في أي حساب — يمكنك مراجعة الملخص هنا قبل إغلاقه": "This ride wasn't saved to any account — review the summary here before closing it", "ليلي": "Night", "متوسط السرعة": "Average speed", "مركزك:": "Your rank:", "مسار محفوظ بخصوصية": "Privately saved route", "مساعد مدار الذكي": "Madar AI assistant", "مسطح": "Flat", "مفعّل": "Enabled", "مناسب للتمارين": "Good for training", "موقع مخصص على الخريطة": "Custom location on map", "نسخ الكود": "Copy code", "نقطة البداية والنهاية": "Start & finish point", "هادئ": "Quiet", "هذه أول رحلة مسجّلة لك في مدار — نقطة بداية رائعة!": "This is your first recorded ride in Madar — a great start!", "وتيرة أسرع للعودة بالوقت": "Faster pace to get back in time", "وقت": "Time", "ومفضل حسب تقييماتك السابقة": "and preferred based on your past ratings", "يعمل الصوت المسجل الجديد بنجاح على جهازك.": "The new recorded voice works on your device.", "• التقييم العام:": "• Overall rating:", "⏱️ بمتوسط 25 كم/س": "⏱️ At an average of 25 km/h", "⚠️ أمان": "⚠️ Safety", "⛈️ عاصفة رعدية": "⛈️ Thunderstorm", "🌫️ ضباب": "🌫️ Fog", "🏅 مستواك": "🏅 Your level", "💧 ماء مقترح": "💧 Suggested water", "🔔 إعدادات إشعارات التقييمات": "🔔 Rating notification settings", "🚴 مؤشر الركوب": "🚴 Ride score", "🥈 50 كم": "🥈 50 km", "-- كم/س": "-- km/h", "0.0 كم": "0.0 km", "1 غير آمن": "1 Unsafe", "100 كم": "100 km", "2 حرق دهون": "2 Fat burn", "24.7136,46.6753,الرياض": "24.7136,46.6753,Riyadh", "3 متوسطة": "3 Moderate", "4 جميل": "4 Great", "5 أقصى": "5 Max", "50 كم": "50 km", "أبها": "Abha", "أحسنت! أكملت رحلتك 🚴": "Well done! You completed your ride 🚴", "أطول رحلة": "Longest ride", "أكملت جميع مستويات التحدي الأسبوعي!": "You've completed all weekly challenge levels!", "أهدأ": "Calmer", "إحماء": "Warm-up", "إرسال التقييم": "Send rating", "إشعار تجريبي": "Test notification", "إظهار": "Show", "إعادة بناء مسار العودة للبداية": "Rebuild return route to start", "إغلاق": "Close", "إنهاء / مغادرة الرحلة الجماعية": "End / leave group ride", "ابدأ الرحلة على الخريطة 3D": "Start ride on 3D map", "اختر صديقاً...": "Choose a friend...", "استخدام الخريطة العادية": "Use standard map", "الأصدقاء": "Friends", "الإعدادات": "Settings", "التصدير والتحديثات وحول مدار": "Export, updates & about Madar", "الحساب والمجتمع ولوحة المالك": "Account, community & owner panel", "الدمام": "Dammam", "الرحلة متوقفة مؤقتاً — استئناف؟": "Ride paused — resume?", "السعرات": "Calories", "الصوت مكتوم داخل التطبيق — فعّله من زر الصوت أولاً.": "Sound is muted in the app — turn it on with the sound button first.", "القصوى": "Max", "المتبقي": "Remaining", "المتصفح لا يدعم النطق الصوتي": "Browser doesn't support speech", "المدة": "Duration", "المسافة المطلوبة للعودة": "Distance needed to return", "الوضع الليلي": "Night mode", "انتهت المعاينة الحية": "Live preview ended", "انضمام": "Join", "بانتظار القبول": "Awaiting acceptance", "بدون طلعات": "No rides", "تأكد من تفعيل \"بث معدل ضربات القلب\" في ساعة هواوي": "Make sure \"Heart rate broadcast\" is on in your Huawei watch", "تجربة صوت مدار، الإرشاد الصوتي يعمل بنجاح": "Madar voice test. Voice guidance is working.", "تحدَّ": "Challenge", "تخطي": "Skip", "تذكير خفيف: خذ وجبة خفيفة أو تمر/جل للطاقة": "Quick reminder: grab a snack or dates/energy gel", "تطبيق": "App", "تعديل خيارات المسار المتقدمة": "Edit advanced route options", "تعذر الوصول إلى GPS، يمكنك النقر على الخريطة": "Couldn't access GPS — you can tap the map", "تعذر تحميل OpenFreeMap — تم الإبقاء على الخريطة القياسية": "Couldn't load OpenFreeMap — keeping the standard map", "تعذر تشغيل الصوت المسجل على هذا الجهاز.": "Couldn't play recorded audio on this device.", "تفاصيل الطقس وأجواء الركوب": "Weather & riding conditions", "تقرير المسار:": "Route report:", "تكبير": "Zoom in", "تم إرسال عبارة التجربة لمحرك الصوت في المتصفح.": "Test phrase sent to the browser voice engine.", "تم اختبار الصوت": "Voice tested", "تم التحويل إلى العرض المسطح 2D": "Switched to flat 2D view", "تم تحديث نقطة البداية والنهاية": "Start and end points updated", "تم تسجيل الخروج": "Signed out", "تم تفعيل الوضع الليلي لتوفير البطارية": "Night mode on to save battery", "تم توسيط الخريطة على موقعك": "Map centered on your location", "تم كتم الصوت": "Sound muted", "توسيط موقعي": "Center on my location", "جاري التحقق من التحديثات...": "Checking for updates...", "جاري تحسين وبناء أفضل مسار مناسب لك...": "Building the best route for you...", "جاري فتح الرحلة الجماعية...": "Opening group ride...", "جدة": "Jeddah", "جمال الطريق:": "Road scenery:", "حسابات المطور": "Developer accounts", "حفظ بيانات الاسترجاع": "Save recovery info", "حمّل تطبيق مدار:": "Download the Madar app:", "خريطة المسار محفوظة ✓": "Route map saved ✓", "خيارات متقدمة": "Advanced options", "دعوة لمساري": "Invite to my route", "ربط ساعة هواوي أو جهاز دقات القلب عبر البلوتوث": "Connect a Huawei watch or heart-rate device via Bluetooth", "رحلة مع صديق": "Ride with a friend", "زحم": "Congested", "سرعة الدراجة": "Cycling speed", "سهل": "Easy", "شارك رحلتك": "Share your ride", "شكل المسار فقط — بدون موقعك الدقيق": "Route shape only — without your exact location", "شوفه بالخريطة": "See it on the map", "صوت الوسائط في الجوال مكتوم أو عند 0 — ارفع الصوت لتعمل التوجيهات.": "Phone media volume is muted or at 0 — turn it up for voice directions.", "طريق مغلق أو غير مناسب": "Road closed or unsuitable", "عرض المسار كامل — اسحب أو كبّر بحرية": "Full route view — drag or zoom freely", "فتح": "Open", "في انتظار إشارة GPS...": "Waiting for GPS signal...", "قبول": "Accept", "كم": "km", "لا توجد تحديات أصدقاء نشطة حالياً.": "No active friend challenges right now.", "لا توجد سجلات بعد.": "No records yet.", "لاحقاً / عدم الحفظ": "Later / Don't save", "لم يتم تسجيل رحلات بعد.": "No rides recorded yet.", "مبتدئ": "Beginner", "مجتمع مدار والأصدقاء": "Madar community & friends", "مركزي": "Central", "مسار مريح": "Comfortable route", "مسافة غير دقيقة": "Inaccurate distance", "مشاركة": "Share", "مكة": "Makkah", "منعطف": "turn", "موقعك الحالي": "Your current location", "نسيت كلمة المرور؟": "Forgot password?", "نقطة انطلاقك الأولى": "Your first starting point", "هذا الأسبوع": "This week", "هذي عينة تجريبية — ما تنحفظ في تاريخك ولا الصدارة": "This is a sample — it won't be saved to your history or leaderboard", "وصلت إلى أعلى مستوى في مدار! 🏆": "You've reached the top level in Madar! 🏆", "وقت مثالي للركوب 🚴": "Perfect time to ride 🚴", "وينتهي عند": "and ends at", "يعمل الصوت لكن حزمة اللغة العربية غير مثبتة في محرك TTS بالجوال.": "Voice works, but the Arabic language pack isn't installed in the phone's TTS engine.", "• الطول الفعلي:": "• Actual length:", "☀️ جاري التحميل...": "☀️ Loading...", "⚠️ تحذير سلامة: فعّلت السير عكس السير — انتبه جيداً للمركبات القادمة": "⚠️ Safety warning: wrong-way riding is on — watch out for oncoming vehicles", "⭐ تقييمات وملاحظات الرحلات": "⭐ Ride ratings & feedback", "🌱 مبتدئ": "🌱 Beginner", "🏆 أسطورة مدار": "🏆 Madar Legend", "💨 الرياح": "💨 Wind", "🔥 سعرات تقديرية": "🔥 Estimated calories", "🚴 هاوٍ": "🚴 Enthusiast", "🥈 منجز 50كم": "🥈 50 km Achiever", "0 أصدقاء": "0 friends", "0.0 كم • 0 رحلة": "0.0 km • 0 rides", "1 غير دقيقة": "1 – Inaccurate", "18.2164,42.5053,أبها": "18.2164,42.5053,Abha", "2 ضعيف": "2 – Poor", "25 كم": "25 km", "3 مقبول": "3 – Fair", "4 جيد": "4 – Good", "5 دقيقة": "5 min", "، الالتفافات:": ", detours:", "أجواء جيدة للركوب 👍": "Great riding weather 👍", "أدخل بريدك الإلكتروني المسجل، وراح يوصلك رابط رسمي مجاني لإعادة تعيين كلمة المرور فوراً.": "Enter your registered email and you'll instantly receive an official free password reset link.", "أقصى": "Max", "أكملت رحلة": "Completed a ride", "أهلاً بك في مجتمع مدار!": "Welcome to the Madar community!", "إخفاء": "Hide", "إرسال رابط الاستعادة ومعرفة اسم حسابي": "Send recovery link and show my username", "إضافة صديق": "Add friend", "إظهار مقتطف الملاحظة في الإشعار": "Show note snippet in notification", "إعادة بناء مسار عشوائي للعودة للبداية": "Rebuild a random route back to the start", "إلغاء البحث": "Cancel search", "إنهاء الرحلة": "End ride", "اختر الحفظ في المعرض من قائمة المشاركة": "Choose Save to gallery from the share menu", "اختر عدد النجوم أولاً": "Select a star rating first", "استمر للأمام": "Continue straight", "الأمان:": "Safety:", "الاسترجاع": "Recovery", "التفاف": "Detour", "الخريطة والمظهر والساعة": "Map, appearance & watch", "الذكي. أقدر أحلل مسارك الحالي، أقلل الالتفافات والتقاطعات الخطرة، أو أعدّل المسافة ونوع الشوارع تلقائياً. اختر أمراً جاهزاً أو اكتب طلبك بالأسفل.": "Smart. I can analyze your current route, reduce detours and hazardous intersections, or automatically adjust the distance and street types. Pick a preset command or type your request below.", "الرحلة متوقفة مؤقتاً، هل تريد الاستئناف؟": "Ride paused. Resume?", "السماح باستخدام ملاحظتي لتحسين المسارات": "Allow my feedback to be used to improve routes", "الصوت مكتوم داخل التطبيق، فعّله أولاً": "Sound is muted in the app — turn it on first", "الكيلومترات": "Kilometers", "المتصدرون": "Leaderboard", "المتصفح لا يدعم النطق الصوتي.": "Browser doesn't support voice output.", "المساعد": "Assistant", "المستخدمون": "Users", "الوضع الليلي للخريطة": "Map night mode", "انتهت المعاينة الحية — لم تُحفظ كرحلة": "Live preview ended — not saved as a ride", "انطلق على المسار المحدد بالأخضر": "Ride along the route highlighted in green", "بحث": "Search", "بشوارع خدمة وهادئة": "Via service and quiet streets", "تجاهل": "Ignore", "تجريبية": "Beta", "تحسين المسار تلقائياً": "Auto-improve route", "تداخل": "Overlap", "تذكير: خذ رشفة ماء": "Reminder: take a sip of water", "تطبيق / ويب": "App / Web", "تعذر الاتصال بخادم الطرق، تم رسم مسار تقديري": "Couldn't reach the routing server — drew an estimated route", "تعذر بناء مسار العودة، حاول مجدداً": "Couldn't build the return route. Try again", "تعذر تحميل التحديث": "Couldn't download the update", "تعذر تشغيل النطق — راجع إعدادات TTS في الجوال": "Couldn't start voice output — check your phone's TTS settings", "تفصيلية": "Detailed", "تقليل الالتفافات": "Reduce detours", "تم": "Done", "تم إكمال الرحلة بنجاح": "Ride completed successfully", "تم اختبار الصوت بنجاح": "Voice test successful", "تم التحويل إلى الوضع النهاري": "Switched to day mode", "تم تحديد موقعك بنجاح!": "Location found!", "تم تشغيل الصوت — يُنصح بتثبيت حزمة العربية في إعدادات TTS": "Voice is on — installing the Arabic pack in TTS settings is recommended", "تم تفعيل خريطة OpenFreeMap 3D المجانية": "Free OpenFreeMap 3D map enabled", "تم حفظ الرحلة في حسابك بنجاح": "Ride saved to your account", "تم نسخ رابط المشاركة!": "Share link copied!", "توليد مسار دائري عشوائي": "Generate a random loop route", "جاري التحميل...": "Loading...", "جاري تحميل المتصدرين...": "Loading leaderboard...", "جاري فحص 5 مسارات بديلة واختيار الأفضل والأكثر أماناً...": "Checking 5 alternative routes and picking the best, safest one...", "جدد اليوم/أسبوع": "New today / this week", "حدث خطأ في الاتصال بالرحلة": "Ride connection error", "حظر": "Block", "حفظ في حسابي": "Save to my account", "خدم": "Service", "خطوات المسار الدائري": "Loop route steps", "دراج": "Cyclist", "دقة المسافة:": "Distance accuracy:", "رجوع": "Back", "رحلتك المكتملة محفوظة مؤقتاً — أكمل الدخول أو إنشاء الحساب ليتم حفظها تلقائياً دون إعادة الرحلة.": "Your completed ride is saved temporarily — sign in or create an account to save it automatically without redoing the ride.", "زيارات الأسبوع": "Visits this week", "سريع": "Fast", "سيتم إيقاف الرحلة مؤقتاً ورسم مسار عشوائي جديد يبدأ من": "Your ride will be paused and a new random route drawn starting from", "شارك مدار": "Share Madar", "شوارع هادئة وخدمة فقط": "Quiet and service streets only", "صديق": "Friend", "صوت الوسائط في الجوال مكتوم — ارفع الصوت لتسمع التوجيهات": "Phone media volume is muted — turn it up to hear directions", "طلبات صداقة واردة:": "Incoming friend requests:", "عينة تجريبية": "Demo sample", "فتح الحساب والمجتمع": "Open account & community", "في رحلتك القادمة سنقارن المسافة والإيقاع تلقائياً بتقدمك.": "On your next ride, we'll automatically compare your distance and pace with your progress.", "قصة رحلتك": "Your ride story", "كم على تطبيق مدار 🚴🔥\\nمسار دائري جديد كل رحلة، يبدأ وينتهي من مكانك. جرّبه: https://madar-loop.ai.studio/": "km on the Madar app 🚴🔥\\nA new loop route every ride, starting and ending where you are. Try it: https://madar-loop.ai.studio/", "لا توجد تقييمات بعد.": "No ratings yet.", "لا توجد نتائج.": "No results.", "للحسابات الموجودة فقط. إن لم يكن لديك حساب فانتقل إلى «إنشاء حساب».": "For existing accounts only. If you don't have an account, go to \"Create account\".", "لم يُعثر على نتائج مطابقة": "No matching results found", "متصل": "online", "مدار": "Madar", "مسار دائري جديد كل رحلة": "A new loop route every ride", "مساعد الذكاء الاصطناعي لتحسين المسار": "AI route-improvement assistant", "مستقيم": "Straight", "مشاركة التطبيق، تصدير GPX، والتحقق من أحدث إصدار.": "Share the app, export GPX, and check for the latest version.", "ملخص الرحلة المكتملة": "Completed ride summary", "منعطفات كثيرة": "Many turns", "موقعي": "My location", "نشر": "Post", "نقطة محددة على الخريطة": "Selected point on the map", "هذا الأسبوع!": "This week!", "هوائي": "Aerial", "وضع المطور: اختيار مدينة/نقطة بداية": "Developer mode: pick a city/start point", "ولّد مساراً أولاً أو اطلب من المساعد إنشاء مسار جديد": "Generate a route first, or ask the assistant to create a new one", "يتحداك في": "challenges you in", "يمكنك تجربة التطبيق وتوليد المسارات وبدء الرحلات كضيف؛ الحفظ الدائم والمزامنة يحتاجان حساباً فقط.": "You can try the app, generate routes, and start rides as a guest; permanent saving and sync just need an account.", "• عدد المنعطفات:": "• Number of turns:", "☀️ صافي": "☀️ Clear", "⚡ محترف": "⚡ Pro", "🌦️ زخات مطر": "🌦️ Rain showers", "🎯 عدد الرحلات": "🎯 Number of rides", "🏆 التحدي الأسبوعي التلقائي": "🏆 Automatic weekly challenge", "📏 مجموع مسافاتك": "📏 Your total distance", "🔥 متمرس": "🔥 Experienced", "🥇 100 كم": "🥇 100 km", "🥉 25 كم": "🥉 25 km", "0 جديد": "0 new", "1\n        ? 'يوجد أكثر من التفاف": "1\n        ? 'More than one turn", "1 غير مناسب": "1 Unsuitable", "2 أقل": "2 Lower", "21.3891,39.8579,مكة المكرمة": "21.3891,39.8579,Makkah", "26.4207,50.0888,الدمام": "26.4207,50.0888,Dammam", "3 هوائي": "3 Aerobic", "4 عتبة": "4 Threshold", "5 رائع": "5 Great", "، التقييم:": ", rating:", "أجواء غير مناسبة للركوب حالياً ⚠️": "Conditions aren't suitable for riding right now ⚠️", "أسرع": "Faster", "أكمل 25 / 50 / 100 كم هذا الأسبوع": "Complete 25 / 50 / 100 km this week", "أمان": "Safety", "أهلاً بك! أنا مساعد": "Welcome! I'm an assistant", "إدارة حسابك، الأصدقاء، ولوحة تحكم المالك وتقييمات الرحلات.": "Manage your account, friends, owner dashboard, and ride ratings.", "إرشادات غير واضحة": "Unclear directions", "إضافة صديق جديد:": "Add a new friend:", "إظهاري في المتصدرين العامين": "Show me on the public leaderboard", "إعادة تحميل للتحديث": "Reload to update", "إلى": "onto", "إيقاف مؤقت": "Pause", "اختر المسافة المطلوبة ثم اضغط «توليد مسار دائري عشوائي» ثم «ابدأ الرحلة على الخريطة 3D».": "Choose your distance, then tap “Generate random loop route”, then “Start ride on 3D map”.", "ادعُ صديقاً من قائمتك أو افتح رحلة جماعية لتراه على الخريطة.": "Invite a friend from your list or start a group ride to see them on the map.", "اضغط «تحليل» أو «تحسين» للبدء": "Tap “Analyze” or “Improve” to start", "الإدارة 👑": "Admin 👑", "التحديات": "Challenges", "التنقل الرئيسي": "Main navigation", "الخطوة 1": "Step 1", "الرئيسية": "Home", "الرياض": "Riyadh", "الصعوبة:": "Difficulty:", "الطقس": "Weather", "المالك 👑": "Owner 👑", "المتصدرون متاحون داخل تطبيق الأندرويد APK": "Leaderboard is available in the Android APK app", "المتصلون معك في المسار الآن:": "Online with you on the route now:", "المسافة": "Distance", "المقطوع": "Covered", "الوقت": "Time", "انتهت المعاينة الحية — لم تُحفظ كرحلة ولم تُحتسب في الإحصائيات": "Live preview ended — not saved as a ride or counted in stats", "انقر على الخريطة للتغيير": "Tap the map to change", "بدأت الرحلة، انطلق على المسار الأخضر": "Ride started — follow the green route", "بناء مسار عشوائي والانطلاق": "Build a random route and go", "تجربة الصوت": "Test sound", "تحديث": "Update", "تحليل الأمان والمنعطفات": "Safety & turns analysis", "تذكير الشرب والأكل أثناء الرحلة": "Drink & eat reminders during ride", "تسجيل الدخول": "Sign in", "تطبيق مدار": "Madar app", "تعذر التحقق من نسخة الويب حالياً": "Couldn't check the web version right now", "تعذر تحديث الطقس، تأكد من الاتصال بالإنترنت": "Couldn't update weather — check your internet connection", "تعذر تحميل المسار المشترك": "Couldn't load the shared route", "تعذّر الاتصال بخدمة البحث": "Couldn't connect to the search service", "تفضيل خط الخدمة والطرق الفرعية": "Prefer service roads & side streets", "تقييم": "Rating", "تم إخفاء وضع المطور": "Developer mode hidden", "تم إلغاء البحث عن المسار": "Route search cancelled", "تم استئناف الرحلة": "Ride resumed", "تم العودة إلى ثيم زجاج سائل": "Back to Liquid Glass theme", "تم تحديد موقعك تلقائياً": "Your location was detected automatically", "تم تفعيل الصوت": "Sound enabled", "تم تفعيل وضع المطور لاختيار المدينة": "Developer mode enabled for city selection", "تم حفظ رحلتك تلقائياً في حسابك!": "Your ride was saved automatically to your account!", "تمت المراجعة": "Reviewed", "جاري البحث عن أفضل مسار...": "Finding the best route...", "جاري بناء المسار العشوائي...": "Building your random route...", "جاري تحميل محرك Mapbox 3D...": "Loading Mapbox 3D engine...", "جاري فحص حالة الطقس في موقعك...": "Checking weather at your location...", "جرّب اتجاهاً آخر": "Try another direction", "حذف": "Delete", "حفظ الخريطة...": "Saving map...", "حفظ ملف GPX": "Save GPX file", "خروج": "Exit", "خيارات المسار الذكية": "Smart route options", "دراج مدار": "Madar cyclist", "ربط الساعة يعمل مباشرة داخل تطبيق الأندرويد APK أو متصفح Chrome": "Watch linking works directly in the Android APK app or Chrome browser", "رحلاتي": "My rides", "رحلتي في مدار": "My Madar ride", "زيارات اليوم": "Today's visits", "سعرة": "kcal", "شارع مزدحم": "Busy street", "شارك مدار مع صديق": "Share Madar with a friend", "شوارع هادئة/خدمة": "Quiet/service streets", "صديقك بالفعل": "Already your friend", "طرق معبدة وسلسة": "Paved, smooth roads", "عتبة": "Threshold", "عينة تجريبية لبطاقة مشاركة رحلة مدار 🚴\\nمسار دائري جديد كل رحلة، يبدأ وينتهي من مكانك. جرّبه: https://madar-loop.ai.studio/": "Sample Madar ride share card 🚴\\nA new loop route every ride, starting and ending where you are. Try it: https://madar-loop.ai.studio/", "فتح رحلة جماعية من مساري الحالي": "Start a group ride from my current route", "قائمة أصدقائي:": "My friends list:", "قيد التقدم": "In progress", "كم/س": "km/h", "لا توجد رحلة مكتملة لحفظها بعد": "No completed ride to save yet", "لا يوجد متصدرون ظاهرون حالياً.": "No leaderboard riders visible right now.", "للحصول على مباني ثلاثية الأبعاد حقيقية وحركة كاميرا فائقة السلاسة في السعودية، سجّل حساباً مجانياً في": "For real 3D buildings and ultra-smooth camera movement in Saudi Arabia, create a free account at", "لوحة المالك": "Owner dashboard", "متصل الآن": "Online now", "مدار — ملاحة الدراجات 3D": "Madar — 3D cycling navigation", "مسار دائري جديد من مكانك": "A new loop route from where you are", "مساعد مدار": "Madar Assistant", "مسح": "Clear", "مطفأ": "Off", "مناسب": "Suitable", "مواجهة السير": "Against traffic", "ميزة الرحلة الجماعية متاحة داخل تطبيق الأندرويد APK": "Group ride is available in the Android APK app", "نشط": "Active", "نهاري": "Day", "هذا الشهر": "This month", "وانسخ مفتاح": "and copy a key", "وضع الوضوح العالي للشمس": "High-visibility sunlight mode", "ولّد مساراً دائرياً أولاً ثم افتح رحلة جماعية": "Generate a loop route first, then start a group ride", "يتوفر تحديث جديد لتطبيق مدار": "A new Madar update is available", "يوتيرن": "U-turn", "⏱️ بمتوسط 20 كم/س": "⏱️ at an average of 20 km/h", "⚔️ تحدي صديق لأسبوع": "⚔️ Challenge a friend for a week", "⛅ غائم جزئياً": "⛅ Partly cloudy", "🌧️ أمطار": "🌧️ Rain", "🏁 أطول رحلة": "🏁 Longest ride", "💧 الرطوبة": "💧 Humidity", "📢 نشر إعلان عام لجميع المستخدمين": "📢 Post a public announcement to all users", "🗺️ مسافة المسار": "🗺️ Route distance", "🥇 بطل 100كم": "🥇 100 km Champion", "🥉 منطلق 25كم": "🥉 25 km Starter", "م": "m", "رحلة": "ride", "أصدقاء": "friends", "جديد": "new", "دقيقة": "min", "ساعة": "h", "متر": "meters", "متراً": "meters", "بعد": "In", "اتجه يميناً": "Turn right", "اتجه يساراً": "Turn left", "استدر للخلف": "Make a U-turn", "وصلت إلى نقطة النهاية": "You have arrived at your destination", "اللغة": "Language", "العربية": "Arabic", "English": "English", "أو أدخل كود رحلة (6 أرقام)": "Or enter a ride code (6 digits)", "ابحث باليوزر (مثلاً: ahmed)": "Search by username (e.g. ahmed)", "ابحث عن مدينة أو مكان (مثال: جدة، الرياض)": "Search for a city or place (e.g. Jeddah, Riyadh)", "ابحث عن مستخدم...": "Search for a user...", "اسم المستخدم بالإنجليزي (مثلاً: ryan)": "Username in English (e.g. ryan)", "اسمك الظاهر للأصدقاء (مثلاً: ريان)": "Display name for friends (e.g. Ryan)", "البريد الإلكتروني (اختياري للدخول من جهاز جديد)": "Email (optional, for signing in on a new device)", "البريد الإلكتروني للاسترجاع (name@gmail.com)": "Recovery email (name@gmail.com)", "رابط اختياري (https://...)": "Optional link (https://...)", "عندك ملاحظة عن الطريق؟ (اختياري - خاصة بك وبالدعم)": "Note about the route? (optional - private to you and support)", "كلمة المرور (6 أحرف أو أرقام على الأقل)": "Password (at least 6 characters)", "كلمة مرور جديدة (6 أحرف/أرقام - اختياري)": "New password (6+ characters - optional)", "مثال: حسّن المسار، خله 20 كم، قلل المنعطفات...": "e.g. Improve the route, make it 20 km, fewer turns...", "نص الإعلان (اتركه فارغاً لإيقاف الإعلان)": "Announcement text (leave empty to stop it)", "عمرك (لحساب مناطق جهد النبض)": "Your age (for heart-rate effort zones)", "ربط جهاز دقات القلب (BLE)، العرض 3D، الوضع الليلي، ومستوى الزوم.": "Heart-rate device (BLE), 3D view, night mode, and zoom level.", "تجنب الطرق السريعة (motorway / trunk)": "Avoid highways (motorway / trunk)", "بدأت الرحلة": "Ride started", "انتهت الرحلة": "Ride finished", "خذ رشفة ماء": "Take a sip of water", "خذ وجبة خفيفة": "Have a small snack", "يميناً": "right", "يساراً": "left", "للأمام": "straight", "المنعطفات": "turns", "المسافة المتبقية": "Distance remaining", "السرعة الحالية": "Current speed", "كلمة المرور": "Password", "البريد الإلكتروني": "Email", "اسم المستخدم": "Username", "حفظ": "Save", "إلغاء": "Cancel", "تعديل": "Edit", "الآن": "now", "اليوم": "today", "أسبوع": "week", "شهر": "month", "معاينة حية (محاكاة 3D)": "Live preview (3D simulation)", "استرجاع الحساب وكلمة المرور (مجاناً)": "Account & password recovery (free)", "الرحلة الجماعية نشطة (كود):": "Group ride active (code):", "سجل إجراءات الإدارة (adminLogs):": "Admin action log (adminLogs):", "مل": "ml", "مستوى التكبير والتصغير (الزوم)": "Zoom level", "المكرمة": "", "افتراضي": "default", "تفعيل خرائط Mapbox 3D (GTA)": "Enable Mapbox 3D maps (GTA)", "تقييمات Detailed (اختياري)": "Detailed ratings (optional)", "شارك إنجازك (ستوري)": "Share your achievement (Story)", "شارك إنجازك (مربع)": "Share your achievement (Square)", "مثلث (3 نقاط)": "Triangle (3 points)", "دائري متوازن (4 نقاط)": "Balanced loop (4 points)", "متعرج عشوائي (5 نقاط)": "Random winding (5 points)", "هادئة": "Calm", "متوسطة": "Moderate", "سريعة": "Fast", "السير عكس السير (المسار الأيسر مواجهة السيارات)": "Wrong-way riding (left side, facing cars)", "تجنب الطرق غير المزفلتة (الترابية)": "Avoid unpaved (dirt) roads", "مسار دائري صافي (بدون Back على نفس الخط)": "Pure loop (no backtracking on the same line)", "ما حددت عمرك، فالحساب على عمر 30 افتراضياً": "You haven't set your age, so it's calculated for age 30 by default", "أقصى نبض": "max HR", "عدّله لتصير المناطق أدق": "Adjust it for more accurate zones", "تقييمات": "Ratings", "اختياري": "optional", "مسار دائري صافي": "Pure loop", "بدون": "without", "على نفس الخط": "on the same line", "يبدأ بـ": "starts with"};
   var keys = Object.keys(EN).sort(function(a,b){return b.length-a.length;});
   function escRe(x){return x.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');}
   var patterns = keys.filter(function(k){return k.length>=2;}).map(function(k){
@@ -10189,6 +11012,7 @@ ${trkpts}
       'ride-feedback-modal',
       'paused-motion-banner',
       'fs-reroute-modal',
+      'road-report-modal',
       'wx-detail-modal',
       'mapbox-modal'
     ];
