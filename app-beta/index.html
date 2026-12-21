@@ -24,7 +24,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
 (function () {
   'use strict';
   var CONFIG = window.MADAR_WEB_FIREBASE_CONFIG || null;
-  var APP_VERSION = '8.6.34-beta-web';
+  var APP_VERSION = '8.6.35-beta-web';
   var auth = null, db = null, readyPromise = null;
   var friendsUnsub = null, invitesUnsub = null, ridersUnsub = null, feedbackUnsub = null;
   var isVerifiedOwner = false;
@@ -6223,6 +6223,13 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       if (revBadge) revBadge.classList.toggle('hidden', !state.allowReverseTraffic);
       elFsBottomHud.classList.remove('hidden');
       elSummaryCard.classList.add('hidden');
+      // v8.6.35: First entry to ride map/preview must explain reroute button at the start.
+      // Hold the ride/preview paused while that tip is shown; Got it/Skip resumes it.
+      const _ctxRideTipHeld = !!(window.__madarContextHelp && window.__madarContextHelp.holdRideForTip && window.__madarContextHelp.holdRideForTip(simulate));
+      if (_ctxRideTipHeld) {
+        state.ride.paused = true;
+        if (typeof syncPauseButtonUI === 'function') syncPauseButtonUI();
+      }
 
       const _refitRideMap = () => {
         _resizeAllMaps();
@@ -6249,7 +6256,7 @@ window.__MADAR_GET_ID_TOKEN__ = function(){ try { var a = window.firebase && fir
       elHudBar.style.width = '0%';
 
       unlockVoiceAudio();
-      speakArabic('بدأت الرحلة، انطلق على المسار الأخضر');
+      if (!_ctxRideTipHeld) speakArabic('بدأت الرحلة، انطلق على المسار الأخضر');
 
       state.ride.caloriesBurned = 0;
       state.ride.maxSpeedKmh = 0;
@@ -7454,8 +7461,8 @@ ${trkpts}
     } catch (probeErr) { setMadarAiStatus('unavailable', String((probeErr && probeErr.message) || probeErr)); }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.34-beta';
-    const MADAR_BUILT_CODE = 115;
+    const MADAR_BUILT_VERSION = '8.6.35-beta';
+    const MADAR_BUILT_CODE = 116;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -10879,7 +10886,7 @@ ${trkpts}
 </script>
 
 
-<!-- Madar 8.6.34-beta: Contextual First-Visit Place Explanations (replaces 6-screen tour) -->
+<!-- Madar 8.6.35-beta: Contextual place tips; ride-map reroute tip holds preview at entry -->
 <style id="madar-ctx-help-style">
   #madar-ctx-help-wrap {
     position: fixed;
@@ -11054,6 +11061,8 @@ ${trkpts}
   let wrapEl = null;
   let arrowEl = null;
   let lastRideCheckTimer = null;
+  let ctxHeldRide = false;
+  let ctxHeldWasSimulating = false;
 
   function isEnglish() {
     try {
@@ -11080,7 +11089,7 @@ ${trkpts}
 
   function skipAll() {
     try { localStorage.setItem(SKIP_ALL_KEY, '1'); } catch (_) {}
-    hide();
+    hide('user');
   }
 
   function resetAll() {
@@ -11122,8 +11131,11 @@ ${trkpts}
     if (!PLACES[placeKey]) return false;
     if (isSkippedAll() || hasSeenPlace(placeKey)) return false;
     try {
-      if (typeof state !== 'undefined' && state && state.ride && state.ride.simulating) return false;
       if (hasBlockingModal()) return false;
+      // v8.6.35: Live preview is a safe, stationary context and is where the
+      // reroute-button explanation must appear at entry. Only non-ride tips
+      // stay blocked during simulation.
+      if (placeKey !== 'ride_reroute' && typeof state !== 'undefined' && state && state.ride && state.ride.simulating) return false;
 
       if (placeKey === 'ride_reroute') {
         const inRide = (typeof state !== 'undefined' && state && state.ride && state.ride.active) ||
@@ -11132,10 +11144,12 @@ ${trkpts}
         const btn = document.getElementById('btn-reroute-ride');
         if (!btn) return false;
         const paused = !!(typeof state !== 'undefined' && state && state.ride && state.ride.paused);
+        const simulating = !!(typeof state !== 'undefined' && state && state.ride && state.ride.simulating);
         const speed = Number((typeof state !== 'undefined' && state && state.ride && (state.ride.currentSpeedKmh || state.ride.speedKmh || 0)) || 0);
-        const elapsed = Number((typeof state !== 'undefined' && state && state.ride && state.ride.elapsedSec) || 0);
         const covered = Number((typeof state !== 'undefined' && state && state.ride && state.ride.coveredKm) || 0);
-        // Only show BEFORE starting movement (stationary / start of ride) OR when safely paused
+        // Preview: always explain at entry (render/hold pauses its progress).
+        if (simulating) return true;
+        // Real ride: before movement OR safely paused; never interrupt real motion.
         if (paused) return true;
         if (speed < 2 && covered < 0.05) return true;
         return false;
@@ -11198,7 +11212,7 @@ ${trkpts}
       el.querySelector('#madar-ctx-got-it').addEventListener('click', () => {
         const donePlace = activePlace;
         if (donePlace) markPlaceSeen(donePlace);
-        hide();
+        hide('user');
         if (donePlace === 'community') {
           const friendsPanel = document.getElementById('social-panel-friends');
           if (friendsPanel && !friendsPanel.classList.contains('hidden')) {
@@ -11235,16 +11249,70 @@ ${trkpts}
     el.querySelector('#madar-ctx-skip-all').textContent = en ? 'Skip all tips' : 'تخطي كل الشروحات';
     el.classList.remove('hidden');
     if (activePlace === 'ride_reroute') {
+      try {
+        if (typeof state !== 'undefined' && state && state.ride && state.ride.active && state.ride.simulating && !state.ride.paused) {
+          state.ride.paused = true;
+          state.ride.lastSimTickMs = Date.now();
+          ctxHeldRide = true;
+          ctxHeldWasSimulating = true;
+          if (typeof window.syncPauseButtonUI === 'function') window.syncPauseButtonUI();
+        }
+      } catch (_) {}
       positionRerouteArrow();
+      if (typeof requestAnimationFrame === 'function') requestAnimationFrame(positionRerouteArrow);
+      setTimeout(positionRerouteArrow, 120);
     } else {
       clearRerouteHighlight();
     }
   }
 
-  function hide() {
+  function releaseHeldRide() {
+    if (!ctxHeldRide) return;
+    ctxHeldRide = false;
+    try {
+      if (typeof state !== 'undefined' && state && state.ride && state.ride.active) {
+        state.ride.paused = false;
+        state.ride.pauseAnchorPos = null;
+        state.ride.pauseMotionStreak = 0;
+        state.ride.pauseMotionAlertShown = false;
+        if (state.ride.simulating) state.ride.lastSimTickMs = Date.now();
+        if (typeof window.syncPauseButtonUI === 'function') window.syncPauseButtonUI();
+      }
+    } catch (_) {}
+    ctxHeldWasSimulating = false;
+  }
+
+  function hide(reason) {
+    const wasRideTip = activePlace === 'ride_reroute';
     activePlace = null;
     clearRerouteHighlight();
     if (wrapEl) wrapEl.classList.add('hidden');
+    // Safety/modal hiding must NOT mark seen and must NOT resume a held preview.
+    // Only Got it / Skip all (reason='user') releases the held ride/preview.
+    if (wasRideTip && reason === 'user') releaseHeldRide();
+    if (wasRideTip && !(typeof state !== 'undefined' && state && state.ride && state.ride.active)) {
+      ctxHeldRide = false;
+      ctxHeldWasSimulating = false;
+    }
+  }
+
+  function holdRideForTip(simulate) {
+    if (isSkippedAll() || hasSeenPlace('ride_reroute')) return false;
+    if (hasBlockingModal()) return false;
+    const btn = document.getElementById('btn-reroute-ride');
+    if (!btn) return false;
+    try {
+      if (typeof state !== 'undefined' && state && state.ride) {
+        state.ride.paused = true;
+        if (state.ride.simulating || simulate) state.ride.lastSimTickMs = Date.now();
+      }
+    } catch (_) {}
+    ctxHeldRide = true;
+    ctxHeldWasSimulating = !!simulate;
+    activePlace = 'ride_reroute';
+    render();
+    if (typeof window.syncPauseButtonUI === 'function') window.syncPauseButtonUI();
+    return true;
   }
 
   function onEnterPlace(placeKey) {
@@ -11273,7 +11341,7 @@ ${trkpts}
     btn.innerHTML = '<svg class="w-4 h-4 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg><span id="btn-replay-ctx-help-label">' + (isEnglish() ? 'Replay place tips' : 'إعادة شروحات الأماكن') + '</span>';
     btn.addEventListener('click', () => {
       resetAll();
-      hide();
+      hide('user');
       if (typeof showToast === 'function') {
         showToast(isEnglish() ? 'Place tips reset — they will appear as you visit each screen.' : 'تمت إعادة تفعيل شروحات الأماكن — ستظهر عند دخول كل قسم.', 'success');
       }
@@ -11284,25 +11352,40 @@ ${trkpts}
 
   function monitorRideSafety() {
     try {
-      if (activePlace && (hasBlockingModal() || (typeof state !== 'undefined' && state && state.ride && state.ride.simulating))) {
-        hide();
+      if (activePlace && hasBlockingModal()) {
+        hide('safety');
         return;
       }
       if (hasSeenPlace('ride_reroute') || isSkippedAll()) {
-        if (activePlace === 'ride_reroute') hide();
+        if (activePlace === 'ride_reroute') hide('user');
         return;
       }
       const inRide = (typeof state !== 'undefined' && state && state.ride && state.ride.active) ||
         (document.body && document.body.classList && document.body.classList.contains('ride-fullscreen'));
       if (!inRide) {
-        if (activePlace === 'ride_reroute') hide();
+        if (activePlace === 'ride_reroute') hide('safety');
+        ctxHeldRide = false;
+        ctxHeldWasSimulating = false;
+        return;
+      }
+      // If user manually resumed a held preview, hold it again until Got it/Skip.
+      if (activePlace === 'ride_reroute' && typeof state !== 'undefined' && state && state.ride && state.ride.simulating && !state.ride.paused) {
+        state.ride.paused = true;
+        state.ride.lastSimTickMs = Date.now();
+        ctxHeldRide = true;
+        ctxHeldWasSimulating = true;
+        if (typeof window.syncPauseButtonUI === 'function') window.syncPauseButtonUI();
+        positionRerouteArrow();
         return;
       }
       if (isSafeToShow('ride_reroute')) {
         if (activePlace !== 'ride_reroute') onEnterPlace('ride_reroute');
+        else positionRerouteArrow();
       } else if (activePlace === 'ride_reroute') {
-        // Hide safely if rider starts moving so we never distract while riding
-        hide();
+        // Real motion: hide without marking seen; it returns at first safe pause.
+        ctxHeldRide = false;
+        ctxHeldWasSimulating = false;
+        hide('safety');
       }
     } catch (_) {}
   }
@@ -11321,7 +11404,9 @@ ${trkpts}
     hide: hide,
     refreshLang: refreshLang,
     injectReplayButton: injectReplayButton,
-    monitorRideSafety: monitorRideSafety
+    monitorRideSafety: monitorRideSafety,
+    holdRideForTip: holdRideForTip,
+    isHoldingRide: function() { return ctxHeldRide; }
   };
 
   function boot() {
@@ -11332,7 +11417,7 @@ ${trkpts}
       onEnterPlace('home');
     }, 650);
     if (!lastRideCheckTimer && typeof setInterval === 'function') {
-      lastRideCheckTimer = setInterval(monitorRideSafety, 1200);
+      lastRideCheckTimer = setInterval(monitorRideSafety, 400);
     }
   }
 
