@@ -223,6 +223,26 @@
       overscroll-behavior: contain;
       padding-bottom: calc(1.5rem + env(safe-area-inset-bottom, 0px)) !important;
     }
+    /* v8.6.42-beta: share-card editor above bottom nav (z 20000); panel scrolls
+       fully with bottom padding so share/save buttons are never hidden (Ryan 2026-12-22) */
+    #share-card-editor-modal {
+      z-index: 21000 !important;
+    }
+    #share-card-editor-modal > div {
+      max-height: calc(100dvh - 24px) !important;
+      overflow-y: auto !important;
+      overscroll-behavior: contain;
+      -webkit-overflow-scrolling: touch;
+      padding-bottom: calc(1.25rem + env(safe-area-inset-bottom, 0px)) !important;
+    }
+    #share-card-editor-actions {
+      position: sticky;
+      bottom: 0;
+      z-index: 2;
+      background: #0f172a;
+      padding-top: 0.5rem;
+      padding-bottom: 0.25rem;
+    }
     body.ui-v2 .hidden {
       display: none !important;
     }
@@ -4181,7 +4201,7 @@
             status: { stringValue: report.status || 'pending' },
             centerJson: { stringValue: JSON.stringify(report.center || madarSegmentCenter(report.segment)) },
             segmentJson: { stringValue: JSON.stringify(report.segment) },
-            source: { stringValue: 'madar-8.6.41' }
+            source: { stringValue: 'madar-8.6.42' }
           } })
         });
         return !!(res && res.ok);
@@ -7412,8 +7432,8 @@ ${trkpts}
     } catch (probeErr) { setMadarAiStatus('unavailable', String((probeErr && probeErr.message) || probeErr)); }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.41';
-    const MADAR_BUILT_CODE = 122;
+    const MADAR_BUILT_VERSION = '8.6.42';
+    const MADAR_BUILT_CODE = 123;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -7660,8 +7680,20 @@ ${trkpts}
       }
     }
 
+    // v8.6.42-beta: never show an update banner for a version that is not
+    // strictly newer than this build (beta 8.6.42 must not nag about 8.6.40).
+    function madarIsNewerVersion(remoteVer, localVer) {
+      const r = String(remoteVer || '').replace(/^v/, '').split('-')[0].split('.').map(x => parseInt(x, 10) || 0);
+      const l = String(localVer || '').replace(/^v/, '').split('-')[0].split('.').map(x => parseInt(x, 10) || 0);
+      for (let i = 0; i < Math.max(r.length, l.length); i++) {
+        if ((r[i] || 0) > (l[i] || 0)) return true;
+        if ((r[i] || 0) < (l[i] || 0)) return false;
+      }
+      return false;
+    }
+    window.__madarIsNewerVersion = madarIsNewerVersion;
     window.onAppUpdateChecked = function(hasUpdate, version, apkUrl, msg) {
-      if (hasUpdate && apkUrl) {
+      if (hasUpdate && apkUrl && madarIsNewerVersion(version, MADAR_BUILT_VERSION)) {
         pendingUpdateApkUrl = apkUrl;
         showUpdateBanner(version, 'تحديث الآن من داخل التطبيق', false, false);
         if (!isUpdateSnoozed(version)) showToast(`يتوفر تحديث جديد (${version})`, 'info');
@@ -9167,15 +9199,15 @@ ${trkpts}
       if (!modal) {
         modal = document.createElement('div');
         modal.id = 'share-card-editor-modal';
-        modal.className = 'hidden fixed inset-0 z-[9999] bg-black/80 flex items-center justify-center p-4 overflow-y-auto';
+        modal.className = 'hidden fixed inset-0 z-[21000] bg-black/80 flex items-center justify-center p-3 overflow-y-auto';
         modal.innerHTML = '<div class="bg-slate-900 border border-emerald-500/40 rounded-2xl p-3 max-w-[340px] w-full space-y-2.5 my-auto">'
           + '<div class="flex items-center justify-between"><div id="share-card-editor-title" class="text-sm font-black text-emerald-300">بطاقة مشاركة الرحلة</div>'
           + '<button id="btn-close-share-editor" type="button" class="text-xs text-slate-400 hover:text-white cursor-pointer">إغلاق</button></div>'
-          + '<img id="share-card-editor-img" alt="بطاقة مشاركة مدار" class="w-full rounded-xl border border-slate-700" />'
+          + '<img id="share-card-editor-img" alt="بطاقة مشاركة مدار" class="w-full rounded-xl border border-slate-700" style="max-height:52dvh;object-fit:contain;" />'
           + '<p id="share-card-editor-sample-note" class="hidden text-[11px] text-amber-200 font-bold text-center">هذي عينة تجريبية — ما تنحفظ في تاريخك ولا الصدارة</p>'
           + '<div class="text-[11px] font-bold text-slate-300">اختر الإحصائيات الظاهرة على البطاقة</div>'
           + '<div id="share-card-stat-toggles" class="grid grid-cols-2 gap-2"></div>'
-          + '<div class="grid grid-cols-2 gap-2">'
+          + '<div id="share-card-editor-actions" class="grid grid-cols-2 gap-2">'
           + '<button id="btn-share-editor-card" type="button" class="py-2.5 px-3 rounded-xl bg-gradient-to-l from-emerald-500 to-cyan-500 text-slate-950 font-black text-xs cursor-pointer">مشاركة</button>'
           + '<button id="btn-save-editor-card" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs cursor-pointer">حفظ الصورة</button>'
           + '</div></div>';
