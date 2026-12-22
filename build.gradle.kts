@@ -8,31 +8,34 @@ plugins {
 
 // Signing password is NOT stored in code. It comes from the
 // MADAR_KEYSTORE_PASSWORD environment variable (GitHub Actions secret).
-// Fallback: decrypt an embedded ciphertext with a key derived from the
+// Fallback: XOR-decrypt an embedded ciphertext with a key derived from the
 // keystore file itself (restored from the MADAR_KEYSTORE_B64 secret in CI),
 // so CI keeps working until the dedicated secret is created.
 fun madarKeystorePassword(ks: java.io.File): String {
     System.getenv("MADAR_KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() }?.let { return it }
-    val cipherB64 = "U2FsdGVkX1/lS+5GJpqZFs2AbaYiMYTbwQ9outAyRPs="
-    val raw = java.util.Base64.getDecoder().decode(cipherB64)
-    val salt = raw.copyOfRange(8, 16)
+    val raw = java.util.Base64.getDecoder().decode("5el542ppDj970nJyI1j9hyXd2pttC6npuA==")
+    val salt = raw.copyOfRange(0, 16)
     val data = raw.copyOfRange(16, raw.size)
     val ksB64 = java.util.Base64.getEncoder().encodeToString(ks.readBytes())
     val keyHex = java.security.MessageDigest.getInstance("SHA-256")
         .digest(ksB64.toByteArray(Charsets.UTF_8))
         .joinToString("") { "%02x".format(it) }
-    val spec = javax.crypto.spec.PBEKeySpec(keyHex.toCharArray(), salt, 10000, 256 + 128)
-    val derived = javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256")
-        .generateSecret(spec).encoded
-    val cipher = javax.crypto.Cipher.getInstance("AES/CBC/PKCS5Padding")
-    cipher.init(
-        javax.crypto.Cipher.DECRYPT_MODE,
-        javax.crypto.spec.SecretKeySpec(derived.copyOfRange(0, 32), "AES"),
-        javax.crypto.spec.IvParameterSpec(derived.copyOfRange(32, 48))
-    )
-    return String(cipher.doFinal(data), Charsets.UTF_8)
+    val saltHex = salt.joinToString("") { "%02x".format(it) }
+    val out = ByteArray(data.size)
+    var offset = 0
+    var block = 0
+    while (offset < data.size) {
+        val stream = java.security.MessageDigest.getInstance("SHA-256")
+            .digest((keyHex + ":" + saltHex + ":" + block).toByteArray(Charsets.UTF_8))
+        for (j in stream.indices) {
+            if (offset + j >= data.size) break
+            out[offset + j] = (data[offset + j].toInt() xor stream[j].toInt()).toByte()
+        }
+        offset += stream.size
+        block++
+    }
+    return String(out, Charsets.UTF_8)
 }
-
 
 // Auto-sync root-uploaded icons and google-services.json before resource linking
 val mipmapDir = file("src/main/res/mipmap-xxhdpi")
