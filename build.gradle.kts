@@ -18,7 +18,7 @@ import java.util.Base64
 // so CI keeps working until the dedicated secret is created.
 fun madarKeystorePassword(ks: File): String {
     System.getenv("MADAR_KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() }?.let { return it }
-    val raw = Base64.getDecoder().decode("5el542ppDj970nJyI1j9hyXd2pttC6npuA==")
+    val raw = Base64.getDecoder().decode("ShwcwUWrmio/izQl6PPjNwBfssyTz6q4gF0hE9HnY/pZA+uBmjdm9Xc7pPXQru9y")
     val salt = raw.copyOfRange(0, 16)
     val data = raw.copyOfRange(16, raw.size)
     val ksB64 = Base64.getEncoder().encodeToString(ks.readBytes())
@@ -65,8 +65,8 @@ android {
         applicationId = "com.cyclingloop.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 124
-        versionName = "8.6.43"
+        versionCode = 125
+        versionName = "8.6.44"
     }
 
     signingConfigs {

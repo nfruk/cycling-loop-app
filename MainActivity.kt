@@ -85,11 +85,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
-    // v8.6.43-beta (key rotation, transition release): SHA-256 fingerprint of the
-    // NEW signing certificate (generated 2026-12-22, rotation plan phase 2),
-    // lowercase hex without colons. An update signed with this key shows the
-    // transition steps instead of a verification-failure message; any other
-    // unknown signature stays rejected.
+    // v8.6.44 (125): first official release signed with the NEW signing key
+    // (rotation completed; 8.6.43 was the old-key transition release carrying
+    // the in-app announcement, removed in 8.6.44). SHA-256 fingerprint of the
+    // current signing certificate (generated 2026-12-22), lowercase hex
+    // without colons, kept as the expected signature. The transition branch
+    // in installApk() is retained for any future update signed with a known
+    // different key; any other unknown signature stays rejected.
     private val madarNewSigningCertSha256: String = "a54f8c5cbbd3e32dbf63c9720a08c98a6999e92fbab2bd21c84e39fa87c1e218"
 
     private fun isCurrentNonAnonymousUser(): com.google.firebase.auth.FirebaseUser? {
@@ -2622,10 +2624,14 @@ class MainActivity : AppCompatActivity() {
         try {
             val currentCerts = getPackageCertSha256(null)
             val apkCerts = getPackageCertSha256(apkFile.absolutePath)
-            // v8.6.43-beta (key rotation): an update signed with the NEW key cannot
-            // install over this copy (Android refuses a different signature). If it
-            // matches the known new fingerprint, show the transition steps instead
-            // of a verification-failure message. Any other mismatch stays rejected.
+            // Key rotation: 8.6.44 itself is signed with the new key above, so
+            // updates signed with that same key match the installed certificate
+            // and install normally via the intersection check below. This
+            // transition branch is retained for any future update signed with
+            // a known different key, which cannot install over this copy
+            // (Android refuses a different signature): it would show the
+            // transition steps instead of a verification-failure message.
+            // Any other mismatch (unknown signature) stays rejected.
             val newCert = madarNewSigningCertSha256.lowercase().replace(":", "").trim()
             if (newCert.isNotEmpty() && apkCerts.contains(newCert) && !currentCerts.contains(newCert)) {
                 try { apkFile.delete() } catch (_: Exception) {}
