@@ -85,6 +85,13 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    // v8.6.43-beta (key rotation, transition release): SHA-256 fingerprint of the
+    // NEW signing certificate (generated 2026-12-22, rotation plan phase 2),
+    // lowercase hex without colons. An update signed with this key shows the
+    // transition steps instead of a verification-failure message; any other
+    // unknown signature stays rejected.
+    private val madarNewSigningCertSha256: String = "a54f8c5cbbd3e32dbf63c9720a08c98a6999e92fbab2bd21c84e39fa87c1e218"
+
     private fun isCurrentNonAnonymousUser(): com.google.firebase.auth.FirebaseUser? {
         val u = firebaseAuth.currentUser ?: return null
         return if (u.isAnonymous) null else u
@@ -2615,6 +2622,16 @@ class MainActivity : AppCompatActivity() {
         try {
             val currentCerts = getPackageCertSha256(null)
             val apkCerts = getPackageCertSha256(apkFile.absolutePath)
+            // v8.6.43-beta (key rotation): an update signed with the NEW key cannot
+            // install over this copy (Android refuses a different signature). If it
+            // matches the known new fingerprint, show the transition steps instead
+            // of a verification-failure message. Any other mismatch stays rejected.
+            val newCert = madarNewSigningCertSha256.lowercase().replace(":", "").trim()
+            if (newCert.isNotEmpty() && apkCerts.contains(newCert) && !currentCerts.contains(newCert)) {
+                try { apkFile.delete() } catch (_: Exception) {}
+                postJs("window.onKeyTransitionUpdate && window.onKeyTransitionUpdate()")
+                return
+            }
             if (currentCerts.isEmpty() || apkCerts.isEmpty() || currentCerts.intersect(apkCerts).isEmpty()) {
                 try { apkFile.delete() } catch (_: Exception) {}
                 postJs("window.onUpdateProgress(-1, 'فشل التحقق من توقيع ملف التحديث أو اسم الحزمة — أُلغي التثبيت')")

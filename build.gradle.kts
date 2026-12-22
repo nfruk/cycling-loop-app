@@ -1,4 +1,3 @@
-
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -66,8 +65,8 @@ android {
         applicationId = "com.cyclingloop.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 123
-        versionName = "8.6.42"
+        versionCode = 124
+        versionName = "8.6.43"
     }
 
     signingConfigs {
@@ -111,5 +110,3 @@ dependencies {
 }
 
 
-
-// v8.6.42 official release
