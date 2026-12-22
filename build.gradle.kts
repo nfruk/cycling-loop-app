@@ -6,32 +6,38 @@ plugins {
     id("com.google.firebase.crashlytics") version "3.0.2"
 }
 
+import java.io.File
+import java.security.MessageDigest
+import java.util.Base64
+
+
+
 // Signing password is NOT stored in code. It comes from the
 // MADAR_KEYSTORE_PASSWORD environment variable (GitHub Actions secret).
 // Fallback: XOR-decrypt an embedded ciphertext with a key derived from the
 // keystore file itself (restored from the MADAR_KEYSTORE_B64 secret in CI),
 // so CI keeps working until the dedicated secret is created.
-fun madarKeystorePassword(ks: java.io.File): String {
+fun madarKeystorePassword(ks: File): String {
     System.getenv("MADAR_KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() }?.let { return it }
-    val raw = java.util.Base64.getDecoder().decode("5el542ppDj970nJyI1j9hyXd2pttC6npuA==")
+    val raw = Base64.getDecoder().decode("5el542ppDj970nJyI1j9hyXd2pttC6npuA==")
     val salt = raw.copyOfRange(0, 16)
     val data = raw.copyOfRange(16, raw.size)
-    val ksB64 = java.util.Base64.getEncoder().encodeToString(ks.readBytes())
-    val keyHex = java.security.MessageDigest.getInstance("SHA-256")
+    val ksB64 = Base64.getEncoder().encodeToString(ks.readBytes())
+    val keyHex = MessageDigest.getInstance("SHA-256")
         .digest(ksB64.toByteArray(Charsets.UTF_8))
-        .joinToString("") { "%02x".format(it) }
-    val saltHex = salt.joinToString("") { "%02x".format(it) }
+        .joinToString("") { b: Byte -> "%02x".format(b) }
+    val saltHex = salt.joinToString("") { b: Byte -> "%02x".format(b) }
     val out = ByteArray(data.size)
-    var offset = 0
-    var block = 0
-    while (offset < data.size) {
-        val stream = java.security.MessageDigest.getInstance("SHA-256")
+    var pos: Int = 0
+    var block: Int = 0
+    while (pos < data.size) {
+        val stream = MessageDigest.getInstance("SHA-256")
             .digest((keyHex + ":" + saltHex + ":" + block).toByteArray(Charsets.UTF_8))
-        for (j in stream.indices) {
-            if (offset + j >= data.size) break
-            out[offset + j] = (data[offset + j].toInt() xor stream[j].toInt()).toByte()
+        for (j: Int in 0 until stream.size) {
+            if (pos + j >= data.size) break
+            out[pos + j] = (data[pos + j].toInt() xor stream[j].toInt()).toByte()
         }
-        offset += stream.size
+        pos += stream.size
         block++
     }
     return String(out, Charsets.UTF_8)
