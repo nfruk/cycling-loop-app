@@ -2470,13 +2470,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun isNewerRelease(tagName: String): Boolean {
-        val buildMatch = Regex("-b(\\d+)").find(tagName)
-        if (buildMatch != null) {
-            val remoteCode = buildMatch.groupValues[1].toLongOrNull() ?: 0L
-            return remoteCode > getInstalledVersionCode()
-        }
+        // v8.6.42-beta: strip "-beta"/"-buildNN" suffixes on BOTH sides before
+        // comparing. Previously local "8.6.41-beta" parsed as [8,6,0], so the
+        // older official 8.6.40 looked newer and beta nagged every launch.
         val cleanRemote = tagName.removePrefix("v").substringBefore("-").split(".").map { it.toIntOrNull() ?: 0 }
-        val cleanLocal = getInstalledVersionName().split(".").map { it.toIntOrNull() ?: 0 }
+        val cleanLocal = getInstalledVersionName().substringBefore("-").split(".").map { it.toIntOrNull() ?: 0 }
         val maxLen = maxOf(cleanRemote.size, cleanLocal.size)
         for (i in 0 until maxLen) {
             val r = cleanRemote.getOrElse(i) { 0 }
@@ -2488,6 +2486,12 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun checkForGitHubUpdate(manual: Boolean) {
+        // v8.6.42-beta: the beta app (com.cyclingloop.app.beta) never shows the
+        // official-release update banner/notification; official app unchanged.
+        if (packageName.endsWith(".beta")) {
+            if (manual) postJs("window.onAppUpdateChecked(false, '', '', 'هذي نسخة تجريبية — تنبيه التحديث الرسمي ما يظهر فيها')")
+            return
+        }
         Thread {
             try {
                 val conn = (URL(githubReleaseApi).openConnection() as HttpURLConnection).apply {
