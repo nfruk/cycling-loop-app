@@ -55,7 +55,6 @@ if (rootGs.exists()) {
 android {
     namespace = "com.cyclingloop.app"
     compileSdk = 35
-    buildToolsVersion = "34.0.0"
 
     defaultConfig {
         applicationId = "com.cyclingloop.app"
