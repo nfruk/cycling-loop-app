@@ -1,4 +1,11 @@
 
+plugins {
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
+    id("com.google.gms.google-services") version "4.4.2"
+    id("com.google.firebase.crashlytics") version "3.0.2"
+}
+
 // Signing password is NOT stored in code. It comes from the
 // MADAR_KEYSTORE_PASSWORD environment variable (GitHub Actions secret).
 // Fallback: decrypt an embedded ciphertext with a key derived from the
@@ -26,12 +33,6 @@ fun madarKeystorePassword(ks: java.io.File): String {
     return String(cipher.doFinal(data), Charsets.UTF_8)
 }
 
-plugins {
-    id("com.android.application")
-    id("org.jetbrains.kotlin.android")
-    id("com.google.gms.google-services") version "4.4.2"
-    id("com.google.firebase.crashlytics") version "3.0.2"
-}
 
 // Auto-sync root-uploaded icons and google-services.json before resource linking
 val mipmapDir = file("src/main/res/mipmap-xxhdpi")
