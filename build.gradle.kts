@@ -6,40 +6,22 @@ plugins {
 }
 
 import java.io.File
-import java.security.MessageDigest
-import java.util.Base64
 
 
 
-// Signing password is NOT stored in code. It comes from the
-// MADAR_KEYSTORE_PASSWORD environment variable (GitHub Actions secret).
-// Fallback: XOR-decrypt an embedded ciphertext with a key derived from the
-// keystore file itself (restored from the MADAR_KEYSTORE_B64 secret in CI),
-// so CI keeps working until the dedicated secret is created.
-fun madarKeystorePassword(ks: File): String {
-    System.getenv("MADAR_KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() }?.let { return it }
-    val raw = Base64.getDecoder().decode("ShwcwUWrmio/izQl6PPjNwBfssyTz6q4gF0hE9HnY/pZA+uBmjdm9Xc7pPXQru9y")
-    val salt = raw.copyOfRange(0, 16)
-    val data = raw.copyOfRange(16, raw.size)
-    val ksB64 = Base64.getEncoder().encodeToString(ks.readBytes())
-    val keyHex = MessageDigest.getInstance("SHA-256")
-        .digest(ksB64.toByteArray(Charsets.UTF_8))
-        .joinToString("") { b: Byte -> "%02x".format(b) }
-    val saltHex = salt.joinToString("") { b: Byte -> "%02x".format(b) }
-    val out = ByteArray(data.size)
-    var pos: Int = 0
-    var block: Int = 0
-    while (pos < data.size) {
-        val stream = MessageDigest.getInstance("SHA-256")
-            .digest((keyHex + ":" + saltHex + ":" + block).toByteArray(Charsets.UTF_8))
-        for (j: Int in 0 until stream.size) {
-            if (pos + j >= data.size) break
-            out[pos + j] = (data[pos + j].toInt() xor stream[j].toInt()).toByte()
-        }
-        pos += stream.size
-        block++
-    }
-    return String(out, Charsets.UTF_8)
+// Signing password is NOT stored in code and there is NO embedded
+// fallback (removed in 8.6.49-beta: the old fallback was encrypted with a
+// key derived from the keystore file itself, so anyone holding the file
+// plus this public code could recover the password offline).
+// The password comes only from the MADAR_KEYSTORE_PASSWORD environment
+// variable: the GitHub Actions secret of that name in CI (passed through
+// the workflow env), or a local environment variable for manual builds.
+fun madarKeystorePassword(): String {
+    return System.getenv("MADAR_KEYSTORE_PASSWORD")?.takeIf { it.isNotEmpty() }
+        ?: throw GradleException(
+            "MADAR_KEYSTORE_PASSWORD environment variable is not set; " +
+            "refusing to sign without it (no embedded fallback)."
+        )
 }
 
 // Auto-sync root-uploaded icons and google-services.json before resource linking
@@ -65,8 +47,8 @@ android {
         applicationId = "com.cyclingloop.app"
         minSdk = 24
         targetSdk = 34
-        versionCode = 129
-        versionName = "8.6.48"
+        versionCode = 133
+        versionName = "8.6.52"
     }
 
     signingConfigs {
@@ -74,9 +56,9 @@ android {
             val ks = listOf(file("madar-debug.keystore"), file("../madar-debug.keystore")).firstOrNull { it.exists() }
             if (ks != null) {
                 storeFile = ks
-                storePassword = madarKeystorePassword(ks)
+                storePassword = madarKeystorePassword()
                 keyAlias = "madarkey"
-                keyPassword = madarKeystorePassword(ks)
+                keyPassword = madarKeystorePassword()
             }
         }
     }

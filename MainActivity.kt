@@ -2326,9 +2326,28 @@ class MainActivity : AppCompatActivity() {
 
         @JavascriptInterface
         fun logoutOwnerCleanup() {
+            // v8.6.49-beta: kept for older cached pages; now performs the
+            // full logout (listeners + Firebase sign-out), not owner-only.
+            logoutUser()
+        }
+
+        @JavascriptInterface
+        fun logoutUser() {
+            // v8.6.49-beta: real logout. Stop every per-user listener so no
+            // friends/invites/room/owner data keeps flowing to the page,
+            // clear owner state, then end the Firebase session and start a
+            // fresh anonymous guest session so the next user on this device
+            // never inherits the previous identity.
+            friendsListener?.remove(); friendsListener = null
+            invitesListener?.remove(); invitesListener = null
+            ridersListener?.remove(); ridersListener = null
             isVerifiedOwner = false
             ownerPrefs.edit().putBoolean("is_owner", false).apply()
             stopOwnerFeedbackListener()
+            try {
+                firebaseAuth.signOut()
+                firebaseAuth.signInAnonymously()
+            } catch (_: Exception) {}
         }
 
         @JavascriptInterface
