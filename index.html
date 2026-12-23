@@ -145,6 +145,74 @@
     body.map-dark #mapbox-container .maplibregl-canvas {
       filter: invert(0.92) hue-rotate(180deg) brightness(0.92) contrast(1.08);
     }
+
+    /* v8.6.47-beta: true-black OLED mode (opt-in, off by default) */
+    body.oled-black, body.oled-black.ui-v2 {
+      background: #000000 !important;
+      background-color: #000000 !important;
+      background-image: none !important;
+    }
+    body.oled-black #main-layout, body.oled-black .ui-view-section,
+    body.oled-black #main-header, body.oled-black #home-bottom-card,
+    body.oled-black #app-update-banner, body.oled-black #ride-summary-card,
+    body.oled-black #view-settings > div, body.oled-black #view-ai > div,
+    body.oled-black #view-community > div, body.oled-black #view-rides > div,
+    body.oled-black #adv-options-sheet > div, body.oled-black #share-card-editor-modal > div,
+    body.oled-black .liquid-glass-card, body.oled-black .liquid-glass-orb {
+      background: #000000 !important;
+      background-color: #000000 !important;
+      background-image: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border-color: #1e293b !important;
+      box-shadow: none !important;
+    }
+    body.oled-black [class*="bg-slate-9"], body.oled-black [class*="bg-slate-8"],
+    body.oled-black [class*="bg-zinc-9"], body.oled-black [class*="bg-gray-9"] {
+      background-color: #000000 !important;
+      background-image: none !important;
+    }
+    body.oled-black #bottom-nav {
+      background: #000000 !important;
+      background-image: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+      border-color: #1e293b !important;
+      box-shadow: none !important;
+    }
+    /* Dim static bright elements against OLED burn-in; keep text readable */
+    body.oled-black .nav-tab-btn { color: #64748b !important; }
+    body.oled-black .nav-tab-btn.active {
+      background: #000000 !important;
+      background-image: none !important;
+      color: #34d399 !important;
+      border-color: #065f46 !important;
+      box-shadow: none !important;
+    }
+    body.oled-black #main-header button, body.oled-black #bottom-nav svg { opacity: 0.85; }
+    body.oled-black #btn-generate, body.oled-black #btn-start-ride {
+      background: #047857 !important;
+      background-image: none !important;
+      box-shadow: none !important;
+    }
+    /* Ride HUD: pure black cards, bright numbers */
+    body.oled-black.ride-fullscreen #fs-top-hud > .liquid-glass-card,
+    body.oled-black.ride-fullscreen #fs-bottom-hud > .liquid-glass-card {
+      background: #000000 !important;
+      border-color: #334155 !important;
+      box-shadow: none !important;
+    }
+    body.oled-black #fs-top-hud, body.oled-black #fs-bottom-hud { text-shadow: none !important; }
+    /* Map stage pure black; Leaflet fallback tiles darkened, vector map painted in JS */
+    body.oled-black #map-stage, body.oled-black #map-wrapper, body.oled-black #mapbox-container {
+      background: #000000 !important;
+    }
+    body.oled-black .leaflet-tile-pane { filter: brightness(0.72) contrast(1.12) saturate(0.75); }
+    /* OLED paint is already black: never invert the vector canvas on top of it */
+    body.oled-black #mapbox-container .maplibregl-canvas { filter: none !important; }
+    body.oled-black .maplibregl-ctrl-attrib, body.oled-black .leaflet-control-attribution {
+      background: #000000 !important; color: #94a3b8 !important;
+    }
     .leaflet-popup-content-wrapper {
       direction: rtl;
       text-align: right;
@@ -2017,6 +2085,7 @@
       speedKmh: 20,
       is3D: true,
       nightMode: false,
+      oledBlack: false, // v8.6.47-beta: true-black OLED mode, off by default
       mapStyle: 'topo',
       baseZoom: 18.5,
       allowReverseTraffic: false,
@@ -2064,6 +2133,7 @@
       const saved = localStorage.getItem('cycling_loop_history_v2');
       if (saved) state.history = JSON.parse(saved) || [];
       if (localStorage.getItem('cycling_loop_night') === '1') state.nightMode = true;
+      if (localStorage.getItem('madar_oled_black_v1') === '1') state.oledBlack = true;
       const savedStyle = localStorage.getItem('cycling_loop_map_style');
       if (savedStyle && ['topo', 'clean', 'satellite'].includes(savedStyle)) state.mapStyle = savedStyle;
       const savedZoom = parseFloat(localStorage.getItem('cycling_loop_base_zoom'));
@@ -2744,6 +2814,7 @@
               sEl.style.cssText = 'width:18px;height:18px;border-radius:50%;background:#10b981;border:3px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,0.6);';
               mbStartMarker = new sdk.Marker({ element: sEl }).setLngLat([state.startLng, state.startLat]).addTo(mbMap);
             }
+            if (typeof applyOledMapPaint === 'function') applyOledMapPaint();
             syncMapboxRoute();
             try { if (window.__madarRoadReports && window.__madarRoadReports.redrawCurrent) window.__madarRoadReports.redrawCurrent(); } catch (_) {}
           });
@@ -3165,6 +3236,73 @@
     const elIconNightHdr = document.getElementById('icon-night-hdr');
     const elIconNightFs = document.getElementById('icon-night-fs');
     const elLabelNightHdr = document.getElementById('label-night-hdr');
+
+
+    // v8.6.47-beta: OLED true-black map paint for the vector (MapLibre) map.
+    // Original paint values are saved once and restored exactly when turned off.
+    let _oledSavedPaint = null;
+    function applyOledMapPaint() {
+      try {
+        if (typeof mbMap === 'undefined' || !mbMap || !mbMap.getStyle) return;
+        const style = mbMap.getStyle();
+        if (!style || !Array.isArray(style.layers)) return;
+        if (state.oledBlack) {
+          if (!_oledSavedPaint) _oledSavedPaint = {};
+          style.layers.forEach(layer => {
+            const id = layer.id || '';
+            if (id.indexOf('mb-route') === 0 || id.indexOf('mb-seg') === 0) return; // keep route line bright
+            const paint = layer.paint || {};
+            const save = (prop) => {
+              const k = id + '|' + prop;
+              if (!(k in _oledSavedPaint)) _oledSavedPaint[k] = (prop in paint) ? paint[prop] : undefined;
+            };
+            const set = (prop, val) => { save(prop); try { mbMap.setPaintProperty(id, prop, val); } catch (e) {} };
+            const sl = layer['source-layer'] || '';
+            if (layer.type === 'background') set('background-color', '#000000');
+            else if (layer.type === 'fill') {
+              if (/water/.test(sl) || /water/.test(id)) set('fill-color', '#020617');
+              else if (/building/.test(sl)) set('fill-color', '#0a0a0a');
+              else set('fill-color', '#000000');
+            } else if (layer.type === 'fill-extrusion') {
+              set('fill-extrusion-color', '#111827');
+            } else if (layer.type === 'line') {
+              if (/water|river|stream/.test(sl + id)) set('line-color', '#0c2a3a');
+              else if (/boundary|admin/.test(sl + id)) set('line-color', '#1e293b');
+              else if (/path|track|pedestrian|footway|cycleway/.test(id)) set('line-color', '#3f6212');
+              else set('line-color', '#475569'); // roads stay clearly visible on black
+            } else if (layer.type === 'symbol') {
+              set('text-color', '#e2e8f0');
+              set('text-halo-color', '#000000');
+              set('icon-opacity', 0.85);
+            }
+          });
+          if (mbMap.setFog) { try { mbMap.setFog({ color: 'rgb(0, 0, 0)', 'horizon-blend': 0.1 }); } catch (e) {} }
+        } else if (_oledSavedPaint) {
+          Object.keys(_oledSavedPaint).forEach(k => {
+            const idx = k.lastIndexOf('|');
+            const id = k.slice(0, idx), prop = k.slice(idx + 1);
+            try { mbMap.setPaintProperty(id, prop, _oledSavedPaint[k]); } catch (e) {}
+          });
+          _oledSavedPaint = null;
+          if (mbMap.setFog) { try { mbMap.setFog({ color: state.nightMode ? 'rgb(15, 23, 42)' : 'rgb(200, 218, 240)', 'horizon-blend': 0.15 }); } catch (e) {} }
+        }
+      } catch (e) {}
+    }
+
+    function applyOledBlack() {
+      document.body.classList.toggle('oled-black', !!state.oledBlack);
+      const chk = document.getElementById('chk-oled-black');
+      if (chk) chk.checked = !!state.oledBlack;
+      applyOledMapPaint();
+    }
+
+    function toggleOledBlack(on) {
+      state.oledBlack = !!on;
+      try { localStorage.setItem('madar_oled_black_v1', state.oledBlack ? '1' : '0'); } catch (e) {}
+      applyOledBlack();
+      showToast(state.oledBlack ? 'تم تفعيل وضع OLED الأسود الحقيقي' : 'تم إيقاف وضع OLED', 'success');
+    }
+    window.__madarToggleOledBlack = toggleOledBlack;
 
     function applyNightMode() {
       document.body.classList.toggle('map-dark', state.nightMode);
@@ -7432,8 +7570,8 @@ ${trkpts}
     } catch (probeErr) { setMadarAiStatus('unavailable', String((probeErr && probeErr.message) || probeErr)); }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.44';
-    const MADAR_BUILT_CODE = 125;
+    const MADAR_BUILT_VERSION = '8.6.48';
+    const MADAR_BUILT_CODE = 129;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -10650,6 +10788,10 @@ ${trkpts}
             </div>
             <p class="text-xs text-slate-400">ربط جهاز دقات القلب (BLE)، العرض 3D، الوضع الليلي، ومستوى الزوم.</p>
             <div id="set-map-btns" class="flex flex-wrap gap-2"></div>
+            <label class="flex items-center justify-between gap-3 pt-2 border-t border-slate-800 cursor-pointer">
+              <span class="text-xs font-bold text-slate-200">وضع OLED الأسود الحقيقي<span class="block text-[11px] font-normal text-slate-400">خلفيات سوداء تماماً توفّر البطارية على شاشات OLED، وخريطة ليلية سوداء</span></span>
+              <input id="chk-oled-black" type="checkbox" class="w-4 h-4 accent-emerald-400 cursor-pointer shrink-0" />
+            </label>
             <div class="pt-2 border-t border-slate-800 space-y-1.5">
               <label class="flex items-center justify-between gap-3">
                 <span class="text-xs font-bold text-slate-200">عمرك (لحساب مناطق جهد النبض)</span>
@@ -10705,6 +10847,12 @@ ${trkpts}
           }
         });
         document.getElementById('settings-preload-btns')?.remove();
+        const chkOled = document.getElementById('chk-oled-black');
+        if (chkOled) {
+          chkOled.checked = !!state.oledBlack;
+          chkOled.addEventListener('change', () => { if (window.__madarToggleOledBlack) window.__madarToggleOledBlack(chkOled.checked); });
+        }
+        document.body.classList.toggle('oled-black', !!state.oledBlack);
 
         const setMapCard = document.getElementById('set-map-card');
         const zoomBox = document.getElementById('zoom-slider')?.closest('.bg-slate-950\\/60');
