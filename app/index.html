@@ -888,6 +888,106 @@
       width: 100% !important;
       height: 100% !important;
     }
+    /* v8.6.50-beta: OLED must differ visibly from night/glass mode.
+       These rules intentionally come AFTER ui-v2 (equal-specificity ui-v2
+       glass rules previously overrode the earlier OLED block, so OLED
+       looked like ordinary night mode). Pure #000000 surfaces, no
+       gradients, no glass blur, no glow/shadows; accent kept as text
+       and thin borders only so route/text stay clear. */
+    body.oled-black.ui-v2 {
+      background: #000000 !important;
+      background-color: #000000 !important;
+      background-image: none !important;
+    }
+    body.oled-black.ui-v2 *,
+    body.oled-black.ui-v2 *::before,
+    body.oled-black.ui-v2 *::after {
+      background-image: none !important;
+      box-shadow: none !important;
+      text-shadow: none !important;
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+    body.oled-black.ui-v2 #main-layout,
+    body.oled-black.ui-v2 .ui-view-section,
+    body.oled-black.ui-v2 #main-header,
+    body.oled-black.ui-v2 #home-bottom-card,
+    body.oled-black.ui-v2 #app-update-banner,
+    body.oled-black.ui-v2 #ride-summary-card,
+    body.oled-black.ui-v2 #view-settings > div,
+    body.oled-black.ui-v2 #view-ai > div,
+    body.oled-black.ui-v2 #view-community > div,
+    body.oled-black.ui-v2 #view-rides > div,
+    body.oled-black.ui-v2 #adv-options-sheet > div,
+    body.oled-black.ui-v2 #share-card-editor-modal > div,
+    body.oled-black.ui-v2 .liquid-glass-card,
+    body.oled-black.ui-v2 .liquid-glass-orb,
+    body.oled-black.ui-v2 #weather-card,
+    body.oled-black.ui-v2 #btn-wx-pill,
+    body.oled-black.ui-v2 [id*="weather-pill"],
+    body.oled-black.ui-v2 #history-list > *,
+    body.oled-black.ui-v2 #leaderboard-list > *,
+    body.oled-black.ui-v2 #adm-users-list > *,
+    body.oled-black.ui-v2 #adm-fb-list > *,
+    body.oled-black.ui-v2 #adm-rooms-list > *,
+    body.oled-black.ui-v2 #steps-list > *,
+    body.oled-black.ui-v2 input[type="text"],
+    body.oled-black.ui-v2 input[type="number"],
+    body.oled-black.ui-v2 input[type="password"],
+    body.oled-black.ui-v2 input[type="email"],
+    body.oled-black.ui-v2 select,
+    body.oled-black.ui-v2 textarea,
+    body.oled-black.ui-v2 .dist-preset,
+    body.oled-black.ui-v2 .preset-btn,
+    body.oled-black.ui-v2 #map-wrapper button,
+    body.oled-black.ui-v2 [class*="bg-slate-"],
+    body.oled-black.ui-v2 [class*="bg-zinc-"],
+    body.oled-black.ui-v2 [class*="bg-gray-"],
+    body.oled-black.ui-v2 [class*="bg-emerald-9"],
+    body.oled-black.ui-v2 [class*="bg-teal-9"],
+    body.oled-black.ui-v2 [class*="bg-cyan-9"],
+    body.oled-black.ui-v2 [class*="bg-sky-9"],
+    body.oled-black.ui-v2 [class*="bg-gradient"] {
+      background: #000000 !important;
+      background-color: #000000 !important;
+      border-color: #1f2937 !important;
+    }
+    body.oled-black.ui-v2 #bottom-nav {
+      background: #000000 !important;
+      background-color: #000000 !important;
+      border: 1px solid #1f2937 !important;
+    }
+    body.oled-black.ui-v2 .nav-tab-btn { color: #6b7280 !important; background: #000000 !important; }
+    body.oled-black.ui-v2 .nav-tab-btn.active {
+      background: #000000 !important;
+      color: #34d399 !important;
+      border: 1px solid #065f46 !important;
+    }
+    body.oled-black.ui-v2 #btn-generate,
+    body.oled-black.ui-v2 #btn-start-ride,
+    body.oled-black.ui-v2 .dist-preset.active,
+    body.oled-black.ui-v2 .preset-btn.active,
+    body.oled-black.ui-v2 .dist-preset.bg-emerald-500,
+    body.oled-black.ui-v2 .preset-btn.bg-emerald-500 {
+      background: #022c22 !important;
+      color: #6ee7b7 !important;
+      border: 1px solid #065f46 !important;
+    }
+    body.oled-black.ui-v2 #map-stage,
+    body.oled-black.ui-v2 #map-wrapper,
+    body.oled-black.ui-v2 #mapbox-container {
+      background: #000000 !important;
+      border-color: #1f2937 !important;
+    }
+    body.oled-black.ui-v2.ride-fullscreen #fs-top-hud > .liquid-glass-card,
+    body.oled-black.ui-v2.ride-fullscreen #fs-bottom-hud > .liquid-glass-card {
+      background: #000000 !important;
+      border: 1px solid #374151 !important;
+    }
+    body.oled-black.ui-v2 input[type="range"]::-webkit-slider-thumb,
+    body.oled-black.ui-v2 input[type="range"]::-moz-range-thumb {
+      box-shadow: none !important;
+    }
   </style>
 </head>
   <!-- Public Announcement Banner (v7.2) -->
@@ -2085,7 +2185,7 @@
       speedKmh: 20,
       is3D: true,
       nightMode: false,
-      oledBlack: false, // v8.6.47-beta: true-black OLED mode, off by default
+      oledBlack: false, // v8.6.50-beta: alias of nightMode (OLED merged into night mode)
       mapStyle: 'topo',
       baseZoom: 18.5,
       allowReverseTraffic: false,
@@ -2132,8 +2232,10 @@
     try {
       const saved = localStorage.getItem('cycling_loop_history_v2');
       if (saved) state.history = JSON.parse(saved) || [];
-      if (localStorage.getItem('cycling_loop_night') === '1') state.nightMode = true;
-      if (localStorage.getItem('madar_oled_black_v1') === '1') state.oledBlack = true;
+      // v8.6.50-beta: OLED merged into night mode; either old flag turns night on.
+      if (localStorage.getItem('cycling_loop_night') === '1' ||
+          localStorage.getItem('madar_oled_black_v1') === '1') state.nightMode = true;
+      state.oledBlack = state.nightMode;
       const savedStyle = localStorage.getItem('cycling_loop_map_style');
       if (savedStyle && ['topo', 'clean', 'satellite'].includes(savedStyle)) state.mapStyle = savedStyle;
       const savedZoom = parseFloat(localStorage.getItem('cycling_loop_base_zoom'));
@@ -2388,9 +2490,9 @@
         const extrudeFactor = is3D ? scalePxPerMeter * 1.25 : scalePxPerMeter * 0.4;
 
         const isDark = state.nightMode || state.mapStyle === 'satellite';
-        const wallColorA = isDark ? '#1e293b' : '#94a3b8';
-        const wallColorB = isDark ? '#0f172a' : '#64748b';
-        const roofColor  = isDark ? '#334155' : '#e2e8f0';
+        const wallColorA = isDark ? '#334155' : '#94a3b8';
+        const wallColorB = isDark ? '#1e293b' : '#64748b';
+        const roofColor  = isDark ? '#475569' : '#e2e8f0';
         const roofStroke = isDark ? 'rgba(56,189,248,0.55)' : 'rgba(15,23,42,0.32)';
 
         const bounds = this._map.getBounds().pad(0.15);
@@ -2609,7 +2711,7 @@
                 layout: { 'line-join': 'round', 'line-cap': 'round', 'visibility': 'visible' },
                 paint: {
                   'line-color': segColor,
-                  'line-width': 6.5,
+                  'line-width': state.nightMode ? 8.5 : 6.5,
                   'line-opacity': 0.98
                 }
               });
@@ -2665,7 +2767,7 @@
           type: 'line',
           source: 'mb-route-full',
           layout: { 'line-join': 'round', 'line-cap': 'round' },
-          paint: { 'line-color': '#10b981', 'line-width': 9 }
+          paint: { 'line-color': '#10b981', 'line-width': state.nightMode ? 11 : 9 }
         });
       }
     }
@@ -2782,13 +2884,13 @@
           mbMap.on('style.load', () => { window._ofmStyleLoaded = true;
             try {
               if (activeMode === 'mapbox' && mbMap.setFog) {
-                mbMap.setFog({ color: state.nightMode ? 'rgb(15, 23, 42)' : 'rgb(200, 218, 240)', 'horizon-blend': 0.15 });
+                mbMap.setFog({ color: state.nightMode ? 'rgb(0, 0, 0)' : 'rgb(200, 218, 240)', 'horizon-blend': 0.15 });
               }
               if (mbMap.setLight) {
                 mbMap.setLight({ anchor: 'viewport', color: '#ffffff', intensity: 0.55, position: [1.15, 210, 35] });
               }
               if (mbMap.getLayer('building-3d')) {
-                mbMap.setPaintProperty('building-3d', 'fill-extrusion-color', state.nightMode ? '#1e293b' : '#b8c4d4');
+                mbMap.setPaintProperty('building-3d', 'fill-extrusion-color', state.nightMode ? '#334155' : '#b8c4d4');
                 mbMap.setPaintProperty('building-3d', 'fill-extrusion-opacity', 0.92);
               } else {
                 const srcName = activeMode === 'ofm' ? (mbMap.getSource('openmaptiles') ? 'openmaptiles' : null) : (mbMap.getSource('composite') ? 'composite' : null);
@@ -2800,7 +2902,7 @@
                     type: 'fill-extrusion',
                     minzoom: 14,
                     paint: {
-                      'fill-extrusion-color': state.nightMode ? '#1e293b' : '#b8c4d4',
+                      'fill-extrusion-color': state.nightMode ? '#334155' : '#b8c4d4',
                       'fill-extrusion-height': ['coalesce', ['get', 'render_height'], ['get', 'height'], 14],
                       'fill-extrusion-base': ['coalesce', ['get', 'render_min_height'], ['get', 'min_height'], 0],
                       'fill-extrusion-opacity': 0.92
@@ -3258,22 +3360,37 @@
             };
             const set = (prop, val) => { save(prop); try { mbMap.setPaintProperty(id, prop, val); } catch (e) {} };
             const sl = layer['source-layer'] || '';
+            // v8.6.52: night readability. True-black ground, but a clear
+            // hierarchy above it: buildings a step lighter than the ground
+            // (not black slabs), road casings dark, road surfaces bright by
+            // class, labels near-white with a black halo.
             if (layer.type === 'background') set('background-color', '#000000');
+            else if (layer.type === 'raster') set('raster-opacity', 0);
             else if (layer.type === 'fill') {
-              if (/water/.test(sl) || /water/.test(id)) set('fill-color', '#020617');
-              else if (/building/.test(sl)) set('fill-color', '#0a0a0a');
+              if (/water/.test(sl) || /water/.test(id)) set('fill-color', '#06283d');
+              else if (/building/.test(sl)) { set('fill-color', '#1e293b'); set('fill-outline-color', '#3b4a61'); }
+              else if (/park|wood|grass|cemetery/.test(id)) set('fill-color', '#061208');
               else set('fill-color', '#000000');
+              if ('fill-pattern' in paint) set('fill-pattern', undefined);
             } else if (layer.type === 'fill-extrusion') {
-              set('fill-extrusion-color', '#111827');
+              set('fill-extrusion-color', '#334155');
+              set('fill-extrusion-opacity', 0.9);
             } else if (layer.type === 'line') {
-              if (/water|river|stream/.test(sl + id)) set('line-color', '#0c2a3a');
-              else if (/boundary|admin/.test(sl + id)) set('line-color', '#1e293b');
-              else if (/path|track|pedestrian|footway|cycleway/.test(id)) set('line-color', '#3f6212');
-              else set('line-color', '#475569'); // roads stay clearly visible on black
+              set('line-opacity', 1);
+              if (/water|river|stream/.test(sl + id)) set('line-color', '#2b7fb8');
+              else if (/boundary|admin/.test(sl + id)) set('line-color', '#475569');
+              else if (/casing/.test(id)) set('line-color', '#0f172a');
+              else if (/motorway/.test(id) && !/link/.test(id)) set('line-color', '#ffb454');
+              else if (/trunk|primary/.test(id)) set('line-color', '#f2d492');
+              else if (/secondary|tertiary|link/.test(id)) set('line-color', '#c7d2e0');
+              else if (/path|pedestrian|footway|cycleway/.test(id)) set('line-color', '#7ee787');
+              else if (/rail/.test(id)) set('line-color', '#6b7280');
+              else set('line-color', '#8b98a9'); // minor/street/service roads
             } else if (layer.type === 'symbol') {
-              set('text-color', '#e2e8f0');
+              set('text-color', /poi|airport/.test(id) ? '#cbd5e1' : '#f1f5f9');
               set('text-halo-color', '#000000');
-              set('icon-opacity', 0.85);
+              set('text-halo-width', 1.6);
+              set('icon-opacity', 0.9);
             }
           });
           if (mbMap.setFog) { try { mbMap.setFog({ color: 'rgb(0, 0, 0)', 'horizon-blend': 0.1 }); } catch (e) {} }
@@ -3284,29 +3401,28 @@
             try { mbMap.setPaintProperty(id, prop, _oledSavedPaint[k]); } catch (e) {}
           });
           _oledSavedPaint = null;
-          if (mbMap.setFog) { try { mbMap.setFog({ color: state.nightMode ? 'rgb(15, 23, 42)' : 'rgb(200, 218, 240)', 'horizon-blend': 0.15 }); } catch (e) {} }
+          if (mbMap.setFog) { try { mbMap.setFog({ color: state.nightMode ? 'rgb(0, 0, 0)' : 'rgb(200, 218, 240)', 'horizon-blend': 0.15 }); } catch (e) {} }
         }
       } catch (e) {}
     }
 
+    // v8.6.50-beta: no separate OLED option; night mode IS true-black.
     function applyOledBlack() {
-      document.body.classList.toggle('oled-black', !!state.oledBlack);
-      const chk = document.getElementById('chk-oled-black');
-      if (chk) chk.checked = !!state.oledBlack;
+      state.oledBlack = !!state.nightMode;
+      document.body.classList.toggle('oled-black', state.oledBlack);
       applyOledMapPaint();
     }
-
     function toggleOledBlack(on) {
-      state.oledBlack = !!on;
-      try { localStorage.setItem('madar_oled_black_v1', state.oledBlack ? '1' : '0'); } catch (e) {}
-      applyOledBlack();
-      showToast(state.oledBlack ? 'تم تفعيل وضع OLED الأسود الحقيقي' : 'تم إيقاف وضع OLED', 'success');
+      if (!!on !== !!state.nightMode) toggleNightMode();
     }
     window.__madarToggleOledBlack = toggleOledBlack;
 
     function applyNightMode() {
       document.body.classList.toggle('map-dark', state.nightMode);
+      applyOledBlack();
       if (typeof updateMapTiles === 'function') updateMapTiles();
+      if (typeof syncMapboxRoute === 'function' && lastRouteArgs) syncMapboxRoute();
+      if (typeof buildings3DLayer !== 'undefined') buildings3DLayer.render();
       const iconName = state.nightMode ? 'sun' : 'moon';
       elIconNightHdr.setAttribute('data-lucide', iconName);
       elIconNightFs.setAttribute('data-lucide', iconName);
@@ -3319,9 +3435,9 @@
 
     function toggleNightMode() {
       state.nightMode = !state.nightMode;
-      try { localStorage.setItem('cycling_loop_night', state.nightMode ? '1' : '0'); } catch (e) {}
+      try { localStorage.setItem('cycling_loop_night', state.nightMode ? '1' : '0'); localStorage.setItem('madar_oled_black_v1', state.nightMode ? '1' : '0'); } catch (e) {}
       applyNightMode();
-      showToast(state.nightMode ? 'تم تفعيل الوضع الليلي لتوفير البطارية' : 'تم التحويل إلى الوضع النهاري', 'success');
+      showToast(state.nightMode ? 'تم تفعيل الوضع الليلي الأسود الحقيقي' : 'تم التحويل إلى الوضع النهاري', 'success');
     }
 
     function cycleMapStyle() {
@@ -5399,7 +5515,7 @@
       if (steps.length > 0) {
         elSteps.innerHTML = steps.slice(0, 50).map((s, i) => `
           <div class="flex items-center justify-between bg-slate-950/60 border border-slate-800/80 rounded-lg px-3 py-2">
-            <span class="text-slate-200"><span class="text-emerald-400 font-bold ml-1.5">${i + 1}.</span>${s.name}</span>
+            <span class="text-slate-200"><span class="text-emerald-400 font-bold ml-1.5">${i + 1}.</span>${escapeHtml(s.name)}</span>
             <span class="text-slate-400 font-mono text-[11px] shrink-0 mr-2">${s.distStr}</span>
           </div>
         `).join('');
@@ -7570,8 +7686,8 @@ ${trkpts}
     } catch (probeErr) { setMadarAiStatus('unavailable', String((probeErr && probeErr.message) || probeErr)); }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.48';
-    const MADAR_BUILT_CODE = 129;
+    const MADAR_BUILT_VERSION = '8.6.52';
+    const MADAR_BUILT_CODE = 133;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -7735,7 +7851,7 @@ ${trkpts}
               return;
             }
             resEl.innerHTML = items.map((it, idx) =>
-              `<button type="button" data-idx="${idx}" class="w-full text-right px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 cursor-pointer truncate">${(it.display_name || q).slice(0, 65)}</button>`
+              `<button type="button" data-idx="${idx}" class="w-full text-right px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-slate-200 cursor-pointer truncate">${escapeHtml((it.display_name || q).slice(0, 65))}</button>`
             ).join('');
             resEl.querySelectorAll('button[data-idx]').forEach(b => {
               b.addEventListener('click', () => {
@@ -8221,11 +8337,22 @@ ${trkpts}
       friendState.guestMode = false;
       friendState.friends = [];
       friendState.invites = [];
+      friendState.riders = [];
+      friendState.roomCode = null;
       friendState.isOwner = false;
       friendState.unreviewedFeedbackCount = 0;
       window.onOwnerVerified && window.onOwnerVerified(false);
-      window.AndroidBleBridge?.logoutOwnerCleanup?.();
+      // v8.6.49-beta: real logout — native side stops friends/invites/room
+      // listeners and signs out of Firebase (then a fresh anonymous guest
+      // session), so the next user never inherits this identity.
+      if (typeof window.AndroidBleBridge?.logoutUser === 'function') window.AndroidBleBridge.logoutUser();
+      else window.AndroidBleBridge?.logoutOwnerCleanup?.();
       localStorage.removeItem('madar_user_profile');
+      localStorage.removeItem('madar_rider_id');
+      localStorage.removeItem('madar_rider_name');
+      friendState.riderId = 'r_' + Math.random().toString(36).slice(2, 10);
+      friendState.myName = 'دراج';
+      localStorage.setItem('madar_rider_id', friendState.riderId);
       renderAuthOrDashboard();
       updateNotifBadge();
       showToast('تم تسجيل الخروج', 'info');
@@ -8297,7 +8424,7 @@ ${trkpts}
         if (!elFriendSearchResult) return;
         elFriendSearchResult.classList.remove('hidden');
         if (!res.found) {
-          elFriendSearchResult.innerHTML = `<span class="text-xs text-rose-300">لم يتم العثور على مستخدم باسم @${res.username}</span>`;
+          elFriendSearchResult.innerHTML = `<span class="text-xs text-rose-300">لم يتم العثور على مستخدم باسم @${escapeHtml(res.username)}</span>`;
           return;
         }
         const already = friendState.friends.find(f => f.username === res.username);
@@ -9802,6 +9929,68 @@ ${trkpts}
       } catch (_) {}
       return '';
     }
+    // v8.6.50-beta: presence docs are never deleted, so reading only the
+    // first page (unordered) hid current sessions behind hundreds of
+    // expired docs and showed "online now 0" while the owner was inside.
+    // Query only unexpired docs, newest first; fall back to paging the
+    // whole collection if the structured query is unavailable.
+    async function fetchActivePresenceDocs(now, idToken) {
+      const headers = { 'Content-Type': 'application/json' };
+      if (idToken) headers['Authorization'] = `Bearer ${idToken}`;
+      try {
+        const qRes = await fetch(`${MADAR_FS_BASE}:runQuery`, {
+          method: 'POST', cache: 'no-store', headers,
+          body: JSON.stringify({ structuredQuery: {
+            from: [{ collectionId: 'presence' }],
+            where: { fieldFilter: {
+              field: { fieldPath: 'expiresAtMs' }, op: 'GREATER_THAN',
+              value: { integerValue: String(now) }
+            } },
+            orderBy: [{ field: { fieldPath: 'expiresAtMs' }, direction: 'DESCENDING' }],
+            limit: 500
+          } })
+        });
+        if (qRes.ok) {
+          const rows = await qRes.json();
+          return (Array.isArray(rows) ? rows : [])
+            .map(r => r && r.document).filter(Boolean);
+        }
+      } catch (_) {}
+      const docs = [];
+      let pageToken = '';
+      const reqOpts = idToken
+        ? { cache: 'no-store', headers: { 'Authorization': `Bearer ${idToken}` } }
+        : { cache: 'no-store' };
+      for (let page = 0; page < 20; page++) {
+        const url = `${MADAR_FS_BASE}/presence?pageSize=300` +
+          (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : '');
+        const res = await fetch(url, reqOpts);
+        if (!res.ok) break;
+        const data = await res.json();
+        (data.documents || []).forEach(d => docs.push(d));
+        pageToken = data.nextPageToken || '';
+        if (!pageToken) break;
+      }
+      return docs;
+    }
+    let _madarAdminPresenceTimer = null;
+    function startAdminPresenceAutoRefresh() {
+      stopAdminPresenceAutoRefresh();
+      _madarAdminPresenceTimer = setInterval(() => {
+        const panel = document.getElementById('social-panel-admin');
+        if (!panel || panel.classList.contains('hidden') || !friendState.isOwner) {
+          stopAdminPresenceAutoRefresh();
+          return;
+        }
+        fetchOwnerPresenceAndVisits();
+      }, 30000);
+    }
+    function stopAdminPresenceAutoRefresh() {
+      if (_madarAdminPresenceTimer) {
+        clearInterval(_madarAdminPresenceTimer);
+        _madarAdminPresenceTimer = null;
+      }
+    }
     async function fetchOwnerPresenceAndVisits() {
       try {
         const now = Date.now();
@@ -9809,14 +9998,13 @@ ${trkpts}
         const reqOpts = idToken
           ? { cache: 'no-store', headers: { 'Authorization': `Bearer ${idToken}` } }
           : { cache: 'no-store' };
-        const [pRes, vRes] = await Promise.all([
-          fetch(`${MADAR_FS_BASE}/presence?pageSize=200`, reqOpts),
+        const [presenceDocs, vRes] = await Promise.all([
+          fetchActivePresenceDocs(now, idToken),
           fetch(`${MADAR_FS_BASE}/dailyVisits?pageSize=300`, reqOpts)
         ]);
-        if (pRes.ok) {
-          const pd = await pRes.json();
+        {
           let appOn = 0, webOn = 0;
-          (pd.documents || []).forEach(doc => {
+          (presenceDocs || []).forEach(doc => {
             const f = doc.fields || {};
             const exp = Number((f.expiresAtMs && f.expiresAtMs.integerValue) || 0);
             if (exp > now) {
@@ -9861,6 +10049,7 @@ ${trkpts}
       window.AndroidBleBridge?.fetchAdminDashboard(friendState.user.username, q || '');
       window.AndroidBleBridge?.fetchAdminFeedbacks?.();
       fetchOwnerPresenceAndVisits();
+      startAdminPresenceAutoRefresh();
       loadOwnerNewAccountNotify();
       try { loadOwnerRoadReports(); } catch (_) {}
       try {
@@ -10788,10 +10977,7 @@ ${trkpts}
             </div>
             <p class="text-xs text-slate-400">ربط جهاز دقات القلب (BLE)، العرض 3D، الوضع الليلي، ومستوى الزوم.</p>
             <div id="set-map-btns" class="flex flex-wrap gap-2"></div>
-            <label class="flex items-center justify-between gap-3 pt-2 border-t border-slate-800 cursor-pointer">
-              <span class="text-xs font-bold text-slate-200">وضع OLED الأسود الحقيقي<span class="block text-[11px] font-normal text-slate-400">خلفيات سوداء تماماً توفّر البطارية على شاشات OLED، وخريطة ليلية سوداء</span></span>
-              <input id="chk-oled-black" type="checkbox" class="w-4 h-4 accent-emerald-400 cursor-pointer shrink-0" />
-            </label>
+            <p class="text-[11px] text-slate-400 pt-2 border-t border-slate-800">الوضع الليلي أسود حقيقي تماماً (#000000) للواجهة والخريطة، يوفّر البطارية على شاشات OLED. فعّله من زر «ليلي».</p>
             <div class="pt-2 border-t border-slate-800 space-y-1.5">
               <label class="flex items-center justify-between gap-3">
                 <span class="text-xs font-bold text-slate-200">عمرك (لحساب مناطق جهد النبض)</span>
@@ -10847,12 +11033,7 @@ ${trkpts}
           }
         });
         document.getElementById('settings-preload-btns')?.remove();
-        const chkOled = document.getElementById('chk-oled-black');
-        if (chkOled) {
-          chkOled.checked = !!state.oledBlack;
-          chkOled.addEventListener('change', () => { if (window.__madarToggleOledBlack) window.__madarToggleOledBlack(chkOled.checked); });
-        }
-        document.body.classList.toggle('oled-black', !!state.oledBlack);
+        document.body.classList.toggle('oled-black', !!state.nightMode);
 
         const setMapCard = document.getElementById('set-map-card');
         const zoomBox = document.getElementById('zoom-slider')?.closest('.bg-slate-950\\/60');
@@ -11162,6 +11343,10 @@ ${trkpts}
   }
   .madar-ctx-btn:active {
     transform: scale(0.98);
+  }
+  body.oled-black #madar-ctx-help-card, body.oled-black #madar-ctx-arrow {
+    background: #000000 !important; box-shadow: none !important;
+    backdrop-filter: none !important; -webkit-backdrop-filter: none !important;
   }
 </style>
 <script id="madar-ctx-help-script">
