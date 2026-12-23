@@ -50,6 +50,8 @@ jobs:
           echo "${{ secrets.MADAR_KEYSTORE_B64 }}" | base64 -d > madar-debug.keystore
 
       - name: Build Debug APK
+        env:
+          MADAR_KEYSTORE_PASSWORD: ${{ secrets.MADAR_KEYSTORE_PASSWORD }}
         run: gradle assembleDebug --no-daemon
 
       - name: Rename APK with version
