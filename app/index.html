@@ -11,7 +11,7 @@ window.__MADAR_FIREBASE_WEB_CONFIG__ = {"apiKey": "AIzaSyA3LqNX37veqpj-Bf4zVXceS
 window.MADAR_WEB_FIREBASE_CONFIG = window.__MADAR_FIREBASE_WEB_CONFIG__;
 window.__MADAR_AI_CONFIG__ = {firebaseConfig: window.__MADAR_FIREBASE_WEB_CONFIG__, recaptchaSiteKey: "6Le8kEwuAAAAAIlMyhj61uWU51uqF9qUy6lywKvQ"};
 </script>
-<script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
   <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
@@ -994,6 +994,94 @@ window.__MADAR_AI_CONFIG__ = {firebaseConfig: window.__MADAR_FIREBASE_WEB_CONFIG
     body.oled-black.ui-v2 input[type="range"]::-moz-range-thumb {
       box-shadow: none !important;
     }
+    /* v8.6.58-beta: High-contrast fix for login/signup & gradient dark-text CTAs in AMOLED black mode */
+    body.oled-black.ui-v2 #btn-auth-submit,
+    body.oled-black.ui-v2 #btn-auth-submit[data-auth-mode="login"] {
+      background: #022c22 !important;
+      background-color: #022c22 !important;
+      color: #6ee7b7 !important;
+      border: 1.5px solid #34d399 !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+      pointer-events: auto !important;
+    }
+    body.oled-black.ui-v2 #btn-auth-submit[data-auth-mode="signup"] {
+      background: #3b1d06 !important;
+      background-color: #3b1d06 !important;
+      color: #fcd34d !important;
+      border: 1.5px solid #f59e0b !important;
+      opacity: 1 !important;
+      visibility: visible !important;
+      pointer-events: auto !important;
+    }
+    body.oled-black.ui-v2 #tab-auth-login[aria-selected="true"],
+    body.oled-black.ui-v2 #tab-auth-signup[aria-selected="true"] {
+      background: #022c22 !important;
+      background-color: #022c22 !important;
+      color: #6ee7b7 !important;
+      border: 1px solid #34d399 !important;
+      opacity: 1 !important;
+    }
+    body.oled-black.ui-v2 #tab-auth-signup[aria-selected="true"] {
+      background: #3b1d06 !important;
+      background-color: #3b1d06 !important;
+      color: #fcd34d !important;
+      border: 1px solid #f59e0b !important;
+    }
+    body.oled-black.ui-v2 #tab-auth-login[aria-selected="false"],
+    body.oled-black.ui-v2 #tab-auth-signup[aria-selected="false"] {
+      background: #000000 !important;
+      color: #e5e7eb !important;
+      border: 1px solid #374151 !important;
+      opacity: 1 !important;
+    }
+    body.oled-black.ui-v2 #btn-continue-guest {
+      background: #0b1120 !important;
+      color: #f1f5f9 !important;
+      border: 1px solid #475569 !important;
+      opacity: 1 !important;
+    }
+    body.oled-black.ui-v2 #btn-send-email-rec {
+      background: #082f49 !important;
+      color: #7dd3fc !important;
+      border: 1.5px solid #38bdf8 !important;
+      opacity: 1 !important;
+    }
+    body.oled-black.ui-v2 #btn-open-friends,
+    body.oled-black.ui-v2 #btn-create-room,
+    body.oled-black.ui-v2 #madar-announcement-banner {
+      background: #3b1d06 !important;
+      background-color: #3b1d06 !important;
+      color: #fcd34d !important;
+      border: 1px solid #f59e0b !important;
+    }
+    body.oled-black.ui-v2 #btn-share-achievement,
+    body.oled-black.ui-v2 #btn-share-editor-card,
+    body.oled-black.ui-v2 #btn-fb-share-vertical {
+      background: #022c22 !important;
+      background-color: #022c22 !important;
+      color: #6ee7b7 !important;
+      border: 1px solid #34d399 !important;
+    }
+    body.oled-black.ui-v2 [class*="bg-gradient"][class*="text-slate-950"],
+    body.oled-black.ui-v2 [class*="bg-gradient"][class*="text-slate-900"] {
+      color: #f1f5f9 !important;
+      border: 1px solid #475569 !important;
+    }
+    /* v8.6.59-beta: Migration & recovery confirmation cards high contrast in AMOLED mode */
+    body.oled-black.ui-v2 #auth-migration-panel,
+    body.oled-black.ui-v2 #account-migration-card {
+      background: #0b1120 !important;
+      border: 1px solid #f59e0b !important;
+      color: #f8fafc !important;
+    }
+    body.oled-black.ui-v2 #btn-mig-verify,
+    body.oled-black.ui-v2 #btn-save-post-mig-email {
+      background: #3b1d06 !important;
+      color: #fcd34d !important;
+      border: 1.5px solid #f59e0b !important;
+      opacity: 1 !important;
+    }
   </style>
 </head>
   <!-- Public Announcement Banner (v7.2) -->
@@ -1735,18 +1823,36 @@ window.__MADAR_AI_CONFIG__ = {firebaseConfig: window.__MADAR_FIREBASE_WEB_CONFIG
         <div id="auth-pending-ride-banner" class="hidden text-[11px] font-bold text-emerald-200 bg-emerald-500/15 border border-emerald-400/35 rounded-xl px-3 py-2">
           رحلتك المكتملة محفوظة مؤقتاً — أكمل الدخول أو إنشاء الحساب ليتم حفظها تلقائياً دون إعادة الرحلة.
         </div>
-        <div id="auth-mode-hint" class="text-[11px] text-white/70">للحسابات الموجودة فقط. إن لم يكن لديك حساب فانتقل إلى «إنشاء حساب».</div>
+        <div id="auth-mode-hint" class="text-[11px] text-white/70">للحسابات الموجودة فقط: أدخل اسم المستخدم وكلمة المرور فقط من أي جهاز.</div>
         <div class="space-y-2">
           <input id="auth-username" type="text" placeholder="اسم المستخدم بالإنجليزي (مثلاً: ryan)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-400" />
           <input id="auth-displayname" type="text" placeholder="اسمك الظاهر للأصدقاء (مثلاً: ريان)" class="hidden w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-amber-400" />
           <input id="auth-pin" type="password" maxlength="32" placeholder="كلمة المرور (6 أحرف أو أرقام على الأقل)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-sm text-white focus:outline-none focus:border-emerald-400" />
-          <input id="auth-recovery" type="email" placeholder="البريد الإلكتروني (اختياري للدخول من جهاز جديد)" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
+          <input id="auth-recovery" type="email" placeholder="البريد الإلكتروني لاستعادة كلمة المرور (مطلوب عند التسجيل)" dir="ltr" class="hidden w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
         </div>
         <div id="auth-error-box" class="hidden text-xs font-bold text-rose-200 bg-rose-500/15 border border-rose-400/35 rounded-xl px-3 py-2 space-y-1.5">
           <div id="auth-error-text"></div>
           <button id="auth-error-switch" type="button" class="hidden text-[11px] font-black text-amber-300 underline underline-offset-4 cursor-pointer"></button>
         </div>
-        <button id="btn-auth-submit" type="button" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 text-slate-950 font-black text-sm cursor-pointer">
+        <!-- One-time Legacy Account Migration Panel (shown only when a legacy account has hidden private/info email) -->
+        <div id="auth-migration-panel" class="hidden space-y-2 bg-amber-500/10 border border-amber-400/45 rounded-xl p-3">
+          <div class="flex items-center justify-between gap-2">
+            <div class="text-xs font-black text-amber-300">ترحيل حساب قديم (مرة واحدة فقط)</div>
+            <span id="mig-target-username" class="text-[10px] font-mono text-amber-200/90" dir="ltr"></span>
+          </div>
+          <p class="text-[11px] text-white/85 leading-relaxed">
+            هذا الحساب أُنشئ بالنظام القديم وبريده محفوظ بشكل خاص لحمايتك. أدخل بريدك المسجّل مرة واحدة لإثبات هويتك والاحتفاظ بجميع بياناتك ورحلاتك.
+          </p>
+          <input id="mig-legacy-email" type="email" placeholder="البريد الإلكتروني المسجّل سابقاً" dir="ltr" class="w-full bg-slate-900 border border-amber-400/40 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-300" />
+          <input id="mig-legacy-pin" type="password" placeholder="كلمة المرور (تُنسخ تلقائياً إن أدخلتها أعلاه)" class="w-full bg-slate-900 border border-amber-400/30 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-300" />
+          <div id="mig-inline-error" class="hidden text-[11px] font-bold text-rose-200 bg-rose-500/20 border border-rose-400/40 rounded-lg px-2.5 py-1.5"></div>
+          <div class="flex gap-1.5">
+            <button id="btn-mig-verify" type="button" class="flex-1 py-2 px-3 rounded-xl bg-amber-400 hover:bg-amber-300 disabled:opacity-60 disabled:cursor-wait text-slate-950 font-black text-xs cursor-pointer">تحقق وادخل لحسابي</button>
+            <button id="btn-mig-reset" type="button" class="w-full py-2 px-3 rounded-xl bg-sky-500/15 border border-sky-400/40 text-sky-200 font-black text-xs cursor-pointer">كلمة المرور لا تعمل؟ أرسل رابط إعادة تعيين إلى بريدي المسجّل</button>
+            <button id="btn-mig-cancel" type="button" class="px-3 py-2 rounded-xl bg-white/10 text-white/80 text-xs font-bold cursor-pointer">إلغاء</button>
+          </div>
+        </div>
+        <button id="btn-auth-submit" type="button" data-auth-mode="login" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-emerald-500 to-cyan-500 hover:brightness-110 text-slate-950 font-black text-sm cursor-pointer">
           تسجيل الدخول
         </button>
         <div class="flex items-center justify-between gap-2 pt-0.5">
@@ -1782,10 +1888,35 @@ window.__MADAR_AI_CONFIG__ = {firebaseConfig: window.__MADAR_FIREBASE_WEB_CONFIG
         </div>
 
         <div id="rec-find-result" class="hidden text-xs font-bold text-emerald-300 bg-emerald-500/15 border border-emerald-400/30 rounded-xl px-3 py-2"></div>
+        <!-- Step 2: Confirm reset token & set new password (v8.6.60-beta Worker integration) -->
+        <div id="rec-reset-confirm-box" class="space-y-2 border-t border-white/10 pt-2.5">
+          <div class="text-[11px] font-bold text-white/80">وصلتك رسالة الاستعادة؟ أدخل الرمز وكلمة المرور الجديدة:</div>
+          <input id="rec-reset-token" type="text" placeholder="رمز إعادة التعيين" dir="ltr" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
+          <input id="rec-new-password" type="password" maxlength="64" placeholder="كلمة المرور الجديدة (6 أحرف على الأقل)" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
+          <input id="rec-new-password-confirm" type="password" maxlength="64" placeholder="تأكيد كلمة المرور الجديدة" class="w-full bg-slate-900 border border-white/20 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-sky-400" />
+          <button id="btn-confirm-reset-password" type="button" class="w-full py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer">تحديث كلمة المرور</button>
+        </div>
       </div>
 
       <!-- Social Dashboard (Shown when logged in) -->
       <div id="social-dashboard" class="hidden space-y-4">
+        <!-- One-time Post-Login Recovery Email Confirmation Card (for migrated/legacy accounts) -->
+        <div id="account-migration-card" class="hidden space-y-2 bg-amber-500/10 border border-amber-400/45 rounded-2xl p-3.5">
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-xs font-black text-amber-300">إضافة وتأكيد بريد الاستعادة (مرة واحدة)</span>
+            <button id="btn-dismiss-post-mig" type="button" class="text-[10px] text-white/70 hover:text-white px-2 py-0.5 rounded bg-white/10 cursor-pointer">لاحقاً</button>
+          </div>
+          <p class="text-[11px] text-white/80 leading-relaxed">
+            لحماية حسابك القديم واستعادته عند نسيان كلمة المرور، أضف وأكّد بريد الاستعادة (يُحفظ بشكل خاص ولا يظهر لأي مستخدم).
+          </p>
+          <input id="post-mig-email" type="email" placeholder="البريد الإلكتروني للاستعادة" dir="ltr" class="w-full bg-slate-900 border border-amber-400/40 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-300" />
+          <input id="post-mig-email-confirm" type="email" placeholder="تأكيد البريد الإلكتروني" dir="ltr" class="w-full bg-slate-900 border border-amber-400/40 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-300" />
+          <button id="btn-save-post-mig-email" type="button" class="w-full py-2 rounded-xl bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-xs cursor-pointer">حفظ وإرسال رمز تأكيد الملكية</button>
+          <div id="post-mig-verify-box" class="hidden space-y-1.5 border-t border-amber-400/30 pt-2">
+            <input id="post-mig-verify-code" type="text" placeholder="أدخل رمز تأكيد البريد من رسالتك" dir="ltr" class="w-full bg-slate-900 border border-amber-400/40 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-300" />
+            <button id="btn-confirm-verify-email" type="button" class="w-full py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-black text-xs cursor-pointer">تأكيد ملكية البريد</button>
+          </div>
+        </div>
         <!-- My Profile Bar -->
         <div class="flex items-center justify-between bg-slate-950/60 border border-white/15 rounded-2xl px-3.5 py-2.5">
           <div>
@@ -8071,8 +8202,8 @@ ${trkpts}
     } catch (probeErr) { setMadarAiStatus('unavailable', String((probeErr && probeErr.message) || probeErr)); }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.57';
-    const MADAR_BUILT_CODE = 138;
+    const MADAR_BUILT_VERSION = '8.6.65';
+    const MADAR_BUILT_CODE = 146;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -8496,6 +8627,9 @@ ${trkpts}
       if (elFriendsModal) {
         elFriendsModal.classList.remove('hidden');
         renderAuthOrDashboard();
+        // 8.6.65: migrated owner keeps role=owner on users/{username} even
+        // though the Auth uid changed; show admin at once (bridge confirms).
+        if (prof.role === 'owner' && window.onOwnerVerified) window.onOwnerVerified(true);
         if (typeof lucide !== 'undefined') lucide.createIcons();
       }
     }
@@ -8598,16 +8732,19 @@ ${trkpts}
       }
       if (elAuthDisplayName) elAuthDisplayName.classList.toggle('hidden', !isSignup);
       if (recInput) {
-        recInput.placeholder = isSignup
-          ? 'البريد الإلكتروني (مطلوب لإنشاء الحساب واسترجاعه)'
-          : 'البريد الإلكتروني (اختياري للدخول من جهاز جديد)';
+        recInput.classList.toggle('hidden', !isSignup);
+        recInput.placeholder = 'البريد الإلكتروني لاستعادة كلمة المرور (مطلوب)';
+        if (!isSignup) recInput.value = '';
       }
+      const migPanel = document.getElementById('auth-migration-panel');
+      if (migPanel) migPanel.classList.add('hidden');
       if (hint) {
         hint.textContent = isSignup
-          ? 'للحسابات الجديدة فقط. إن كان لديك حساب مسجّل مسبقاً فانتقل إلى «تسجيل الدخول».'
-          : 'للحسابات الموجودة فقط. إن لم يكن لديك حساب فانتقل إلى «إنشاء حساب».';
+          ? 'للحسابات الجديدة: أدخل البريد الإلكتروني + اسم المستخدم + كلمة المرور. بعدها سيكون دخولك باسم المستخدم وكلمة المرور فقط.'
+          : 'للحسابات الموجودة فقط: أدخل اسم المستخدم وكلمة المرور فقط من أي جهاز.';
       }
       if (submitBtn) {
+        submitBtn.setAttribute('data-auth-mode', isSignup ? 'signup' : 'login');
         submitBtn.textContent = isSignup ? 'إنشاء حساب جديد' : 'تسجيل الدخول';
         submitBtn.className = isSignup
           ? 'w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-amber-400 to-orange-500 hover:brightness-110 text-slate-950 font-black text-sm cursor-pointer'
@@ -8681,13 +8818,33 @@ ${trkpts}
       }
     });
 
+    // Cache username->email hint locally after any successful login/signup (Web or Android)
+    window.addEventListener('madar:auth-email-hint', (ev) => {
+      try {
+        const d = (ev && ev.detail) || {};
+        const u = String(d.username || '').trim().toLowerCase().replace(/^@/, '');
+        const e = String(d.email || '').trim().toLowerCase();
+        if (u && e && e.includes('@')) {
+          const m = JSON.parse(localStorage.getItem('madar_username_email_hints_v1') || '{}') || {};
+          m[u] = e;
+          localStorage.setItem('madar_username_email_hints_v1', JSON.stringify(m));
+        }
+      } catch (_) {}
+    });
+
     // Strict Auth Submit Handler
     document.getElementById('btn-auth-submit')?.addEventListener('click', () => {
       clearAuthError();
       const uname = (elAuthUsername?.value || '').trim().toLowerCase().replace(/^@/, '');
       const dname = (elAuthDisplayName?.value || '').trim() || uname;
       const pin = (elAuthPin?.value || '').trim();
-      const rec = (document.getElementById('auth-recovery')?.value || '').trim().toLowerCase();
+      let rec = (document.getElementById('auth-recovery')?.value || '').trim().toLowerCase();
+      if (currentAuthTab === 'login' && !rec) {
+        try { rec = String((JSON.parse(localStorage.getItem('madar_username_email_hints_v1') || '{}') || {})[uname] || '').trim().toLowerCase(); } catch (_) {}
+      }
+      if (currentAuthTab === 'login' && rec && rec.includes('@')) {
+        try { const m = JSON.parse(localStorage.getItem('madar_username_email_hints_v1') || '{}') || {}; m[uname] = rec; localStorage.setItem('madar_username_email_hints_v1', JSON.stringify(m)); } catch (_) {}
+      }
       if (uname.length < 3) {
         showAuthError('اسم المستخدم يجب أن يكون 3 أحرف إنجليزية على الأقل.');
         return;
@@ -8705,6 +8862,7 @@ ${trkpts}
         return;
       }
       if (currentAuthTab === 'login' && typeof window.AndroidBleBridge.loginExistingUser === 'function') {
+        // Cross-device username + password only (no localStorage hint dependency)
         showToast('جاري التحقق من بيانات الدخول...', 'info');
         window.AndroidBleBridge.loginExistingUser(uname, pin, rec);
       } else if (currentAuthTab === 'signup' && typeof window.AndroidBleBridge.registerNewUser === 'function') {
@@ -8719,51 +8877,256 @@ ${trkpts}
       }
     });
 
-    async function madarHandleWebAuth(mode, uname, dname, pin, rec) {
+    function madarGetRecoveryApiBase() {
+      try {
+        const w = String(window.__MADAR_RECOVERY_API_BASE__ || '').trim();
+        if (w) return w.replace(/\/+$/, '');
+      } catch (_) {}
+      try {
+        if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.getRecoveryApiBase === 'function') {
+          const a = String(window.AndroidBleBridge.getRecoveryApiBase() || '').trim();
+          if (a) return a.replace(/\/+$/, '');
+        }
+      } catch (_) {}
+      return '';
+    }
+    async function madarRequestEmailOwnershipVerify(uname, email, idToken) {
+      const base = madarGetRecoveryApiBase();
+      if (!base || !idToken || !uname || !email) return { ok: false, unconfigured: !base };
+      try {
+        const res = await fetch(`${base}/api/recovery/send-verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+          body: JSON.stringify({ username: uname, email })
+        });
+        const data = await res.json().catch(() => ({}));
+        return { ok: !!(res && res.ok && data.ok !== false), message: data.message || '' };
+      } catch (_) {
+        return { ok: false, message: 'تعذر الاتصال بخدمة تأكيد البريد حالياً.' };
+      }
+    }
+    async function madarConfirmEmailOwnershipVerify(token) {
+      const base = madarGetRecoveryApiBase();
+      if (!base) return { ok: false, message: 'رابط خدمة الاستعادة غير مهيأ بعد في هذه النسخة.' };
+      try {
+        const res = await fetch(`${base}/api/recovery/confirm-verify`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ token: String(token || '').trim() })
+        });
+        const data = await res.json().catch(() => ({}));
+        return { ok: !!(res && res.ok && data.ok), message: data.message || '' };
+      } catch (_) {
+        return { ok: false, message: 'تعذر الاتصال بخدمة تأكيد البريد حالياً.' };
+      }
+    }
+    async function madarRequestPasswordResetWorker(email) {
+      const base = madarGetRecoveryApiBase();
+      if (!base) return { ok: false, unconfigured: true };
+      const res = await fetch(`${base}/api/recovery/request-reset`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email: String(email || '').trim().toLowerCase() })
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: !!(res && res.ok), status: res ? res.status : 0, message: data.message || 'إن كان البريد الإلكتروني مرتبطاً بحساب مؤكّد، فسيصلك رابط إعادة تعيين كلمة المرور خلال دقائق.' };
+    }
+    async function madarConfirmPasswordResetWorker(token, newPassword) {
+      const base = madarGetRecoveryApiBase();
+      if (!base) return { ok: false, message: 'رابط خدمة الاستعادة غير مهيأ بعد في هذه النسخة.' };
+      const res = await fetch(`${base}/api/recovery/confirm-reset`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ token: String(token || '').trim(), newPassword: String(newPassword || '') })
+      });
+      const data = await res.json().catch(() => ({}));
+      return { ok: !!(res && res.ok && data.ok), username: data.username || '', message: data.message || '' };
+    }
+        function madarUsernameAuthEmail(uname) {
+      const c = String(uname || '').trim().toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_.-]/g, '').slice(0, 30);
+      return c ? `${c}@users.madar.app` : '';
+    }
+    let _madarMigBusyTimer = null;
+    function madarSetMigrationBusy(busy, errText) {
+      const btn = document.getElementById('btn-mig-verify');
+      const errEl = document.getElementById('mig-inline-error');
+      if (_madarMigBusyTimer) { clearTimeout(_madarMigBusyTimer); _madarMigBusyTimer = null; }
+      if (btn) {
+        btn.disabled = !!busy;
+        btn.textContent = busy ? 'جاري التحقق والدخول...' : 'تحقق وادخل لحسابي';
+      }
+      if (errEl) {
+        if (errText) {
+          errEl.textContent = String(errText);
+          errEl.classList.remove('hidden');
+        } else if (!busy) {
+          errEl.classList.add('hidden');
+        }
+      }
+      if (busy) {
+        _madarMigBusyTimer = setTimeout(() => {
+          madarSetMigrationBusy(false, 'استغرق التحقق وقتاً أطول من المعتاد — تأكد من الاتصال وحاول مرة أخرى.');
+        }, 15000);
+      }
+    }
+    function madarHideMigrationPanel() {
+      madarSetMigrationBusy(false, '');
+      const p = document.getElementById('auth-migration-panel');
+      if (p) p.classList.add('hidden');
+      const em = document.getElementById('mig-legacy-email');
+      if (em) em.value = '';
+      const mp = document.getElementById('mig-legacy-pin');
+      if (mp) mp.value = '';
+    }
+    function madarShowMigrationPanel(uname, errText) {
+      const p = document.getElementById('auth-migration-panel');
+      if (p) {
+        p.classList.remove('hidden');
+        const cleanU = String(uname || '').trim().toLowerCase().replace(/^@/, '');
+        p.setAttribute('data-mig-username', cleanU);
+        const badge = document.getElementById('mig-target-username');
+        if (badge) badge.textContent = cleanU ? ('@' + cleanU) : '';
+        const mp = document.getElementById('mig-legacy-pin');
+        if (mp && !mp.value && typeof elAuthPin !== 'undefined' && elAuthPin && elAuthPin.value) {
+          mp.value = elAuthPin.value;
+        }
+      }
+      madarSetMigrationBusy(false, errText || '');
+    }
+    function madarShowPostLoginMigrationCard(prefillEmail) {
+      const c = document.getElementById('account-migration-card');
+      if (!c) return;
+      c.classList.remove('hidden');
+      const e1 = document.getElementById('post-mig-email');
+      const e2 = document.getElementById('post-mig-email-confirm');
+      if (e1 && prefillEmail) e1.value = prefillEmail;
+      if (e2 && prefillEmail) e2.value = prefillEmail;
+    }
+    async function madarSavePrivateRecoveryEmail(uname, uid, idToken, realEmail, confirmed) {
+      const fsBase = (typeof MADAR_FS_BASE !== 'undefined' && MADAR_FS_BASE)
+        ? MADAR_FS_BASE
+        : 'https://firestore.googleapis.com/v1/projects/madar-ebb8d/databases/(default)/documents';
+      const cleanUname = String(uname || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 30);
+      const cleanEmail = String(realEmail || '').trim().toLowerCase();
+      if (!cleanUname || !uid || !idToken || !cleanEmail.includes('@')) return false;
+      const fields = {
+        authUid: { stringValue: String(uid) },
+        recoveryContact: { stringValue: cleanEmail },
+        updatedAtMs: { integerValue: String(Date.now()) }
+      };
+      // Only include recoveryEmailConfirmed=false (never forge true from client);
+      // use updateMask so existing docs remain updatable under hardened rules.
+      const mask = ['authUid', 'recoveryContact', 'updatedAtMs'];
+      if (!confirmed) {
+        fields.recoveryEmailConfirmed = { booleanValue: false };
+        mask.push('recoveryEmailConfirmed');
+      }
+      const maskQs = mask.map(k => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
+      const res = await fetch(`${fsBase}/users/${encodeURIComponent(cleanUname)}/private/info?${maskQs}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({ fields })
+      });
+      if (res && res.ok) return true;
+      // Fallback without recoveryEmailConfirmed for older strict rules where affectedKeys blocks it on update
+      if (!confirmed && res && res.status === 403) {
+        const res2 = await fetch(`${fsBase}/users/${encodeURIComponent(cleanUname)}/private/info?updateMask.fieldPaths=authUid&updateMask.fieldPaths=recoveryContact&updateMask.fieldPaths=updatedAtMs`, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+          body: JSON.stringify({
+            fields: {
+              authUid: { stringValue: String(uid) },
+              recoveryContact: { stringValue: cleanEmail },
+              updatedAtMs: { integerValue: String(Date.now()) }
+            }
+          })
+        });
+        return !!(res2 && res2.ok);
+      }
+      return false;
+    }
+    async function madarCheckPrivateRecoveryStatus(uname, idToken) {
+      const fsBase = (typeof MADAR_FS_BASE !== 'undefined' && MADAR_FS_BASE)
+        ? MADAR_FS_BASE
+        : 'https://firestore.googleapis.com/v1/projects/madar-ebb8d/databases/(default)/documents';
+      const cleanUname = String(uname || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 30);
+      if (!cleanUname || !idToken) return { hasEmail: false, confirmed: false, email: '' };
+      try {
+        const res = await fetch(`${fsBase}/users/${encodeURIComponent(cleanUname)}/private/info`, {
+          headers: { Authorization: `Bearer ${idToken}` },
+          cache: 'no-store'
+        });
+        if (!res || !res.ok) return { hasEmail: false, confirmed: false, email: '' };
+        const doc = await res.json().catch(() => null);
+        const f = (doc && doc.fields) || {};
+        const email = String((f.recoveryContact && f.recoveryContact.stringValue) || '').trim().toLowerCase();
+        const confirmed = !!(f.recoveryEmailConfirmed && f.recoveryEmailConfirmed.booleanValue === true);
+        return { hasEmail: email.includes('@') && email.includes('.'), confirmed, email };
+      } catch (_) {
+        return { hasEmail: false, confirmed: false, email: '' };
+      }
+    }
+
+    async function madarHandleWebAuth(mode, uname, dname, pin, rec, legacyEmailOverride) {
       const apiKey = (typeof madarGetWebFirebaseApiKey === 'function') ? madarGetWebFirebaseApiKey() : '';
       if (!apiKey) {
-        showAuthError('تعذر الاتصال بخدمة الحسابات في هذه النسخة لأن إعدادات Firebase Web غير محمّلة. يمكنك المحاولة بعد تحديث النسخة أو التواصل مع الدعم.');
+        showAuthError('تعذر الاتصال بخدمة الحسابات في هذه النسخة لأن إعدادات Firebase Web غير محمّلة.');
         return;
       }
       const fsBase = (typeof MADAR_FS_BASE !== 'undefined' && MADAR_FS_BASE)
         ? MADAR_FS_BASE
         : 'https://firestore.googleapis.com/v1/projects/madar-ebb8d/databases/(default)/documents';
-      const email = rec && rec.includes('@') ? rec : (uname.includes('@') ? uname : '');
+      const cleanUname = String(uname || '').trim().toLowerCase().replace(/^@/, '').replace(/[^a-z0-9_.-]/g, '').slice(0, 30);
+      const authAliasEmail = madarUsernameAuthEmail(cleanUname);
+      const realEmail = String(rec || '').trim().toLowerCase();
+
       try {
         if (mode === 'signup') {
-          if (!email || !email.includes('.')) {
-            showAuthError('أدخل بريداً إلكترونياً صحيحاً لإنشاء الحساب.');
+          if (!realEmail || !realEmail.includes('@') || !realEmail.includes('.')) {
+            showAuthError('أدخل بريداً إلكترونياً صحيحاً (مطلوب لاستعادة الحساب عند نسيان كلمة المرور).');
+            return;
+          }
+          if (cleanUname.length < 3) {
+            showAuthError('اسم المستخدم يجب أن يكون 3 أحرف إنجليزية على الأقل.');
             return;
           }
           showToast('جاري إنشاء حسابك الجديد...', 'info');
+          // Check username uniqueness using anonymous token before creating Auth account
+          try {
+            const guestTok = (typeof madarEnsureWebIdToken === 'function') ? await madarEnsureWebIdToken(true) : '';
+            if (guestTok) {
+              const chk = await fetch(`${fsBase}/users/${encodeURIComponent(cleanUname)}`, {
+                headers: { Authorization: `Bearer ${guestTok}` },
+                cache: 'no-store'
+              });
+              if (chk && chk.ok) {
+                window.onAuthResult(false, 'اسم المستخدم مسجّل مسبقاً — اختر اسماً آخر.', '', 'signup', 'USERNAME_EXISTS');
+                return;
+              }
+            }
+          } catch (_) {}
+
+          // Create Firebase Auth account with non-PII synthetic username identifier (<uname>@users.madar.app)
+          // so login works from ANY device with username + password ONLY without exposing real emails!
           const authRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(apiKey)}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ email, password: pin, returnSecureToken: true })
+            body: JSON.stringify({ email: authAliasEmail, password: pin, returnSecureToken: true })
           });
           const authData = await authRes.json().catch(() => ({}));
           if (!authRes.ok || !authData.idToken) {
             const code = String((authData && authData.error && authData.error.message) || '');
             if (code.includes('EMAIL_EXISTS')) {
-              window.onAuthResult(false, 'هذا البريد الإلكتروني مسجّل مسبقاً.', '', 'signup', 'EMAIL_EXISTS');
+              window.onAuthResult(false, 'اسم المستخدم مسجّل مسبقاً. انتقل إلى «تسجيل الدخول».', '', 'signup', 'USERNAME_EXISTS');
             } else if (code.includes('WEAK_PASSWORD')) {
               window.onAuthResult(false, 'كلمة المرور ضعيفة — استخدم 6 أحرف أو أرقام على الأقل.', '', 'signup', 'WEAK_PASSWORD');
-            } else if (code.includes('INVALID_EMAIL')) {
-              window.onAuthResult(false, 'صيغة البريد الإلكتروني غير صحيحة.', '', 'signup', 'INVALID_EMAIL');
             } else {
               window.onAuthResult(false, 'تعذر إنشاء الحساب حالياً. حاول مجدداً.', '', 'signup', code || 'SIGNUP_FAILED');
             }
             return;
           }
           const uid = String(authData.localId || '');
-          const cleanUname = uname.replace(/[^a-z0-9_.-]/g, '').slice(0, 30) || ('u_' + uid.slice(0, 8));
           const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${authData.idToken}` };
-          // Check username uniqueness before creating user profile
-          const checkRes = await fetch(`${fsBase}/users/${encodeURIComponent(cleanUname)}`, { headers, cache: 'no-store' });
-          if (checkRes && checkRes.ok) {
-            window.onAuthResult(false, 'اسم المستخدم مسجّل مسبقاً — اختر اسماً آخر.', '', 'signup', 'USERNAME_EXISTS');
-            return;
-          }
           const createRes = await fetch(`${fsBase}/users?documentId=${encodeURIComponent(cleanUname)}`, {
             method: 'POST',
             headers,
@@ -8773,6 +9136,8 @@ ${trkpts}
                 username: { stringValue: cleanUname },
                 displayName: { stringValue: String(dname || cleanUname).replace(/[<>]/g, '').slice(0, 40) || cleanUname },
                 role: { stringValue: 'user' },
+                authMode: { stringValue: 'username_v1' },
+                hasRecoveryEmail: { booleanValue: true },
                 totalKm: { doubleValue: 0 },
                 totalRides: { integerValue: '0' },
                 createdAtMs: { integerValue: String(Date.now()) }
@@ -8780,51 +9145,159 @@ ${trkpts}
             })
           });
           if (!createRes || !createRes.ok) {
-            window.onAuthResult(false, 'تم التحقق من البريد لكن تعذر حفظ الملف الشخصي الآن.', '', 'signup', 'PROFILE_WRITE_FAILED');
+            window.onAuthResult(false, 'تعذر حفظ الملف الشخصي الآن.', '', 'signup', 'PROFILE_WRITE_FAILED');
             return;
           }
-          const sess = {
+          // Store real recovery email STRICTLY in private/info (owner/admin only, never public)
+          await madarSavePrivateRecoveryEmail(cleanUname, uid, authData.idToken, realEmail, false);
+          try { await madarRequestEmailOwnershipVerify(cleanUname, realEmail, authData.idToken); } catch (_) {}
+          madarSaveWebAuthSession({
             idToken: authData.idToken,
             refreshToken: authData.refreshToken || '',
             uid,
-            email,
+            email: authAliasEmail,
             username: cleanUname,
             expiresAtMs: Date.now() + (Number(authData.expiresIn || 3600) * 1000)
-          };
-          madarSaveWebAuthSession(sess);
+          });
           _madarIdTokenCache = { token: authData.idToken, at: Date.now() };
-          const prof = { username: cleanUname, displayName: String(dname || cleanUname).slice(0, 40), email, authUid: uid, totalKm: 0, totalRides: 0 };
-          window.onAuthResult(true, 'تم إنشاء حسابك بنجاح!', JSON.stringify(prof), 'signup', '');
+          const prof = { username: cleanUname, displayName: String(dname || cleanUname).slice(0, 40), authUid: uid, authMode: 'username_v1', totalKm: 0, totalRides: 0 };
+          window.onAuthResult(true, 'تم إنشاء حسابك! دخولك دائماً باسم المستخدم وكلمة المرور فقط.', JSON.stringify(prof), 'signup', '');
           try { fetchApprovedRoadReports(); } catch (_) {}
           return;
         }
 
-        // Login flow on Web
-        if (!email || !email.includes('.')) {
-          showAuthError('لتسجيل الدخول على الويب، أدخل البريد الإلكتروني المسجّل في حقل البريد الإلكتروني.');
-          return;
-        }
+        // ---- LOGIN FLOW (Username + Password ONLY from ANY device; zero email required!) ----
         showToast('جاري التحقق من بيانات الدخول...', 'info');
-        const loginRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ email, password: pin, returnSecureToken: true })
-        });
-        const loginData = await loginRes.json().catch(() => ({}));
-        if (!loginRes.ok || !loginData.idToken) {
-          const code = String((loginData && loginData.error && loginData.error.message) || '');
-          if (code.includes('EMAIL_NOT_FOUND') || code.includes('USER_NOT_FOUND')) {
-            window.onAuthResult(false, 'الحساب غير موجود. تأكد من البريد الإلكتروني أو أنشئ حساباً جديداً.', '', 'login', 'USER_NOT_FOUND');
-          } else if (code.includes('INVALID_PASSWORD') || code.includes('INVALID_LOGIN_CREDENTIALS')) {
-            window.onAuthResult(false, 'البريد الإلكتروني أو كلمة المرور غير صحيحة.', '', 'login', 'INVALID_CREDENTIALS');
-          } else {
-            window.onAuthResult(false, 'تعذر تسجيل الدخول حالياً. حاول مجدداً.', '', 'login', code || 'LOGIN_FAILED');
+        let loginRes = null;
+        let loginData = {};
+        let usedLegacyEmail = false;
+        let legacyEmailUsed = '';
+        const explicitLegacyEmail = String(legacyEmailOverride || '').trim().toLowerCase();
+
+        if (explicitLegacyEmail && explicitLegacyEmail.includes('@')) {
+          // One-time legacy identity verification step
+          usedLegacyEmail = true;
+          legacyEmailUsed = explicitLegacyEmail;
+          loginRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: explicitLegacyEmail, password: pin, returnSecureToken: true })
+          });
+          loginData = await loginRes.json().catch(() => ({}));
+          // Fallback: if account was already migrated to username_v1 alias, accept alias sign-in seamlessly
+          if ((!loginRes || !loginRes.ok || !loginData.idToken) && authAliasEmail) {
+            const aliasRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ email: authAliasEmail, password: pin, returnSecureToken: true })
+            });
+            const aliasData = await aliasRes.json().catch(() => ({}));
+            if (aliasRes && aliasRes.ok && aliasData.idToken) {
+              loginRes = aliasRes;
+              loginData = aliasData;
+              usedLegacyEmail = false;
+            }
           }
+        } else {
+          // Step 1: Primary cross-device username_v1 login (<uname>@users.madar.app)
+          loginRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email: authAliasEmail, password: pin, returnSecureToken: true })
+          });
+          loginData = await loginRes.json().catch(() => ({}));
+
+          // Step 2: If not found under username_v1, check if this is a legacy account
+          if (!loginRes.ok || !loginData.idToken) {
+            const firstCode = String((loginData && loginData.error && loginData.error.message) || '');
+            let legacyPublicEmail = '';
+            let docExists = null;
+            try {
+              const guestTok = (typeof madarEnsureWebIdToken === 'function') ? await madarEnsureWebIdToken(true) : '';
+              if (guestTok) {
+                const uRes = await fetch(`${fsBase}/users/${encodeURIComponent(cleanUname)}`, {
+                  headers: { Authorization: `Bearer ${guestTok}` },
+                  cache: 'no-store'
+                });
+                if (uRes && uRes.status === 404) {
+                  docExists = false;
+                } else if (uRes && uRes.ok) {
+                  docExists = true;
+                  const uDoc = await uRes.json().catch(() => null);
+                  const uf = (uDoc && uDoc.fields) || {};
+                  const sv = k => (uf[k] && uf[k].stringValue) || '';
+                  if (uf.banned && uf.banned.booleanValue === true) {
+                    window.onAuthResult(false, 'تم حظر هذا الحساب من قِبل الإدارة.', '', 'login', 'BANNED');
+                    return;
+                  }
+                  legacyPublicEmail = String(sv('recoveryContact') || sv('loginEmail') || sv('email') || '').trim().toLowerCase();
+                  if (sv('authMode') === 'username_v1' && !legacyPublicEmail) {
+                    window.onAuthResult(false, 'كلمة المرور غير صحيحة لهذا الحساب.', '', 'login', 'INVALID_CREDENTIALS');
+                    return;
+                  }
+                }
+              }
+            } catch (_) {}
+
+            if (docExists === false) {
+              window.onAuthResult(false, 'الحساب غير موجود. تأكد من اسم المستخدم أو أنشئ حساباً جديداً.', '', 'login', 'USER_NOT_FOUND');
+              return;
+            }
+            if (legacyPublicEmail && legacyPublicEmail.includes('@')) {
+              // Legacy account with email saved on doc: log in seamlessly with username + password ONLY!
+              usedLegacyEmail = true;
+              legacyEmailUsed = legacyPublicEmail;
+              loginRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ email: legacyPublicEmail, password: pin, returnSecureToken: true })
+              });
+              loginData = await loginRes.json().catch(() => ({}));
+            } else if (docExists === true && (firstCode.includes('EMAIL_NOT_FOUND') || firstCode.includes('USER_NOT_FOUND') || firstCode.includes('INVALID_LOGIN_CREDENTIALS') || firstCode.includes('INVALID_PASSWORD'))) {
+              // Legacy account whose real email is hidden inside private/info: open safe one-time migration panel!
+              madarShowMigrationPanel(cleanUname);
+              window.onAuthResult(false, 'حسابك من النظام القديم — أثبت هويتك ببريدك المسجّل مرة واحدة فقط لترحيله.', '', 'login', 'MIGRATION_EMAIL_REQUIRED');
+              return;
+            }
+          }
+        }
+
+        if (!loginRes || !loginRes.ok || !loginData.idToken) {
+          window.onAuthResult(false, 'اسم المستخدم أو كلمة المرور غير صحيحة.', '', 'login', 'INVALID_CREDENTIALS');
           return;
         }
-        const uid = String(loginData.localId || '');
-        const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${loginData.idToken}` };
-        let prof = { username: uname.replace(/@.*/, '') || 'user', displayName: dname || uname, email, authUid: uid, totalKm: 0, totalRides: 0 };
+        let uid = String(loginData.localId || '');
+        let headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${loginData.idToken}` };
+        // v8.6.63: persist one-time legacy migration (alias account + doc transfer),
+        // so later logins are username+password only on any device.
+        if (usedLegacyEmail && legacyEmailUsed && legacyEmailUsed !== authAliasEmail && authAliasEmail) {
+          try {
+            let aliasData = null;
+            const su = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(apiKey)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: authAliasEmail, password: pin, returnSecureToken: true }) });
+            const suData = await su.json().catch(() => ({}));
+            if (su.ok && suData.idToken) aliasData = suData;
+            else {
+              const si = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: authAliasEmail, password: pin, returnSecureToken: true }) });
+              const siData = await si.json().catch(() => ({}));
+              if (si.ok && siData.idToken) aliasData = siData;
+            }
+            if (aliasData && aliasData.localId) {
+              const uid2 = String(aliasData.localId);
+              await madarSavePrivateRecoveryEmail(cleanUname, uid2, loginData.idToken, legacyEmailUsed, false);
+              const tr = await fetch(`${fsBase}/users/${encodeURIComponent(cleanUname)}?updateMask.fieldPaths=authUid&updateMask.fieldPaths=authMode&updateMask.fieldPaths=hasRecoveryEmail`, {
+                method: 'PATCH', headers,
+                body: JSON.stringify({ fields: { authUid: { stringValue: uid2 }, authMode: { stringValue: 'username_v1' }, hasRecoveryEmail: { booleanValue: true } } })
+              });
+              if (tr && tr.ok) {
+                try { await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:delete?key=${encodeURIComponent(apiKey)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken: loginData.idToken }) }); } catch (_) {}
+                loginData = aliasData; uid = uid2;
+                headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${loginData.idToken}` };
+                usedLegacyEmail = false;
+              }
+            }
+          } catch (_) {}
+        }
+        let prof = { username: cleanUname || 'user', displayName: dname || cleanUname, authUid: uid, totalKm: 0, totalRides: 0 };
         const qRes = await fetch(`${fsBase}:runQuery`, {
           method: 'POST',
           headers,
@@ -8846,29 +9319,219 @@ ${trkpts}
             prof = {
               username: (f.username && f.username.stringValue) || docId || prof.username,
               displayName: (f.displayName && f.displayName.stringValue) || docId || prof.displayName,
-              email,
               authUid: uid,
+              authMode: (f.authMode && f.authMode.stringValue) || (usedLegacyEmail ? 'legacy' : 'username_v1'),
+              role: (f.role && f.role.stringValue) || 'user',
               totalKm: Number((f.totalKm && (f.totalKm.doubleValue || f.totalKm.integerValue)) || 0),
               totalRides: Number((f.totalRides && (f.totalRides.integerValue || f.totalRides.doubleValue)) || 0)
             };
           }
         }
+        // Fallback: if runQuery returned no match (legacy doc missing/stale authUid), fetch by username directly
+        if (cleanUname && (!prof.displayName || prof.displayName === cleanUname || prof.totalRides === 0)) {
+          try {
+            const directRes = await fetch(`${fsBase}/users/${encodeURIComponent(cleanUname)}`, { headers, cache: 'no-store' });
+            if (directRes && directRes.ok) {
+              const dDoc = await directRes.json().catch(() => null);
+              const f = (dDoc && dDoc.fields) || {};
+              if (f.username || f.displayName || f.totalKm || f.totalRides) {
+                const docAuthUid = (f.authUid && f.authUid.stringValue) || '';
+                if (!docAuthUid || docAuthUid === uid) {
+                  prof = {
+                    username: (f.username && f.username.stringValue) || cleanUname,
+                    displayName: (f.displayName && f.displayName.stringValue) || cleanUname,
+                    authUid: docAuthUid || uid,
+                    authMode: (f.authMode && f.authMode.stringValue) || (usedLegacyEmail ? 'legacy' : 'username_v1'),
+                    role: (f.role && f.role.stringValue) || prof.role || 'user',
+                    totalKm: Number((f.totalKm && (f.totalKm.doubleValue || f.totalKm.integerValue)) || 0),
+                    totalRides: Number((f.totalRides && (f.totalRides.integerValue || f.totalRides.doubleValue)) || 0)
+                  };
+                }
+              }
+            }
+          } catch (_) {}
+        }
         madarSaveWebAuthSession({
           idToken: loginData.idToken,
           refreshToken: loginData.refreshToken || '',
           uid,
-          email,
+          email: explicitLegacyEmail || authAliasEmail,
           username: prof.username,
           expiresAtMs: Date.now() + (Number(loginData.expiresIn || 3600) * 1000)
         });
         _madarIdTokenCache = { token: loginData.idToken, at: Date.now() };
+        madarHideMigrationPanel();
         window.onAuthResult(true, 'تم تسجيل الدخول بنجاح!', JSON.stringify(prof), 'login', '');
         try { fetchApprovedRoadReports(); } catch (_) {}
+
+        // After proving identity, prompt ONLY if recovery email is missing/unconfirmed and not dismissed this session
+        try {
+          const priv = await madarCheckPrivateRecoveryStatus(prof.username, loginData.idToken);
+          const dismissKey = `madar_post_mig_dismissed_${prof.username}`;
+          const dismissedNow = sessionStorage.getItem(dismissKey) === '1';
+          if (!priv.confirmed && (!priv.hasEmail || !dismissedNow)) {
+            madarShowPostLoginMigrationCard(priv.email || explicitLegacyEmail || '');
+          } else {
+            document.getElementById('account-migration-card')?.classList.add('hidden');
+          }
+        } catch (_) {}
       } catch (_) {
+        madarSetMigrationBusy(false, 'تعذر الاتصال بخدمة الحسابات حالياً. تحقق من الإنترنت وحاول مجدداً.');
         showAuthError('تعذر الاتصال بخدمة الحسابات حالياً. تحقق من الإنترنت وحاول مجدداً.');
       }
     }
-    window.__madarWebAuth = { submit: madarHandleWebAuth, ensureToken: madarEnsureWebIdToken, readSession: madarReadWebAuthSession, clearSession: () => madarSaveWebAuthSession(null) };
+        window.__madarWebAuth = {
+      submit: madarHandleWebAuth,
+      ensureToken: madarEnsureWebIdToken,
+      readSession: madarReadWebAuthSession,
+      clearSession: () => madarSaveWebAuthSession(null),
+      usernameAuthEmail: madarUsernameAuthEmail,
+      savePrivateRecoveryEmail: madarSavePrivateRecoveryEmail,
+      checkPrivateRecoveryStatus: madarCheckPrivateRecoveryStatus
+    };
+    document.getElementById('btn-mig-cancel')?.addEventListener('click', () => {
+      madarHideMigrationPanel();
+    });
+    window.onLegacyResetResult = (ok, msg) => { madarSetMigrationBusy(false, ok ? '' : (msg || 'تعذر إرسال رابط إعادة التعيين.')); if (ok) showToast(msg || 'إن كان البريد مسجلاً في حساب مدار، سيصلك رابط إعادة تعيين كلمة المرور خلال دقائق. افتحه وعيّن كلمة مرور جديدة ثم ارجع هنا.', 'success'); };
+    document.getElementById('btn-mig-reset')?.addEventListener('click', async () => {
+      const legEmail = (document.getElementById('mig-legacy-email')?.value || '').trim().toLowerCase();
+      if (!legEmail || !legEmail.includes('@') || !legEmail.includes('.')) { madarSetMigrationBusy(false, 'أدخل بريدك المسجّل أولاً ثم اضغط إرسال رابط إعادة التعيين.'); return; }
+      madarSetMigrationBusy(true, '');
+      if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.sendLegacyPasswordReset === 'function') {
+        window.AndroidBleBridge.sendLegacyPasswordReset(legEmail);
+      } else {
+        try {
+          const apiKey = (typeof madarGetWebFirebaseApiKey === 'function') ? madarGetWebFirebaseApiKey() : '';
+          const res = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${encodeURIComponent(apiKey)}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ requestType: 'PASSWORD_RESET', email: legEmail }) });
+          window.onLegacyResetResult(!!(res && res.ok), res && res.ok ? '' : 'تعذر إرسال رابط إعادة التعيين الآن.');
+        } catch (_) { window.onLegacyResetResult(false, 'تعذر الاتصال بخدمة الحسابات الآن.'); }
+      }
+    });
+    document.getElementById('btn-mig-verify')?.addEventListener('click', () => {
+      const p = document.getElementById('auth-migration-panel');
+      const uname = (elAuthUsername?.value || (p && p.getAttribute('data-mig-username')) || '').trim().toLowerCase().replace(/^@/, '');
+      const migPinEl = document.getElementById('mig-legacy-pin');
+      const pin = ((migPinEl && migPinEl.value) || (elAuthPin?.value || '')).trim();
+      const legEmail = (document.getElementById('mig-legacy-email')?.value || '').trim().toLowerCase();
+      if (!uname || uname.length < 3) {
+        madarSetMigrationBusy(false, 'أدخل اسم المستخدم أولاً (3 أحرف على الأقل).');
+        showAuthError('أدخل اسم المستخدم أولاً (3 أحرف على الأقل).');
+        return;
+      }
+      if (!legEmail || !legEmail.includes('@') || !legEmail.includes('.')) {
+        madarSetMigrationBusy(false, 'أدخل بريدك الإلكتروني المسجّل سابقاً بشكل صحيح.');
+        showAuthError('أدخل بريدك الإلكتروني المسجّل سابقاً بشكل صحيح.');
+        return;
+      }
+      if (pin.length < 6) {
+        madarSetMigrationBusy(false, 'أدخل كلمة المرور (6 أحرف أو أرقام على الأقل).');
+        showAuthError('أدخل كلمة المرور (6 أحرف أو أرقام على الأقل).');
+        return;
+      }
+      if (elAuthPin && !elAuthPin.value) elAuthPin.value = pin;
+      try { const m = JSON.parse(localStorage.getItem('madar_username_email_hints_v1') || '{}') || {}; m[uname] = legEmail; localStorage.setItem('madar_username_email_hints_v1', JSON.stringify(m)); } catch (_) {}
+      clearAuthError();
+      madarSetMigrationBusy(true, '');
+      if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.loginExistingUser === 'function') {
+        window.AndroidBleBridge.loginExistingUser(uname, pin, legEmail);
+      } else {
+        madarHandleWebAuth('login', uname, uname, pin, '', legEmail);
+      }
+    });
+    document.getElementById('btn-dismiss-post-mig')?.addEventListener('click', () => {
+      const u = (friendState && friendState.user && friendState.user.username) || '';
+      if (u) { try { sessionStorage.setItem(`madar_post_mig_dismissed_${u}`, '1'); } catch (_) {} }
+      document.getElementById('account-migration-card')?.classList.add('hidden');
+    });
+    document.getElementById('btn-save-post-mig-email')?.addEventListener('click', async () => {
+      const e1 = (document.getElementById('post-mig-email')?.value || '').trim().toLowerCase();
+      const e2 = (document.getElementById('post-mig-email-confirm')?.value || '').trim().toLowerCase();
+      if (!e1 || !e1.includes('@') || !e1.includes('.')) {
+        showToast('أدخل بريداً إلكترونياً صحيحاً للاستعادة.', 'error');
+        return;
+      }
+      if (e1 !== e2) {
+        showToast('البريدان غير متطابقين — تأكد من إعادة الكتابة بشكل صحيح.', 'error');
+        return;
+      }
+      const uname = (friendState && friendState.user && friendState.user.username) || '';
+      const uid = (friendState && friendState.user && friendState.user.authUid) || '';
+      let saved = false;
+      let tok = '';
+      if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.saveRecoveryEmailPrivate === 'function') {
+        window.AndroidBleBridge.saveRecoveryEmailPrivate(uname, e1);
+        saved = true;
+        try { tok = (typeof getNativeFirebaseIdToken === 'function') ? getNativeFirebaseIdToken() : ''; } catch (_) {}
+      } else {
+        tok = await madarEnsureWebIdToken(false);
+        saved = await madarSavePrivateRecoveryEmail(uname, uid, tok, e1, false);
+      }
+      if (!saved) {
+        showToast('تعذر حفظ بريد الاستعادة الآن، حاول مجدداً.', 'error');
+        return;
+      }
+      const vr = await madarRequestEmailOwnershipVerify(uname, e1, tok);
+      if (vr.ok) {
+        document.getElementById('post-mig-verify-box')?.classList.remove('hidden');
+        showToast('أُرسل رمز تأكيد الملكية إلى بريدك — أدخله أدناه لإكمال التفعيل.', 'success');
+      } else if (vr.unconfigured) {
+        document.getElementById('post-mig-verify-box')?.classList.add('hidden');
+        document.getElementById('account-migration-card')?.classList.add('hidden');
+        try { sessionStorage.setItem(`madar_post_mig_dismissed_${uname}`, '1'); } catch (_) {}
+        showToast('حُفظ بريد الاستعادة بشكل خاص داخل حسابك. سيتفعّل التأكيد التلقائي فور ربط خدمة الاستعادة.', 'info');
+      } else {
+        document.getElementById('post-mig-verify-box')?.classList.add('hidden');
+        showToast(vr.message || 'حُفظ البريد لكن تعذر إرسال رمز التأكيد حالياً — يمكنك المحاولة لاحقاً.', 'info');
+      }
+    });
+    document.getElementById('btn-confirm-verify-email')?.addEventListener('click', async () => {
+      const code = (document.getElementById('post-mig-verify-code')?.value || '').trim();
+      if (code.length < 16) { showToast('أدخل رمز تأكيد البريد الصحيح.', 'error'); return; }
+      const r = await madarConfirmEmailOwnershipVerify(code);
+      if (r.ok) {
+        document.getElementById('account-migration-card')?.classList.add('hidden');
+        showToast(r.message || 'تم تأكيد ملكية بريد الاستعادة بنجاح!', 'success');
+      } else {
+        showToast(r.message || 'رمز التأكيد غير صالح أو منتهي الصلاحية.', 'error');
+      }
+    });
+    document.getElementById('btn-confirm-reset-password')?.addEventListener('click', async () => {
+      const token = (document.getElementById('rec-reset-token')?.value || '').trim();
+      const p1 = String(document.getElementById('rec-new-password')?.value || '');
+      const p2 = String(document.getElementById('rec-new-password-confirm')?.value || '');
+      if (token.length < 16) { showToast('أدخل رمز إعادة التعيين من رسالة البريد.', 'error'); return; }
+      if (p1.length < 6) { showToast('كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل.', 'error'); return; }
+      if (p1 !== p2) { showToast('كلمتا المرور غير متطابقتين.', 'error'); return; }
+      try {
+        const r = await madarConfirmPasswordResetWorker(token, p1);
+        window.onEmailRecoveryResult(r.ok, r.message || (r.ok ? 'تم تحديث كلمة المرور بنجاح!' : 'تعذر تحديث كلمة المرور.'), r.username || '');
+        if (r.ok) {
+          document.getElementById('rec-reset-token').value = '';
+          document.getElementById('rec-new-password').value = '';
+          document.getElementById('rec-new-password-confirm').value = '';
+        }
+      } catch (_) {
+        window.onEmailRecoveryResult(false, 'تعذر الاتصال بخدمة إعادة التعيين حالياً.', '');
+      }
+    });
+    // Auto-handle ?resetToken=... and ?verifyToken=... from email links
+    try {
+      const _qs = new URLSearchParams(window.location.search || '');
+      const _rt = _qs.get('resetToken');
+      const _vt = _qs.get('verifyToken');
+      if (_rt) {
+        document.getElementById('friends-modal')?.classList.remove('hidden');
+        document.getElementById('auth-card')?.classList.add('hidden');
+        document.getElementById('recovery-card')?.classList.remove('hidden');
+        const _ti = document.getElementById('rec-reset-token');
+        if (_ti) _ti.value = _rt;
+      }
+      if (_vt) {
+        madarConfirmEmailOwnershipVerify(_vt).then(r => {
+          if (typeof showToast === 'function') showToast(r.message || (r.ok ? 'تم تأكيد ملكية البريد.' : 'رمز التأكيد غير صالح.'), r.ok ? 'success' : 'error');
+        }).catch(() => {});
+      }
+    } catch (_) {}
 
     document.getElementById('btn-auth-logout')?.addEventListener('click', () => {
       friendState.user = null;
@@ -8898,6 +9561,14 @@ ${trkpts}
     });
 
     window.onAuthResult = (success, msg, profileJson, mode = '', errorCode = '') => {
+      const migPanelVisible = !!(document.getElementById('auth-migration-panel') && !document.getElementById('auth-migration-panel').classList.contains('hidden'));
+      if (!success && errorCode === 'MIGRATION_EMAIL_REQUIRED') {
+        try { if (typeof madarShowMigrationPanel === 'function') madarShowMigrationPanel((elAuthUsername?.value || '').trim().toLowerCase().replace(/^@/, ''), ''); } catch (_) {}
+      } else if (!success && migPanelVisible) {
+        try { if (typeof madarSetMigrationBusy === 'function') madarSetMigrationBusy(false, (msg || 'تعذر التحقق.') + ' تأكد أن هذا هو البريد الذي أنشأت به الحساب أصلاً (جرّب بريدك الآخر إن كان لك أكثر من بريد) وأن كلمة المرور هي نفسها، أو أرسل رابط إعادة التعيين بالزر الأزرق.'); } catch (_) {}
+      } else {
+        try { if (typeof madarSetMigrationBusy === 'function') madarSetMigrationBusy(false, ''); } catch (_) {}
+      }
       if (!success) {
         const effMode = mode || currentAuthTab;
         if (errorCode === 'USER_NOT_FOUND' || (effMode === 'login' && String(msg || '').includes('غير موجود'))) {
@@ -8911,6 +9582,7 @@ ${trkpts}
         return;
       }
       clearAuthError();
+      try { if (typeof madarHideMigrationPanel === 'function') madarHideMigrationPanel(); } catch (_) {}
       try {
         const prof = JSON.parse(profileJson);
         friendState.user = prof;
@@ -9489,12 +10161,35 @@ ${trkpts}
     document.getElementById('btn-send-email-rec')?.addEventListener('click', () => {
       const email = (document.getElementById('rec-email-input')?.value || '').trim();
       if (!email || !email.includes('@')) { showToast('أدخل بريداً إلكترونياً صحيحاً', 'error'); return; }
-      if (typeof window.AndroidBleBridge === 'undefined' || typeof window.AndroidBleBridge.sendFreeEmailRecovery !== 'function') {
-        showToast('استرجاع الحساب متاح داخل تطبيق الأندرويد APK', 'info');
+      showToast('جاري إرسال طلب الاستعادة...', 'info');
+      // 1) Primary path: Cloudflare Worker (works for ALL confirmed username_v1 & migrated legacy accounts)
+      if (madarGetRecoveryApiBase()) {
+        madarRequestPasswordResetWorker(email).then((wr) => {
+          window.onEmailRecoveryResult(wr.ok, wr.message, '');
+        }).catch(() => {
+          window.onEmailRecoveryResult(false, 'تعذر الاتصال بخدمة الاستعادة حالياً.', '');
+        });
         return;
       }
-      showToast('جاري إرسال رابط الاستعادة...', 'info');
-      window.AndroidBleBridge.sendFreeEmailRecovery(email);
+      // 2) Fallback when Worker URL isn't deployed yet (legacy real-email accounts only)
+      if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.sendFreeEmailRecovery === 'function') {
+        window.AndroidBleBridge.sendFreeEmailRecovery(email);
+        return;
+      }
+      const apiKey = (typeof madarGetWebFirebaseApiKey === 'function') ? madarGetWebFirebaseApiKey() : '';
+      if (!apiKey) {
+        window.onEmailRecoveryResult(false, 'إعدادات خدمة الاستعادة غير مهيأة في هذه النسخة بعد.', '');
+        return;
+      }
+      fetch(`https://identitytoolkit.googleapis.com/v1/accounts:sendOobCode?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ requestType: 'PASSWORD_RESET', email })
+      }).then(() => {
+        window.onEmailRecoveryResult(true, 'إن كان البريد الإلكتروني مرتبطاً بحساب مؤكّد، فسيصلك رابط إعادة تعيين كلمة المرور خلال دقائق.', '');
+      }).catch(() => {
+        window.onEmailRecoveryResult(false, 'تعذر الاتصال بخدمة الاستعادة حالياً.', '');
+      });
     });
 
     window.onEmailRecoveryResult = (ok, msg, uname) => {
