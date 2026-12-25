@@ -1684,6 +1684,26 @@
     </div>
   </div>
 
+  <!-- Road-report proximity + confirmation (8.6.53-beta) -->
+  <div id="road-report-proximity-banner" class="hidden fixed inset-x-3 z-[10026] max-w-md mx-auto bg-slate-950/95 border border-red-400/60 rounded-2xl px-3 py-2.5 text-white shadow-2xl" style="top:calc(env(safe-area-inset-top, 0px) + 64px)">
+    <div id="road-report-proximity-text" class="text-xs font-black leading-relaxed"></div>
+    <div id="road-report-proximity-actions" class="hidden flex gap-1.5 mt-2">
+      <button type="button" data-rr-vote="still" class="flex-1 py-2 rounded-lg bg-red-500/30 border border-red-300/60 text-red-100 text-xs font-black cursor-pointer">موجود</button>
+      <button type="button" data-rr-vote="gone" class="flex-1 py-2 rounded-lg bg-emerald-500/30 border border-emerald-300/60 text-emerald-100 text-xs font-black cursor-pointer">اختفى</button>
+      <button type="button" data-rr-vote="unseen" class="flex-1 py-2 rounded-lg bg-white/10 border border-white/25 text-white text-xs font-black cursor-pointer">ما شفته</button>
+    </div>
+  </div>
+
+  <!-- Road-report detail card (8.6.54-beta): tap a report on the map -->
+  <div id="road-report-detail-card" class="hidden fixed inset-x-3 z-[10027] max-w-md mx-auto bg-slate-950/95 border border-amber-400/60 rounded-2xl px-3 py-2.5 text-white shadow-2xl" style="top:calc(env(safe-area-inset-top, 0px) + 64px)">
+    <div class="flex items-center justify-between gap-2">
+      <span id="road-report-detail-title" class="text-xs font-black leading-relaxed"></span>
+      <button id="btn-close-road-report-detail" type="button" class="shrink-0 px-2.5 py-1.5 rounded-lg bg-white/10 border border-white/20 text-[11px] font-black cursor-pointer">إغلاق</button>
+    </div>
+    <div id="road-report-detail-body" class="text-[11px] leading-relaxed text-white/80 mt-1"></div>
+    <button id="btn-rr-detail-delete" type="button" class="hidden w-full mt-2 py-2 rounded-lg bg-red-600/40 border border-red-300/60 text-red-100 text-xs font-black cursor-pointer">إلغاء البلاغ (المالك فقط)</button>
+  </div>
+
   <!-- Madar Community & Friends Modal -->
   <div id="friends-modal" class="hidden fixed inset-0 z-[10001] bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-3 sm:p-4">
     <div class="liquid-glass-card rounded-[28px] max-w-md w-full p-5 space-y-4 text-white max-h-[90vh] overflow-y-auto">
@@ -2876,6 +2896,7 @@
             if (state.ride.active && ev && ev.originalEvent) state.ride.followMap = false;
           });
           mbMap.on('click', (e) => {
+            if (window.__madarRrDetailAt && Date.now() - window.__madarRrDetailAt < 500) return;
             if (window.__madarRoadReportPicking && typeof window.__madarPickRoadReportPoint === 'function') { window.__madarPickRoadReportPoint(e.lngLat.lat, e.lngLat.lng); return; }
             if (state.ride.active) return;
             updateStartPoint(e.lngLat.lat, e.lngLat.lng, 'نقطة محددة على الخريطة');
@@ -3556,6 +3577,7 @@
     window.setStartPoint = updateStartPoint;
 
     map.on('click', (e) => {
+      if (window.__madarRrDetailAt && Date.now() - window.__madarRrDetailAt < 500) return;
       if (window.__madarRoadReportPicking && typeof window.__madarPickRoadReportPoint === 'function') { window.__madarPickRoadReportPoint(e.latlng.lat, e.latlng.lng); return; }
       if (state.ride.active) return;
       updateStartPoint(e.latlng.lat, e.latlng.lng, 'نقطة محددة على الخريطة');
@@ -4063,10 +4085,19 @@
     function saveMadarRoadReports(list) {
       try { localStorage.setItem(MADAR_ROAD_REPORTS_KEY, JSON.stringify((list || []).slice(0, 200))); } catch (_) {}
     }
+    const MADAR_RR_VOTES_KEY = 'madar_road_report_votes_v1';
+    function loadMadarRrVotes() { try { const v = JSON.parse(localStorage.getItem(MADAR_RR_VOTES_KEY) || '{}'); return (v && typeof v === 'object') ? v : {}; } catch (_) { return {}; } }
+    function saveMadarRrVotes(v) { try { localStorage.setItem(MADAR_RR_VOTES_KEY, JSON.stringify(v || {})); } catch (_) {} }
+    function madarRrVoteState(id) { return loadMadarRrVotes()[id] || { still: 0, gone: 0 }; }
+    function madarRrEased(r) { const v = madarRrVoteState(r && r.id); return Number(v.gone || 0) >= 2 && Number(v.gone || 0) > Number(v.still || 0); }
+    function madarRrCancelledLocal(r) { return false; } // 8.6.54: votes never cancel a report; only the owner cancels/deletes it
     function madarRoadReportApplies(r, nowMs) {
       if (!r || !Array.isArray(r.segment) || r.segment.length < 2) return false;
+      if (madarRrCancelledLocal(r)) return false;
       const now = Number(nowMs || Date.now());
-      if (Number(r.expiresAtMs || 0) > 0 && Number(r.expiresAtMs) <= now) return false;
+      const vote = madarRrVoteState(r.id);
+      const expiry = Math.max(Number(r.expiresAtMs || 0), Number(vote.renewedUntilMs || 0));
+      if (expiry > 0 && expiry <= now) return false;
       const st = r.status || 'pending';
       if (st === 'rejected') return false;
       if (st === 'approved') return true; // owner-approved: applies to everyone
@@ -4142,7 +4173,7 @@
           // Approved forbidden/wrong/closed/dangerous = hard block, not a
           // soft penalty a good distance score can outvote (Ryan 8.6.39:
           // regenerated loop came back through the approved segment).
-          if (strong && (r.status || 'pending') === 'approved') hardHits.push(hit);
+          if (strong && (r.status || 'pending') === 'approved' && !madarRrEased(r)) hardHits.push(hit); // 8.6.53: repeated 'gone' eases hard block to soft penalty
         }
       }
       return { penalty, hits, hardHits };
@@ -4535,6 +4566,7 @@
       });
       const list = Object.values(byId).sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
       saveMadarRoadReports(list);
+      try { drawApprovedRoadReports(); } catch (_) {}
       return list;
     }
     // Approved reports apply to everyone once fetched. Under current
@@ -4568,6 +4600,179 @@
         return { ok: true, status: qRes.status, reports: approved };
       } catch (_) { return { ok: false, status: 0, reports: [] }; }
     }
+
+    // --- 8.6.53-beta: approved reports visible to everyone + proximity confirm ---
+    const MADAR_RR_COLORS = { dangerous: '#ef4444', closed: '#ef4444', forbidden: '#a855f7', wrong: '#94a3b8', unpaved: '#f59e0b' };
+    let madarRrAllLeaflet = null, madarRrAllMarkers = [], madarRrProx = {}, madarRrAskId = null;
+    function approvedVisibleRoadReports() {
+      return loadMadarRoadReports().filter(r => (r.status || 'pending') === 'approved' && madarRoadReportApplies(r));
+    }
+    function drawApprovedRoadReports() {
+      const reports = approvedVisibleRoadReports();
+      // Leaflet (fallback / hidden under MapLibre)
+      try {
+        if (typeof map !== 'undefined' && map && typeof L !== 'undefined') {
+          if (madarRrAllLeaflet) { map.removeLayer(madarRrAllLeaflet); madarRrAllLeaflet = null; }
+          const parts = [];
+          reports.forEach(r => {
+            const color = MADAR_RR_COLORS[r.type] || '#ef4444';
+            const line = L.polyline(r.segment, { color, weight: 7, opacity: 0.9 });
+            line.on('click', (ev) => { try { if (ev.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent); } catch (_) {} openMadarRoadReportDetail(r.id); });
+            parts.push(line);
+            const c = r.center || madarSegmentCenter(r.segment);
+            if (c) { const mk = L.marker(c, { icon: L.divIcon({ className: '', html: '<div style="font-size:18px;text-shadow:0 1px 3px #000;cursor:pointer;padding:6px">⚠️</div>', iconSize: [34, 34], iconAnchor: [17, 17] }) });
+              mk.on('click', (ev) => { try { if (ev.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent); } catch (_) {} openMadarRoadReportDetail(r.id); });
+              parts.push(mk); }
+          });
+          if (parts.length) { madarRrAllLeaflet = L.layerGroup(parts); madarRrAllLeaflet.addTo(map); }
+        }
+      } catch (_) {}
+      // MapLibre (visible map)
+      try {
+        if (typeof mbMap !== 'undefined' && mbMap && mbMap.isStyleLoaded && mbMap.isStyleLoaded()) {
+          madarRrAllMarkers.forEach(m => { try { m.remove(); } catch (_) {} }); madarRrAllMarkers = [];
+          if (mbMap.getLayer('madar-rr-all-hit')) mbMap.removeLayer('madar-rr-all-hit');
+          if (mbMap.getLayer('madar-rr-all-line')) mbMap.removeLayer('madar-rr-all-line');
+          if (mbMap.getSource('madar-rr-all-src')) mbMap.removeSource('madar-rr-all-src');
+          if (reports.length) {
+            mbMap.addSource('madar-rr-all-src', { type: 'geojson', data: { type: 'FeatureCollection', features: reports.map(r => ({ type: 'Feature', properties: { color: MADAR_RR_COLORS[r.type] || '#ef4444', reportId: r.id }, geometry: { type: 'LineString', coordinates: r.segment.map(c => [c[1], c[0]]) } })) } });
+            mbMap.addLayer({ id: 'madar-rr-all-line', type: 'line', source: 'madar-rr-all-src', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': ['get', 'color'], 'line-width': 7, 'line-opacity': 0.9 } });
+            // 8.6.54: wide near-invisible hit line so a finger tap on the segment opens its detail card
+            mbMap.addLayer({ id: 'madar-rr-all-hit', type: 'line', source: 'madar-rr-all-src', layout: { 'line-join': 'round', 'line-cap': 'round' }, paint: { 'line-color': '#ffffff', 'line-width': 28, 'line-opacity': 0.01 } });
+            if (!mbMap.__madarRrClickBound) {
+              mbMap.__madarRrClickBound = true;
+              mbMap.on('click', 'madar-rr-all-hit', (e) => {
+                const f = e && e.features && e.features[0];
+                const rid = f && f.properties && f.properties.reportId;
+                if (rid) openMadarRoadReportDetail(rid);
+              });
+              mbMap.on('mouseenter', 'madar-rr-all-hit', () => { try { mbMap.getCanvas().style.cursor = 'pointer'; } catch (_) {} });
+              mbMap.on('mouseleave', 'madar-rr-all-hit', () => { try { mbMap.getCanvas().style.cursor = ''; } catch (_) {} });
+            }
+            const sdk = (typeof mbEngineType !== 'undefined' && mbEngineType === 'ofm') ? window.maplibregl : (window.mapboxgl || window.maplibregl);
+            if (sdk && sdk.Marker) reports.forEach(r => {
+              const c = r.center || madarSegmentCenter(r.segment); if (!c) return;
+              const el = document.createElement('div');
+              el.textContent = '⚠️'; el.style.cssText = 'font-size:18px;text-shadow:0 1px 3px #000;cursor:pointer;padding:8px;';
+              el.title = MADAR_ROAD_TYPE_AR[r.type] || r.type;
+              el.addEventListener('click', (ev) => { ev.stopPropagation(); ev.preventDefault(); openMadarRoadReportDetail(r.id); });
+              madarRrAllMarkers.push(new sdk.Marker({ element: el }).setLngLat([c[1], c[0]]).addTo(mbMap));
+            });
+          }
+        }
+      } catch (_) {}
+      return reports.length;
+    }
+
+    // --- 8.6.54-beta: tap a report on the map -> detail card; owner-only cancel ---
+    let madarRrDetailId = null;
+    function madarIsOwner() { try { return !!(typeof friendState !== 'undefined' && friendState.isOwner); } catch (_) { return false; } }
+    function openMadarRoadReportDetail(id) {
+      const r = loadMadarRoadReports().find(x => x.id === id);
+      if (!r) return false;
+      madarRrDetailId = id;
+      try { window.__madarRrDetailAt = Date.now(); } catch (_) {}
+      const en = madarRoadLang() === 'en';
+      const statusAr = { pending: 'بانتظار المراجعة', approved: 'معتمد', rejected: 'مرفوض' };
+      const v = madarRrVoteState(id);
+      const card = document.getElementById('road-report-detail-card');
+      const title = document.getElementById('road-report-detail-title');
+      const body = document.getElementById('road-report-detail-body');
+      const delBtn = document.getElementById('btn-rr-detail-delete');
+      if (title) title.textContent = `⚠️ ${en ? r.type : (MADAR_ROAD_TYPE_AR[r.type] || r.type)} • ${Math.round(Number(r.lengthM || 0))} ${en ? 'm' : 'م'}`;
+      const when = r.createdAtMs ? new Date(Number(r.createdAtMs)).toLocaleString(en ? 'en-GB' : 'ar-SA', { timeZone: 'Asia/Riyadh' }) : '—';
+      if (body) body.textContent = en
+        ? `Status: ${r.status || 'pending'} • by ${r.username ? '@' + r.username : 'guest'} • ${when}. Confirmations on this device: still there ${Number(v.still || 0)}, gone ${Number(v.gone || 0)}${madarRrEased(r) ? ' (block eased to a soft penalty)' : ''}. Only the owner can cancel this report.`
+        : `الحالة: ${statusAr[r.status || 'pending'] || r.status} • من ${r.username ? '@' + r.username : 'ضيف'} • ${when}. تأكيدات هذا الجهاز: موجود ${Number(v.still || 0)}، اختفى ${Number(v.gone || 0)}${madarRrEased(r) ? ' (الحظر مخفّف إلى تجنب خفيف)' : ''}. إلغاء البلاغ بيد المالك فقط.`;
+      const owner = madarIsOwner();
+      if (delBtn) { delBtn.classList.toggle('hidden', !owner); delBtn.textContent = en ? 'Cancel report (owner only)' : 'إلغاء البلاغ (المالك فقط)'; }
+      if (card) card.classList.remove('hidden');
+      return { id, isOwner: owner, deleteVisible: owner };
+    }
+    function closeMadarRoadReportDetail() {
+      madarRrDetailId = null;
+      document.getElementById('road-report-detail-card')?.classList.add('hidden');
+    }
+    function madarRrDeviceId() {
+      try { let id = localStorage.getItem('madar_device_id'); if (!id) { id = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('madar_device_id', id); } return id; } catch (_) { return 'guest'; }
+    }
+    async function syncMadarRrVote(report, vote) {
+      // Best-effort only: a confirmation doc needs new Firestore rules to be
+      // accepted globally. Until Ryan approves those rules this may be
+      // refused; the vote still applies on this device and stays queued.
+      try {
+        const headers = await madarRoadAuthHeaders();
+        const docId = encodeURIComponent(report.id + '_' + madarRrDeviceId());
+        const res = await fetch(`${madarRoadFsBase()}/roadReportConfirmations/${docId}`, {
+          method: 'PATCH', headers,
+          body: JSON.stringify({ fields: {
+            reportId: { stringValue: report.id }, vote: { stringValue: vote },
+            username: { stringValue: madarCurrentUsername() || '' },
+            atMs: { integerValue: String(Date.now()) }, source: { stringValue: 'madar-8.6.55' }
+          } })
+        });
+        return !!(res && res.ok);
+      } catch (_) { return false; }
+    }
+    async function answerMadarRrVote(vote) {
+      const id = madarRrAskId; if (!id) return false;
+      const report = loadMadarRoadReports().find(r => r.id === id);
+      const votes = loadMadarRrVotes();
+      const v = votes[id] || { still: 0, gone: 0 };
+      const en = madarRoadLang() === 'en';
+      if (vote === 'still') { v.still = Number(v.still || 0) + 1; v.gone = 0; v.renewedUntilMs = Date.now() + 30 * 24 * 60 * 60 * 1000; }
+      else if (vote === 'gone') { v.gone = Number(v.gone || 0) + 1; }
+      v.lastVote = vote; v.lastAtMs = Date.now(); votes[id] = v; saveMadarRrVotes(votes);
+      madarRrAskId = null;
+      document.getElementById('road-report-proximity-banner')?.classList.add('hidden');
+      drawApprovedRoadReports();
+      const synced = report ? await syncMadarRrVote(report, vote) : false;
+      const msg = vote === 'still'
+        ? (en ? 'Thanks — report renewed for 30 days on this device.' : 'شكراً — جُدّد البلاغ 30 يوماً على هذا الجهاز.')
+        : vote === 'gone'
+          ? (madarRrEased(report || { id }) ? (en ? 'Block eased to a soft penalty on this device. Only the owner can cancel the report.' : 'خُفّف الحظر إلى تجنب خفيف على هذا الجهاز. إلغاء البلاغ بيد المالك فقط.')
+            : (en ? 'Thanks — recorded. More gone votes will ease it; only the owner can cancel it.' : 'شكراً — سُجّل. تكرار «اختفى» سيخفف البلاغ، وإلغاؤه بيد المالك فقط.'))
+          : (en ? 'OK — no change.' : 'تمام — دون تغيير.');
+      showToast(msg + (synced ? '' : (en ? ' (global sync needs new Firestore rules)' : ' (المزامنة للكل تحتاج قواعد Firestore جديدة)')), 'info');
+      return { vote, synced, state: v };
+    }
+    function checkRoadReportProximity(lat, lng) {
+      const pos = [lat, lng]; const en = madarRoadLang() === 'en';
+      const banner = document.getElementById('road-report-proximity-banner');
+      const text = document.getElementById('road-report-proximity-text');
+      const actions = document.getElementById('road-report-proximity-actions');
+      for (const r of approvedVisibleRoadReports()) {
+        const d = madarDistToPolylineM(pos, r.segment);
+        const st = madarRrProx[r.id] || (madarRrProx[r.id] = { alerted: false, near: false, asked: false });
+        const vote = madarRrVoteState(r.id);
+        const cooldown = vote.lastAtMs && (Date.now() - Number(vote.lastAtMs) < 7 * 24 * 60 * 60 * 1000);
+        if (!st.alerted && d <= 250 && d > 60) {
+          st.alerted = true;
+          if (banner && text && !madarRrAskId) {
+            text.textContent = en ? `⚠️ Road report ahead: ${r.type}, about ${Math.round(d)} m.` : `⚠️ قدامك بلاغ طريق: ${MADAR_ROAD_TYPE_AR[r.type] || r.type}، بعد نحو ${Math.round(d)} م.`;
+            actions?.classList.add('hidden'); actions?.classList.remove('flex');
+            banner.classList.remove('hidden');
+            setTimeout(() => { if (!madarRrAskId) banner.classList.add('hidden'); }, 8000);
+          }
+        }
+        if (d <= 60) st.near = true;
+        if (st.near && !st.asked && d > 120 && !cooldown && !madarRrAskId) {
+          st.asked = true; madarRrAskId = r.id;
+          if (banner && text) {
+            text.textContent = en ? `You passed a road report (${r.type}). Is it still there?` : `تجاوزت بلاغ طريق (${MADAR_ROAD_TYPE_AR[r.type] || r.type}). هل ما زال موجوداً؟`;
+            actions?.classList.remove('hidden'); actions?.classList.add('flex');
+            banner.classList.remove('hidden');
+          }
+          return { asked: r.id, distM: Math.round(d) };
+        }
+        if (st.alerted && !st.near && d > 450) { st.alerted = false; }
+      }
+      return null;
+    }
+    document.querySelectorAll('[data-rr-vote]').forEach(b => b.addEventListener('click', () => answerMadarRrVote(b.dataset.rrVote)));
+    setTimeout(() => { drawApprovedRoadReports(); }, 5000);
+    setInterval(() => { try { if (typeof mbMap !== 'undefined' && mbMap && mbMap.isStyleLoaded && mbMap.isStyleLoaded() && approvedVisibleRoadReports().length && !mbMap.getSource('madar-rr-all-src')) drawApprovedRoadReports(); } catch (_) {} }, 15000);
+
     let madarOwnerRoadReportsFetch = null;
     function renderOwnerRoadReports() {
       const listEl = document.getElementById('adm-road-reports-list');
@@ -4644,6 +4849,7 @@
         ? `⚠️ ${r.type} • ${Math.round(Number(r.lengthM || 0))} m • ${r.status || 'pending'} — thick line inside the red circle is the exact reported part.`
         : `⚠️ ${MADAR_ROAD_TYPE_AR[r.type] || r.type} • ${Math.round(Number(r.lengthM || 0))} م • ${statusAr[r.status || 'pending'] || r.status} — الخط السميك داخل الدائرة الحمراء هو الجزء المبلّغ بالضبط.`;
       if (banner) banner.classList.remove('hidden');
+      ['btn-rr-banner-approve', 'btn-rr-banner-reject', 'btn-rr-banner-delete'].forEach(bid => document.getElementById(bid)?.classList.toggle('hidden', !madarIsOwner()));
       document.body.classList.add('rr-view-open');
       document.getElementById('toast')?.classList.add('hidden');
       const drawAndFit = () => {
@@ -4662,6 +4868,7 @@
     }
     async function deleteMadarRoadReport(id, skipConfirm) {
       const en = madarRoadLang() === 'en';
+      if (!madarIsOwner()) { showToast(en ? 'Only the owner can cancel a road report.' : 'إلغاء البلاغ بيد المالك فقط.', 'info'); return false; }
       const r = loadMadarRoadReports().find(x => x.id === id);
       if (!r) return false;
       if (!skipConfirm && typeof window.confirm === 'function') {
@@ -4671,7 +4878,9 @@
         if (!okDel) return false;
       }
       saveMadarRoadReports(loadMadarRoadReports().filter(x => x.id !== id));
+      if (madarRrDetailId === id) closeMadarRoadReportDetail();
       if (madarRoadReportViewId === id) closeMadarRoadReportView();
+      try { drawApprovedRoadReports(); } catch (_) {}
       renderOwnerRoadReports();
       let synced = false;
       try {
@@ -4778,6 +4987,8 @@
       if (ex) { madarRoadReportAnchor = ex.center; madarRoadReportChosen = true; refreshMadarReportDraft(); fitMadarReportSegmentInView(madarRoadReportDraft.segment, madarRoadReportDraft.center); }
     });
     document.getElementById('btn-close-road-report-view')?.addEventListener('click', closeMadarRoadReportView);
+    document.getElementById('btn-close-road-report-detail')?.addEventListener('click', closeMadarRoadReportDetail);
+    document.getElementById('btn-rr-detail-delete')?.addEventListener('click', () => { if (madarRrDetailId) deleteMadarRoadReport(madarRrDetailId); });
     document.getElementById('btn-rr-banner-approve')?.addEventListener('click', async () => { if (madarRoadReportViewId) { await setMadarRoadReportStatus(madarRoadReportViewId, 'approved'); showMadarRoadReportOnMap(madarRoadReportViewId); } });
     document.getElementById('btn-rr-banner-reject')?.addEventListener('click', async () => { if (madarRoadReportViewId) { await setMadarRoadReportStatus(madarRoadReportViewId, 'rejected'); showMadarRoadReportOnMap(madarRoadReportViewId); } });
     document.getElementById('btn-rr-banner-delete')?.addEventListener('click', () => { if (madarRoadReportViewId) deleteMadarRoadReport(madarRoadReportViewId); });
@@ -4787,7 +4998,7 @@
       madarRoadReportDraft.type = btn.dataset.reportType;
       paintMadarReportTypes();
     }));
-    window.__madarRoadReports = { load: loadMadarRoadReports, active: activeMadarRoadReports, penalty: roadReportPenaltyForRoute, draw: drawMadarReportSegment, drawnParts: () => madarRoadReportDrawnParts.slice(), applies: madarRoadReportApplies, setStatus: setMadarRoadReportStatus, loadOwner: loadOwnerRoadReports, renderOwner: renderOwnerRoadReports, showOnMap: showMadarRoadReportOnMap, pickPoint: pickMadarReportPoint, redrawCurrent: () => { if (madarRoadReportCurrentDraw) drawMadarReportSegment(madarRoadReportCurrentDraw.segment, madarRoadReportCurrentDraw.center); }, deleteReport: deleteMadarRoadReport, closeView: closeMadarRoadReportView, picking: () => madarRoadReportPicking, collapsed: () => madarRoadReportCollapsed, setCollapsed: setMadarRoadReportCollapsed, fitSegment: fitMadarReportSegmentInView, lastFit: () => madarRoadReportLastFit, panelHeight: madarRoadReportPanelHeightPx, circleRadius: madarReportCircleRadiusM, scoreCandidate: scoreMadarRouteCandidate, chosen: () => madarRoadReportChosen, draft: () => madarRoadReportDraft, viewId: () => madarRoadReportViewId, emailPayload: buildRoadReportEmailPayload, sendEmail: sendRoadReportEmail, fetchApproved: fetchApprovedRoadReports, merge: mergeMadarRoadReports, classifySurface: classifyMadarSurface, surfaceStats: routeSurfaceStats, extractSegment: extractMadarReportSegment, open: openMadarRoadReport, setAvoidUnpaved: v => { state.avoidUnpaved = !!v; }, setRouteForTest: (coords,lastPos) => { state.currentRoute = { coords, distanceKm: 1 }; state.ride.lastPos = lastPos || null; }, brouterRoute: (feature) => brouterToOsrmRoute(feature) };
+    window.__madarRoadReports = { load: loadMadarRoadReports, active: activeMadarRoadReports, penalty: roadReportPenaltyForRoute, draw: drawMadarReportSegment, drawnParts: () => madarRoadReportDrawnParts.slice(), applies: madarRoadReportApplies, setStatus: setMadarRoadReportStatus, loadOwner: loadOwnerRoadReports, renderOwner: renderOwnerRoadReports, showOnMap: showMadarRoadReportOnMap, pickPoint: pickMadarReportPoint, redrawCurrent: () => { if (madarRoadReportCurrentDraw) drawMadarReportSegment(madarRoadReportCurrentDraw.segment, madarRoadReportCurrentDraw.center); }, deleteReport: deleteMadarRoadReport, closeView: closeMadarRoadReportView, picking: () => madarRoadReportPicking, collapsed: () => madarRoadReportCollapsed, setCollapsed: setMadarRoadReportCollapsed, fitSegment: fitMadarReportSegmentInView, lastFit: () => madarRoadReportLastFit, panelHeight: madarRoadReportPanelHeightPx, circleRadius: madarReportCircleRadiusM, scoreCandidate: scoreMadarRouteCandidate, chosen: () => madarRoadReportChosen, draft: () => madarRoadReportDraft, viewId: () => madarRoadReportViewId, emailPayload: buildRoadReportEmailPayload, sendEmail: sendRoadReportEmail, fetchApproved: fetchApprovedRoadReports, drawApproved: drawApprovedRoadReports, approvedVisible: approvedVisibleRoadReports, openDetail: openMadarRoadReportDetail, closeDetail: closeMadarRoadReportDetail, detailId: () => madarRrDetailId, isOwner: madarIsOwner, proximity: checkRoadReportProximity, answerVote: answerMadarRrVote, votes: loadMadarRrVotes, eased: madarRrEased, cancelledLocal: madarRrCancelledLocal, setAskId: id => { madarRrAskId = id; }, merge: mergeMadarRoadReports, classifySurface: classifyMadarSurface, surfaceStats: routeSurfaceStats, extractSegment: extractMadarReportSegment, open: openMadarRoadReport, setAvoidUnpaved: v => { state.avoidUnpaved = !!v; }, setRouteForTest: (coords,lastPos) => { state.currentRoute = { coords, distanceKm: 1 }; state.ride.lastPos = lastPos || null; }, brouterRoute: (feature) => brouterToOsrmRoute(feature) };
 
     // v8.6.15 (Ghaith fix): OSRM public demo ignores the profile in the URL —
     // /route/v1/bike and /route/v1/driving return byte-identical CAR routes, so
@@ -6146,6 +6357,7 @@
         }
       }
       state.ride.lastPos = [lat, lng];
+      try { if (typeof checkRoadReportProximity === 'function') checkRoadReportProximity(lat, lng); } catch (_) {}
       if (typeof pushMyLocationToRoom === "function") pushMyLocationToRoom(lat, lng, state.currentBearing || 0, state.ride.currentSpeedKmh || 0);
       state.ride.lastTimeMs = nowMs;
       state.ride.riddenCoords.push([lat, lng]);
@@ -7686,8 +7898,8 @@ ${trkpts}
     } catch (probeErr) { setMadarAiStatus('unavailable', String((probeErr && probeErr.message) || probeErr)); }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.52';
-    const MADAR_BUILT_CODE = 133;
+    const MADAR_BUILT_VERSION = '8.6.55';
+    const MADAR_BUILT_CODE = 136;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
