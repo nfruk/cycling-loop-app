@@ -46,6 +46,7 @@ import com.google.firebase.auth.PhoneAuthOptions
 import com.google.firebase.auth.PhoneAuthProvider
 import com.google.firebase.FirebaseException
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.ai.ai
 import com.google.firebase.ai.type.GenerativeBackend
 import com.google.firebase.ai.type.generationConfig
@@ -708,7 +709,10 @@ class MainActivity : AppCompatActivity() {
                             }
                             return@addOnSuccessListener
                         }
-                        val legacyEmail = (doc.getString("recoveryContact") ?: "").trim().lowercase()
+                        val legacyEmail = (doc.getString("recoveryContact")
+                            ?: doc.getString("loginEmail")
+                            ?: doc.getString("email")
+                            ?: "").trim().lowercase()
                         val dName = doc.getString("displayName") ?: uname
                         val tKm = doc.getDouble("totalKm") ?: 0.0
                         val tRides = doc.getLong("totalRides") ?: 0L
@@ -733,36 +737,126 @@ class MainActivity : AppCompatActivity() {
                                 webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(true, " + JSONObject.quote("تم تسجيل الدخول بنجاح") + ", " + JSONObject.quote(profile.toString()) + ", 'login', '');", null)
                             }
                         }
-                        val attemptSignIn = { targetEmail: String ->
+                        val aliasPrimary = "${uname.replace(Regex("[^a-z0-9_.-]"), "").take(30)}@users.madar.app"
+                        // v8.6.63: one-time legacy migration that PERSISTS: create the
+                        // <uname>@users.madar.app alias account with the same password,
+                        // rebind private/info + transfer users doc authUid/authMode to it,
+                        // delete the legacy Auth account, then sign in by alias.
+                        // After this, username+password only works on any device.
+                        val migrateThenFinish = { legacyUid: String, legacyEmailUsed: String ->
+                            try {
+                                val opts = FirebaseApp.getInstance().options
+                                val migApp = try { FirebaseApp.getInstance("madarMig") } catch (_: Exception) { FirebaseApp.initializeApp(this@MainActivity, opts, "madarMig") }
+                                val migAuth = FirebaseAuth.getInstance(migApp)
+                                val afterAlias = { uid2: String ->
+                                    userRef.collection("private").document("info")
+                                        .set(hashMapOf("authUid" to uid2, "recoveryContact" to legacyEmailUsed, "recoveryEmailConfirmed" to false, "updatedAtMs" to System.currentTimeMillis()), SetOptions.merge())
+                                        .addOnCompleteListener {
+                                            userRef.update(hashMapOf<String, Any>("authUid" to uid2, "authMode" to "username_v1", "hasRecoveryEmail" to true))
+                                                .addOnSuccessListener {
+                                                    val signInAlias = {
+                                                        firebaseAuth.signInWithEmailAndPassword(aliasPrimary, pin)
+                                                            .addOnSuccessListener { r -> finishLogin(r.user?.uid ?: uid2, aliasPrimary) }
+                                                            .addOnFailureListener { finishLogin(uid2, aliasPrimary) }
+                                                    }
+                                                    val legacyUser = firebaseAuth.currentUser
+                                                    if (legacyUser != null && legacyUser.uid == legacyUid) {
+                                                        legacyUser.delete().addOnCompleteListener { signInAlias() }
+                                                    } else signInAlias()
+                                                }
+                                                .addOnFailureListener { finishLogin(legacyUid, legacyEmailUsed) }
+                                        }
+                                }
+                                migAuth.createUserWithEmailAndPassword(aliasPrimary, pin)
+                                    .addOnSuccessListener { r ->
+                                        val uid2 = r.user?.uid ?: ""
+                                        migAuth.signOut()
+                                        if (uid2.isNotEmpty()) afterAlias(uid2) else finishLogin(legacyUid, legacyEmailUsed)
+                                    }
+                                    .addOnFailureListener {
+                                        migAuth.signInWithEmailAndPassword(aliasPrimary, pin)
+                                            .addOnSuccessListener { r ->
+                                                val uid2 = r.user?.uid ?: ""
+                                                migAuth.signOut()
+                                                if (uid2.isNotEmpty()) afterAlias(uid2) else finishLogin(legacyUid, legacyEmailUsed)
+                                            }
+                                            .addOnFailureListener { finishLogin(legacyUid, legacyEmailUsed) }
+                                    }
+                            } catch (_: Exception) {
+                                finishLogin(legacyUid, legacyEmailUsed)
+                            }
+                        }
+                        // v8.6.64: alias (<uname>@users.madar.app) FIRST always.
+                        // After migration the legacy Auth account is deleted, but the
+                        // users doc may still carry loginEmail/email/recoveryContact;
+                        // trying that stale legacy email first (8.6.63) failed with
+                        // WRONG_CREDENTIALS and never reached the alias. Legacy email
+                        // is now only a fallback for not-yet-migrated accounts.
+                        val docAuthMode = (doc.getString("authMode") ?: "").trim()
+                        val wrongCreds = {
+                            mainHandler.post {
+                                webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("كلمة المرور أو البريد الإلكتروني غير صحيح لهذا الحساب") + ", '', 'login', 'WRONG_CREDENTIALS');", null)
+                            }
+                        }
+                        val attemptSignIn = { targetEmail: String, isMigration: Boolean ->
                             firebaseAuth.signInWithEmailAndPassword(targetEmail, pin)
                                 .addOnSuccessListener { authRes ->
-                                    finishLogin(authRes.user?.uid ?: sessionUid, targetEmail)
+                                    val uidNow = authRes.user?.uid ?: sessionUid
+                                    if (isMigration && targetEmail != aliasPrimary) migrateThenFinish(uidNow, targetEmail)
+                                    else finishLogin(uidNow, targetEmail)
                                 }
                                 .addOnFailureListener {
-                                    mainHandler.post {
-                                        webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("كلمة المرور أو البريد الإلكتروني غير صحيح لهذا الحساب") + ", '', 'login', 'WRONG_CREDENTIALS');", null)
+                                    if (targetEmail != aliasPrimary) {
+                                        // Already migrated? The alias may be the live account.
+                                        firebaseAuth.signInWithEmailAndPassword(aliasPrimary, pin)
+                                            .addOnSuccessListener { r -> finishLogin(r.user?.uid ?: sessionUid, aliasPrimary) }
+                                            .addOnFailureListener { wrongCreds() }
+                                    } else wrongCreds()
+                                }
+                        }
+                        if (email.contains("@")) {
+                            attemptSignIn(email, true)
+                        } else {
+                            firebaseAuth.signInWithEmailAndPassword(aliasPrimary, pin)
+                                .addOnSuccessListener { authRes -> finishLogin(authRes.user?.uid ?: sessionUid, aliasPrimary) }
+                                .addOnFailureListener {
+                                    if (docAuthMode != "username_v1" && legacyEmail.contains("@")) {
+                                        attemptSignIn(legacyEmail, true)
+                                    } else if (docAuthMode == "username_v1") {
+                                        wrongCreds()
+                                    } else {
+                                        mainHandler.post {
+                                            webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("حسابك من النظام القديم — أثبت هويتك ببريدك المسجّل مرة واحدة فقط لترحيله.") + ", '', 'login', 'MIGRATION_EMAIL_REQUIRED');", null)
+                                        }
                                     }
                                 }
                         }
-                        val loginEmail = legacyEmail.ifBlank { email }
-                        if (loginEmail.contains("@")) {
-                            attemptSignIn(loginEmail)
-                        } else {
+                        if (false) {
                             userRef.collection("private").document("info").get()
                                 .addOnSuccessListener { privDoc ->
                                     val privEmail = (privDoc.getString("recoveryContact") ?: "").trim().lowercase()
                                     if (privEmail.contains("@")) {
-                                        attemptSignIn(privEmail)
+                                        attemptSignIn(privEmail, true)
                                     } else {
-                                        mainHandler.post {
-                                            webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("أدخل بريدك الإلكتروني المسجل لإتمام تسجيل الدخول") + ", '', 'login', 'EMAIL_REQUIRED');", null)
-                                        }
+                                        val aliasEmail = "${uname.replace(Regex("[^a-z0-9_.-]"), "")}@users.madar.app"
+                                        firebaseAuth.signInWithEmailAndPassword(aliasEmail, pin)
+                                            .addOnSuccessListener { authRes -> finishLogin(authRes.user?.uid ?: sessionUid, aliasEmail) }
+                                            .addOnFailureListener {
+                                                mainHandler.post {
+                                                    webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("هذا الحساب مسجّل ببريد إلكتروني مخفي لحماية الخصوصية. أدخل بريدك المسجّل مرة واحدة لإتمام الدخول وحفظه على هذا الجهاز.") + ", '', 'login', 'EMAIL_REQUIRED');", null)
+                                                }
+                                            }
                                     }
                                 }
                                 .addOnFailureListener {
-                                    mainHandler.post {
-                                        webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("أدخل بريدك الإلكتروني المسجل لإتمام تسجيل الدخول") + ", '', 'login', 'EMAIL_REQUIRED');", null)
-                                    }
+                                    val aliasEmail = "${uname.replace(Regex("[^a-z0-9_.-]"), "")}@users.madar.app"
+                                    firebaseAuth.signInWithEmailAndPassword(aliasEmail, pin)
+                                        .addOnSuccessListener { authRes -> finishLogin(authRes.user?.uid ?: sessionUid, aliasEmail) }
+                                        .addOnFailureListener {
+                                            mainHandler.post {
+                                                webView.evaluateJavascript("window.onAuthResult && window.onAuthResult(false, " + JSONObject.quote("هذا الحساب مسجّل ببريد إلكتروني مخفي لحماية الخصوصية. أدخل بريدك المسجّل مرة واحدة لإتمام الدخول وحفظه على هذا الجهاز.") + ", '', 'login', 'EMAIL_REQUIRED');", null)
+                                            }
+                                        }
                                 }
                         }
                     }
@@ -772,6 +866,54 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
             }
+        }
+
+        @JavascriptInterface
+        fun sendLegacyPasswordReset(emailRaw: String) {
+            val email = emailRaw.trim().lowercase()
+            if (!email.contains("@") || !email.contains(".")) {
+                mainHandler.post {
+                    webView.evaluateJavascript("window.onLegacyResetResult && window.onLegacyResetResult(false, " + JSONObject.quote("أدخل بريدك المسجّل أولاً") + ");", null)
+                }
+                return
+            }
+            firebaseAuth.sendPasswordResetEmail(email)
+                .addOnSuccessListener {
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onLegacyResetResult && window.onLegacyResetResult(true, " + JSONObject.quote("إن كان البريد مسجلاً في حساب مدار، سيصلك رابط إعادة تعيين كلمة المرور خلال دقائق. افتحه وعيّن كلمة مرور جديدة ثم ارجع هنا.") + ");", null)
+                    }
+                }
+                .addOnFailureListener {
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.onLegacyResetResult && window.onLegacyResetResult(false, " + JSONObject.quote("تعذر إرسال رابط إعادة التعيين الآن.") + ");", null)
+                    }
+                }
+        }
+
+        @JavascriptInterface
+        fun getRecoveryApiBase(): String {
+            return try {
+                val ai = packageManager.getApplicationInfo(packageName, android.content.pm.PackageManager.GET_META_DATA)
+                ai.metaData?.getString("madar.recovery.api.base") ?: ""
+            } catch (_: Exception) {
+                ""
+            }
+        }
+
+        @JavascriptInterface
+        fun saveRecoveryEmailPrivate(usernameRaw: String, emailRaw: String) {
+            val uname = usernameRaw.trim().lowercase().replace("@", "")
+            val email = emailRaw.trim().lowercase()
+            val uid = firebaseAuth.currentUser?.uid ?: return
+            if (uname.length < 3 || !email.contains("@") || !email.contains(".")) return
+            firestore.collection("users").document(uname)
+                .collection("private").document("info")
+                .set(hashMapOf(
+                    "authUid" to uid,
+                    "recoveryContact" to email,
+                    "recoveryEmailConfirmed" to false,
+                    "updatedAtMs" to System.currentTimeMillis()
+                ), SetOptions.merge())
         }
 
         @JavascriptInterface
@@ -806,7 +948,8 @@ class MainActivity : AppCompatActivity() {
                             }
                             return@addOnSuccessListener
                         }
-                        firebaseAuth.createUserWithEmailAndPassword(email, pin)
+                        val cleanAlias = "${uname.replace(Regex("[^a-z0-9_.-]"), "").take(30)}@users.madar.app"
+                        firebaseAuth.createUserWithEmailAndPassword(cleanAlias, pin)
                             .addOnSuccessListener { authRes ->
                                 val uid = authRes.user?.uid ?: sessionUid
                                 val newUser = hashMapOf(
@@ -814,6 +957,8 @@ class MainActivity : AppCompatActivity() {
                                     "displayName" to displayName.ifBlank { uname },
                                     "authUid" to uid,
                                     "role" to "user",
+                                    "authMode" to "username_v1",
+                                    "hasRecoveryEmail" to false,
                                     "totalKm" to 0.0,
                                     "totalRides" to 0L,
                                     "createdAt" to System.currentTimeMillis(),
@@ -823,7 +968,7 @@ class MainActivity : AppCompatActivity() {
                                 userRef.set(newUser)
                                     .addOnSuccessListener {
                                         userRef.collection("private").document("info")
-                                            .set(hashMapOf("recoveryContact" to email, "authUid" to uid), SetOptions.merge())
+                                            .set(hashMapOf("recoveryContact" to email, "recoveryEmailConfirmed" to false, "authUid" to uid, "updatedAtMs" to System.currentTimeMillis()), SetOptions.merge())
                                         val profile = JSONObject().apply {
                                             put("username", uname)
                                             put("displayName", displayName.ifBlank { uname })
@@ -1919,6 +2064,31 @@ class MainActivity : AppCompatActivity() {
                 }
                 // 8.5 marker admins/{uid}; legacy config/admins fallback
                 // until marker doc is created and new rules are published.
+                // 8.6.65: username_v1 migration creates a NEW Auth uid and
+                // deletes the old email account, so config/admins still
+                // holds the dead uid and the owner panel vanished. The
+                // users/{uname} doc keeps role=owner (rules forbid
+                // self-setting role) and its authUid was transferred only
+                // by the previous owner, so role+authUid match is proof.
+                // Self-heal: re-add the new uid to config/admins and the
+                // marker doc (succeeds once the 8.6.65 rules publish;
+                // silently refused before that, panel still shows).
+                val ownerDocFallback = {
+                    firestore.collection("users").document(uname).get()
+                        .addOnSuccessListener { doc ->
+                            val proven = doc != null && doc.exists() &&
+                                doc.getString("role") == "owner" &&
+                                doc.getString("authUid") == uid
+                            if (proven) {
+                                firestore.collection("admins").document(uid)
+                                    .set(hashMapOf("username" to uname, "restoredAt" to System.currentTimeMillis()))
+                                firestore.collection("config").document("admins")
+                                    .update("uids", com.google.firebase.firestore.FieldValue.arrayUnion(uid))
+                            }
+                            applyOwnerResult(proven)
+                        }
+                        .addOnFailureListener { applyOwnerResult(false) }
+                }
                 firestore.collection("admins").document(uid).get()
                     .addOnSuccessListener { marker ->
                         if (marker != null && marker.exists()) {
@@ -1927,12 +2097,16 @@ class MainActivity : AppCompatActivity() {
                             firestore.collection("config").document("admins").get()
                                 .addOnSuccessListener { cfg ->
                                     val uidsList = (cfg.get("uids") as? List<*>)?.mapNotNull { it?.toString() } ?: emptyList()
-                                    applyOwnerResult(uidsList.contains(uid) || cfg.getBoolean(uid) == true)
+                                    if (uidsList.contains(uid) || cfg.getBoolean(uid) == true) {
+                                        applyOwnerResult(true)
+                                    } else {
+                                        ownerDocFallback()
+                                    }
                                 }
-                                .addOnFailureListener { applyOwnerResult(false) }
+                                .addOnFailureListener { ownerDocFallback() }
                         }
                     }
-                    .addOnFailureListener { applyOwnerResult(false) }
+                    .addOnFailureListener { ownerDocFallback() }
             }
         }
 
