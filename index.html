@@ -2903,6 +2903,8 @@
             if (typeof showToast === 'function') showToast('تم تحديث نقطة البداية والنهاية', 'success');
           });
           mbMap.on('style.load', () => { window._ofmStyleLoaded = true;
+            try { if (typeof drawApprovedRoadReports === 'function') setTimeout(() => { try { drawApprovedRoadReports(); } catch (_) {} }, 120); } catch (_) {}
+            try { if (typeof fetchApprovedRoadReports === 'function' && !window.__madarRrFetchedOkOnce) setTimeout(() => { try { fetchApprovedRoadReports(); } catch (_) {} }, 400); } catch (_) {}
             try {
               if (activeMode === 'mapbox' && mbMap.setFog) {
                 mbMap.setFog({ color: state.nightMode ? 'rgb(0, 0, 0)' : 'rgb(200, 218, 240)', 'horizon-blend': 0.15 });
@@ -4509,13 +4511,85 @@
       try { if (typeof MADAR_FS_BASE !== 'undefined' && MADAR_FS_BASE) return MADAR_FS_BASE; } catch (_) {}
       return 'https://firestore.googleapis.com/v1/projects/madar-ebb8d/databases/(default)/documents';
     }
+    function madarGetWebFirebaseApiKey() {
+      try {
+        const c1 = window.__MADAR_AI_CONFIG__ && window.__MADAR_AI_CONFIG__.firebaseConfig;
+        if (c1 && c1.apiKey) return String(c1.apiKey).trim();
+        const c2 = window.__MADAR_FIREBASE_WEB_CONFIG__;
+        if (c2 && c2.apiKey) return String(c2.apiKey).trim();
+      } catch (_) {}
+      return '';
+    }
+    const MADAR_WEB_AUTH_KEY = 'madar_web_auth_session_v1';
+    function madarReadWebAuthSession() {
+      try {
+        const s = JSON.parse(localStorage.getItem(MADAR_WEB_AUTH_KEY) || 'null');
+        return (s && typeof s === 'object') ? s : null;
+      } catch (_) { return null; }
+    }
+    function madarSaveWebAuthSession(sess) {
+      try {
+        if (!sess) localStorage.removeItem(MADAR_WEB_AUTH_KEY);
+        else localStorage.setItem(MADAR_WEB_AUTH_KEY, JSON.stringify(sess));
+      } catch (_) {}
+    }
+    async function madarEnsureWebIdToken(allowAnonymous = false) {
+      try {
+        const apiKey = madarGetWebFirebaseApiKey();
+        if (!apiKey) return '';
+        const sess = madarReadWebAuthSession();
+        if (sess && sess.idToken && Number(sess.expiresAtMs || 0) > Date.now() + 60000) {
+          return String(sess.idToken);
+        }
+        if (sess && sess.refreshToken) {
+          const rRes = await fetch(`https://securetoken.googleapis.com/v1/token?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: `grant_type=refresh_token&refresh_token=${encodeURIComponent(sess.refreshToken)}`
+          });
+          if (rRes && rRes.ok) {
+            const rd = await rRes.json();
+            if (rd && rd.id_token) {
+              sess.idToken = rd.id_token;
+              sess.refreshToken = rd.refresh_token || sess.refreshToken;
+              sess.uid = rd.user_id || sess.uid || '';
+              sess.expiresAtMs = Date.now() + (Number(rd.expires_in || 3600) * 1000);
+              madarSaveWebAuthSession(sess);
+              return String(sess.idToken);
+            }
+          }
+        }
+        if (!allowAnonymous) return '';
+        if (window.__madarAnonToken && Number(window.__madarAnonTokenExp || 0) > Date.now() + 60000) {
+          return window.__madarAnonToken;
+        }
+        const aRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ returnSecureToken: true })
+        });
+        if (aRes && aRes.ok) {
+          const ad = await aRes.json();
+          if (ad && ad.idToken) {
+            window.__madarAnonToken = String(ad.idToken);
+            window.__madarAnonTokenExp = Date.now() + (Number(ad.expiresIn || 3600) * 1000);
+            return window.__madarAnonToken;
+          }
+        }
+      } catch (_) {}
+      return '';
+    }
     async function madarRoadAuthHeaders() {
       const headers = { 'Content-Type': 'application/json' };
       try {
+        let token = '';
         if (typeof getNativeFirebaseIdToken === 'function') {
-          const token = await getNativeFirebaseIdToken();
-          if (token) headers.Authorization = `Bearer ${token}`;
+          token = await getNativeFirebaseIdToken();
         }
+        if (!token) {
+          token = await madarEnsureWebIdToken(true);
+        }
+        if (token) headers.Authorization = `Bearer ${token}`;
       } catch (_) {}
       return headers;
     }
@@ -4550,15 +4624,37 @@
         try { const j = await res.json(); return j && j.success !== false; } catch (_) { return true; }
       } catch (_) { return false; }
     }
+    function madarSanitizeSegment(raw) {
+      if (!Array.isArray(raw)) return [];
+      const out = [];
+      const toNum = (v) => (v === null || v === undefined || typeof v === 'boolean' || v === '') ? NaN : Number(v);
+      for (let i = 0; i < raw.length; i++) {
+        const pt = raw[i];
+        let lat, lng;
+        if (Array.isArray(pt) && pt.length >= 2) { lat = toNum(pt[0]); lng = toNum(pt[1]); }
+        else if (pt && typeof pt === 'object') { lat = toNum(pt.lat); lng = toNum(pt.lng); }
+        else continue;
+        if (Number.isFinite(lat) && Number.isFinite(lng) && lat >= -90 && lat <= 90 && lng >= -180 && lng <= 180) {
+          out.push([lat, lng]);
+        }
+      }
+      return out;
+    }
     function parseMadarRoadReportDoc(doc) {
       const f = (doc && doc.fields) || {};
       const sv = k => (f[k] && f[k].stringValue) || '';
       const iv = k => Number((f[k] && f[k].integerValue) || 0);
-      let segment = [], center = null;
-      try { segment = JSON.parse(sv('segmentJson') || '[]'); } catch (_) {}
+      let rawSeg = [], center = null;
+      try { rawSeg = JSON.parse(sv('segmentJson') || '[]'); } catch (_) {}
       try { center = JSON.parse(sv('centerJson') || 'null'); } catch (_) {}
+      const segment = madarSanitizeSegment(rawSeg);
       const id = String((doc && doc.name) || '').split('/').pop();
-      if (!id || !Array.isArray(segment) || segment.length < 2) return null;
+      if (!id || segment.length < 2) return null;
+      if (Array.isArray(center) && center.length >= 2 && Number.isFinite(Number(center[0])) && Number.isFinite(Number(center[1]))) {
+        center = [Number(center[0]), Number(center[1])];
+      } else {
+        center = null;
+      }
       const username = sv('username');
       return normalizeMadarRoadReport({
         id, type: sv('type') || 'unpaved', segment, center,
@@ -4583,17 +4679,28 @@
     }
     // Approved reports apply to everyone once fetched. Under current
     // published rules this read may be refused; then nothing is claimed.
+    let madarRrFetchRetries = 0;
+    let madarRrLastFetchStatus = null;
+    function madarScheduleRrRetry() {
+      if (madarRrFetchRetries >= 3) return;
+      madarRrFetchRetries++;
+      setTimeout(() => { try { fetchApprovedRoadReports(); } catch (_) {} }, 3500);
+    }
     async function fetchApprovedRoadReports() {
       // Firestore rules are not filters: a plain list of roadReports is
-      // refused for non-admins because pending docs exist. Query only
+      // refused for non-admins/guests because pending docs exist. Query only
       // status=='approved' via runQuery so the rule is provable; owner
       // list (admin) is tried first so the panel still sees pending.
       try {
         const headers = await madarRoadAuthHeaders();
+        const hasAuth = !!headers.Authorization;
         const listRes = await fetch(`${madarRoadFsBase()}/roadReports?pageSize=200`, { cache: 'no-store', headers });
         if (listRes.ok) {
           const data = await listRes.json();
           const all = (data.documents || []).map(parseMadarRoadReportDoc).filter(Boolean);
+          window.__madarRrFetchedOkOnce = true;
+          madarRrFetchRetries = 0;
+          madarRrLastFetchStatus = { ok: true, mode: 'list', status: listRes.status, hasAuth, count: all.length, atMs: Date.now() };
           mergeMadarRoadReports(all);
           return { ok: true, status: listRes.status, reports: all };
         }
@@ -4605,12 +4712,23 @@
             limit: 200
           } })
         });
-        if (!qRes.ok) return { ok: false, status: qRes.status, reports: [] };
+        if (!qRes.ok) {
+          madarRrLastFetchStatus = { ok: false, mode: 'runQuery', status: qRes.status, hasAuth, count: 0, atMs: Date.now() };
+          if (qRes.status === 401 || qRes.status === 403 || !hasAuth) madarScheduleRrRetry();
+          return { ok: false, status: qRes.status, hasAuth, reports: [] };
+        }
         const rows = await qRes.json();
         const approved = (Array.isArray(rows) ? rows : []).map(r => r && r.document ? parseMadarRoadReportDoc(r.document) : null).filter(Boolean);
+        window.__madarRrFetchedOkOnce = true;
+        madarRrFetchRetries = 0;
+        madarRrLastFetchStatus = { ok: true, mode: 'runQuery', status: qRes.status, hasAuth, count: approved.length, atMs: Date.now() };
         mergeMadarRoadReports(approved);
         return { ok: true, status: qRes.status, reports: approved };
-      } catch (_) { return { ok: false, status: 0, reports: [] }; }
+      } catch (_) {
+        madarRrLastFetchStatus = { ok: false, mode: 'error', status: 0, hasAuth: false, count: 0, atMs: Date.now() };
+        madarScheduleRrRetry();
+        return { ok: false, status: 0, reports: [] };
+      }
     }
 
     // 8.6.56: fetch every rider's confirmation and aggregate per report,
@@ -4645,7 +4763,7 @@
       return loadMadarRoadReports().filter(r => (r.status || 'pending') === 'approved' && madarRoadReportApplies(r));
     }
     function drawApprovedRoadReports() {
-      const reports = approvedVisibleRoadReports();
+      const reports = approvedVisibleRoadReports().map(r => Object.assign({}, r, { segment: madarSanitizeSegment(r.segment) })).filter(r => r.segment.length >= 2);
       // Leaflet (fallback / hidden under MapLibre)
       try {
         if (typeof map !== 'undefined' && map && typeof L !== 'undefined') {
@@ -4656,7 +4774,7 @@
             const line = L.polyline(r.segment, { color, weight: 7, opacity: 0.9 });
             line.on('click', (ev) => { try { if (ev.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent); } catch (_) {} openMadarRoadReportDetail(r.id); });
             parts.push(line);
-            const c = r.center || madarSegmentCenter(r.segment);
+            const c = (Array.isArray(r.center) && r.center.length >= 2) ? r.center : madarSegmentCenter(r.segment);
             if (c) { const mk = L.marker(c, { icon: L.divIcon({ className: '', html: '<div style="font-size:18px;text-shadow:0 1px 3px #000;cursor:pointer;padding:6px">⚠️</div>', iconSize: [34, 34], iconAnchor: [17, 17] }) });
               mk.on('click', (ev) => { try { if (ev.originalEvent) L.DomEvent.stopPropagation(ev.originalEvent); } catch (_) {} openMadarRoadReportDetail(r.id); });
               parts.push(mk); }
@@ -5047,7 +5165,7 @@
       madarRoadReportDraft.type = btn.dataset.reportType;
       paintMadarReportTypes();
     }));
-    window.__madarRoadReports = { load: loadMadarRoadReports, active: activeMadarRoadReports, penalty: roadReportPenaltyForRoute, draw: drawMadarReportSegment, drawnParts: () => madarRoadReportDrawnParts.slice(), applies: madarRoadReportApplies, setStatus: setMadarRoadReportStatus, loadOwner: loadOwnerRoadReports, renderOwner: renderOwnerRoadReports, showOnMap: showMadarRoadReportOnMap, pickPoint: pickMadarReportPoint, redrawCurrent: () => { if (madarRoadReportCurrentDraw) drawMadarReportSegment(madarRoadReportCurrentDraw.segment, madarRoadReportCurrentDraw.center); }, deleteReport: deleteMadarRoadReport, closeView: closeMadarRoadReportView, picking: () => madarRoadReportPicking, collapsed: () => madarRoadReportCollapsed, setCollapsed: setMadarRoadReportCollapsed, fitSegment: fitMadarReportSegmentInView, lastFit: () => madarRoadReportLastFit, panelHeight: madarRoadReportPanelHeightPx, circleRadius: madarReportCircleRadiusM, scoreCandidate: scoreMadarRouteCandidate, chosen: () => madarRoadReportChosen, draft: () => madarRoadReportDraft, viewId: () => madarRoadReportViewId, emailPayload: buildRoadReportEmailPayload, sendEmail: sendRoadReportEmail, fetchApproved: fetchApprovedRoadReports, fetchConfirmations: fetchRoadReportConfirmations, drawApproved: drawApprovedRoadReports, approvedVisible: approvedVisibleRoadReports, openDetail: openMadarRoadReportDetail, closeDetail: closeMadarRoadReportDetail, detailId: () => madarRrDetailId, isOwner: madarIsOwner, proximity: checkRoadReportProximity, answerVote: answerMadarRrVote, votes: loadMadarRrVotes, eased: madarRrEased, cancelledLocal: madarRrCancelledLocal, setAskId: id => { madarRrAskId = id; }, merge: mergeMadarRoadReports, classifySurface: classifyMadarSurface, surfaceStats: routeSurfaceStats, extractSegment: extractMadarReportSegment, open: openMadarRoadReport, setAvoidUnpaved: v => { state.avoidUnpaved = !!v; }, setRouteForTest: (coords,lastPos) => { state.currentRoute = { coords, distanceKm: 1 }; state.ride.lastPos = lastPos || null; }, brouterRoute: (feature) => brouterToOsrmRoute(feature) };
+    window.__madarRoadReports = { load: loadMadarRoadReports, active: activeMadarRoadReports, penalty: roadReportPenaltyForRoute, draw: drawMadarReportSegment, drawnParts: () => madarRoadReportDrawnParts.slice(), applies: madarRoadReportApplies, setStatus: setMadarRoadReportStatus, loadOwner: loadOwnerRoadReports, renderOwner: renderOwnerRoadReports, showOnMap: showMadarRoadReportOnMap, pickPoint: pickMadarReportPoint, redrawCurrent: () => { if (madarRoadReportCurrentDraw) drawMadarReportSegment(madarRoadReportCurrentDraw.segment, madarRoadReportCurrentDraw.center); }, deleteReport: deleteMadarRoadReport, closeView: closeMadarRoadReportView, picking: () => madarRoadReportPicking, collapsed: () => madarRoadReportCollapsed, setCollapsed: setMadarRoadReportCollapsed, fitSegment: fitMadarReportSegmentInView, lastFit: () => madarRoadReportLastFit, panelHeight: madarRoadReportPanelHeightPx, circleRadius: madarReportCircleRadiusM, scoreCandidate: scoreMadarRouteCandidate, chosen: () => madarRoadReportChosen, draft: () => madarRoadReportDraft, viewId: () => madarRoadReportViewId, emailPayload: buildRoadReportEmailPayload, sendEmail: sendRoadReportEmail, fetchApproved: fetchApprovedRoadReports, lastFetchStatus: () => madarRrLastFetchStatus, fetchConfirmations: fetchRoadReportConfirmations, drawApproved: drawApprovedRoadReports, approvedVisible: approvedVisibleRoadReports, openDetail: openMadarRoadReportDetail, closeDetail: closeMadarRoadReportDetail, detailId: () => madarRrDetailId, isOwner: madarIsOwner, proximity: checkRoadReportProximity, answerVote: answerMadarRrVote, votes: loadMadarRrVotes, eased: madarRrEased, cancelledLocal: madarRrCancelledLocal, setAskId: id => { madarRrAskId = id; }, merge: mergeMadarRoadReports, classifySurface: classifyMadarSurface, surfaceStats: routeSurfaceStats, extractSegment: extractMadarReportSegment, open: openMadarRoadReport, setAvoidUnpaved: v => { state.avoidUnpaved = !!v; }, setRouteForTest: (coords,lastPos) => { state.currentRoute = { coords, distanceKm: 1 }; state.ride.lastPos = lastPos || null; }, brouterRoute: (feature) => brouterToOsrmRoute(feature) };
 
     // v8.6.15 (Ghaith fix): OSRM public demo ignores the profile in the URL —
     // /route/v1/bike and /route/v1/driving return byte-identical CAR routes, so
@@ -7947,8 +8065,8 @@ ${trkpts}
     } catch (probeErr) { setMadarAiStatus('unavailable', String((probeErr && probeErr.message) || probeErr)); }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.56';
-    const MADAR_BUILT_CODE = 137;
+    const MADAR_BUILT_VERSION = '8.6.57';
+    const MADAR_BUILT_CODE = 138;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -8577,7 +8695,7 @@ ${trkpts}
         return;
       }
       if (typeof window.AndroidBleBridge === 'undefined') {
-        showAuthError('تسجيل الدخول وإنشاء الحساب متاحان داخل تطبيق الأندرويد APK — يمكنك المتابعة كضيف لتجربة التطبيق.');
+        madarHandleWebAuth(currentAuthTab, uname, dname, pin, rec);
         return;
       }
       if (currentAuthTab === 'login' && typeof window.AndroidBleBridge.loginExistingUser === 'function') {
@@ -8590,8 +8708,161 @@ ${trkpts}
         // Fallback only for older APK bridges missing strict endpoints
         showToast('جاري التحقق من الحساب...', 'info');
         window.AndroidBleBridge.registerOrLoginUser(uname, dname, pin, rec);
+      } else {
+        madarHandleWebAuth(currentAuthTab, uname, dname, pin, rec);
       }
     });
+
+    async function madarHandleWebAuth(mode, uname, dname, pin, rec) {
+      const apiKey = (typeof madarGetWebFirebaseApiKey === 'function') ? madarGetWebFirebaseApiKey() : '';
+      if (!apiKey) {
+        showAuthError('تعذر الاتصال بخدمة الحسابات في هذه النسخة لأن إعدادات Firebase Web غير محمّلة. يمكنك المحاولة بعد تحديث النسخة أو التواصل مع الدعم.');
+        return;
+      }
+      const fsBase = (typeof MADAR_FS_BASE !== 'undefined' && MADAR_FS_BASE)
+        ? MADAR_FS_BASE
+        : 'https://firestore.googleapis.com/v1/projects/madar-ebb8d/databases/(default)/documents';
+      const email = rec && rec.includes('@') ? rec : (uname.includes('@') ? uname : '');
+      try {
+        if (mode === 'signup') {
+          if (!email || !email.includes('.')) {
+            showAuthError('أدخل بريداً إلكترونياً صحيحاً لإنشاء الحساب.');
+            return;
+          }
+          showToast('جاري إنشاء حسابك الجديد...', 'info');
+          const authRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password: pin, returnSecureToken: true })
+          });
+          const authData = await authRes.json().catch(() => ({}));
+          if (!authRes.ok || !authData.idToken) {
+            const code = String((authData && authData.error && authData.error.message) || '');
+            if (code.includes('EMAIL_EXISTS')) {
+              window.onAuthResult(false, 'هذا البريد الإلكتروني مسجّل مسبقاً.', '', 'signup', 'EMAIL_EXISTS');
+            } else if (code.includes('WEAK_PASSWORD')) {
+              window.onAuthResult(false, 'كلمة المرور ضعيفة — استخدم 6 أحرف أو أرقام على الأقل.', '', 'signup', 'WEAK_PASSWORD');
+            } else if (code.includes('INVALID_EMAIL')) {
+              window.onAuthResult(false, 'صيغة البريد الإلكتروني غير صحيحة.', '', 'signup', 'INVALID_EMAIL');
+            } else {
+              window.onAuthResult(false, 'تعذر إنشاء الحساب حالياً. حاول مجدداً.', '', 'signup', code || 'SIGNUP_FAILED');
+            }
+            return;
+          }
+          const uid = String(authData.localId || '');
+          const cleanUname = uname.replace(/[^a-z0-9_.-]/g, '').slice(0, 30) || ('u_' + uid.slice(0, 8));
+          const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${authData.idToken}` };
+          // Check username uniqueness before creating user profile
+          const checkRes = await fetch(`${fsBase}/users/${encodeURIComponent(cleanUname)}`, { headers, cache: 'no-store' });
+          if (checkRes && checkRes.ok) {
+            window.onAuthResult(false, 'اسم المستخدم مسجّل مسبقاً — اختر اسماً آخر.', '', 'signup', 'USERNAME_EXISTS');
+            return;
+          }
+          const createRes = await fetch(`${fsBase}/users?documentId=${encodeURIComponent(cleanUname)}`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({
+              fields: {
+                authUid: { stringValue: uid },
+                username: { stringValue: cleanUname },
+                displayName: { stringValue: String(dname || cleanUname).replace(/[<>]/g, '').slice(0, 40) || cleanUname },
+                role: { stringValue: 'user' },
+                totalKm: { doubleValue: 0 },
+                totalRides: { integerValue: '0' },
+                createdAtMs: { integerValue: String(Date.now()) }
+              }
+            })
+          });
+          if (!createRes || !createRes.ok) {
+            window.onAuthResult(false, 'تم التحقق من البريد لكن تعذر حفظ الملف الشخصي الآن.', '', 'signup', 'PROFILE_WRITE_FAILED');
+            return;
+          }
+          const sess = {
+            idToken: authData.idToken,
+            refreshToken: authData.refreshToken || '',
+            uid,
+            email,
+            username: cleanUname,
+            expiresAtMs: Date.now() + (Number(authData.expiresIn || 3600) * 1000)
+          };
+          madarSaveWebAuthSession(sess);
+          _madarIdTokenCache = { token: authData.idToken, at: Date.now() };
+          const prof = { username: cleanUname, displayName: String(dname || cleanUname).slice(0, 40), email, authUid: uid, totalKm: 0, totalRides: 0 };
+          window.onAuthResult(true, 'تم إنشاء حسابك بنجاح!', JSON.stringify(prof), 'signup', '');
+          try { fetchApprovedRoadReports(); } catch (_) {}
+          return;
+        }
+
+        // Login flow on Web
+        if (!email || !email.includes('.')) {
+          showAuthError('لتسجيل الدخول على الويب، أدخل البريد الإلكتروني المسجّل في حقل البريد الإلكتروني.');
+          return;
+        }
+        showToast('جاري التحقق من بيانات الدخول...', 'info');
+        const loginRes = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password: pin, returnSecureToken: true })
+        });
+        const loginData = await loginRes.json().catch(() => ({}));
+        if (!loginRes.ok || !loginData.idToken) {
+          const code = String((loginData && loginData.error && loginData.error.message) || '');
+          if (code.includes('EMAIL_NOT_FOUND') || code.includes('USER_NOT_FOUND')) {
+            window.onAuthResult(false, 'الحساب غير موجود. تأكد من البريد الإلكتروني أو أنشئ حساباً جديداً.', '', 'login', 'USER_NOT_FOUND');
+          } else if (code.includes('INVALID_PASSWORD') || code.includes('INVALID_LOGIN_CREDENTIALS')) {
+            window.onAuthResult(false, 'البريد الإلكتروني أو كلمة المرور غير صحيحة.', '', 'login', 'INVALID_CREDENTIALS');
+          } else {
+            window.onAuthResult(false, 'تعذر تسجيل الدخول حالياً. حاول مجدداً.', '', 'login', code || 'LOGIN_FAILED');
+          }
+          return;
+        }
+        const uid = String(loginData.localId || '');
+        const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${loginData.idToken}` };
+        let prof = { username: uname.replace(/@.*/, '') || 'user', displayName: dname || uname, email, authUid: uid, totalKm: 0, totalRides: 0 };
+        const qRes = await fetch(`${fsBase}:runQuery`, {
+          method: 'POST',
+          headers,
+          cache: 'no-store',
+          body: JSON.stringify({
+            structuredQuery: {
+              from: [{ collectionId: 'users' }],
+              where: { fieldFilter: { field: { fieldPath: 'authUid' }, op: 'EQUAL', value: { stringValue: uid } } },
+              limit: 1
+            }
+          })
+        });
+        if (qRes && qRes.ok) {
+          const rows = await qRes.json().catch(() => []);
+          const doc = Array.isArray(rows) && rows[0] && rows[0].document;
+          if (doc && doc.fields) {
+            const f = doc.fields;
+            const docId = String(doc.name || '').split('/').pop();
+            prof = {
+              username: (f.username && f.username.stringValue) || docId || prof.username,
+              displayName: (f.displayName && f.displayName.stringValue) || docId || prof.displayName,
+              email,
+              authUid: uid,
+              totalKm: Number((f.totalKm && (f.totalKm.doubleValue || f.totalKm.integerValue)) || 0),
+              totalRides: Number((f.totalRides && (f.totalRides.integerValue || f.totalRides.doubleValue)) || 0)
+            };
+          }
+        }
+        madarSaveWebAuthSession({
+          idToken: loginData.idToken,
+          refreshToken: loginData.refreshToken || '',
+          uid,
+          email,
+          username: prof.username,
+          expiresAtMs: Date.now() + (Number(loginData.expiresIn || 3600) * 1000)
+        });
+        _madarIdTokenCache = { token: loginData.idToken, at: Date.now() };
+        window.onAuthResult(true, 'تم تسجيل الدخول بنجاح!', JSON.stringify(prof), 'login', '');
+        try { fetchApprovedRoadReports(); } catch (_) {}
+      } catch (_) {
+        showAuthError('تعذر الاتصال بخدمة الحسابات حالياً. تحقق من الإنترنت وحاول مجدداً.');
+      }
+    }
+    window.__madarWebAuth = { submit: madarHandleWebAuth, ensureToken: madarEnsureWebIdToken, readSession: madarReadWebAuthSession, clearSession: () => madarSaveWebAuthSession(null) };
 
     document.getElementById('btn-auth-logout')?.addEventListener('click', () => {
       friendState.user = null;
@@ -8608,6 +8879,7 @@ ${trkpts}
       // session), so the next user never inherits this identity.
       if (typeof window.AndroidBleBridge?.logoutUser === 'function') window.AndroidBleBridge.logoutUser();
       else window.AndroidBleBridge?.logoutOwnerCleanup?.();
+      try { madarSaveWebAuthSession(null); _madarIdTokenCache = { token: '', at: 0 }; } catch (_) {}
       localStorage.removeItem('madar_user_profile');
       localStorage.removeItem('madar_rider_id');
       localStorage.removeItem('madar_rider_name');
@@ -10148,6 +10420,7 @@ ${trkpts}
       _madarIdTokenWaiters = [];
       _madarIdTokenInFlight = null;
       waiters.forEach((fn) => { try { fn(t); } catch (_) {} });
+      try { if (t && !window.__madarRrFetchedOkOnce && typeof fetchApprovedRoadReports === 'function') setTimeout(() => { try { fetchApprovedRoadReports(); } catch (_) {} }, 150); } catch (_) {}
     };
     async function getNativeFirebaseIdToken() {
       try {
@@ -10157,6 +10430,10 @@ ${trkpts}
         if (typeof window.__MADAR_GET_ID_TOKEN__ === 'function') {
           const t = await window.__MADAR_GET_ID_TOKEN__();
           if (t) { _madarIdTokenCache = { token: t, at: Date.now() }; return t; }
+        }
+        if (typeof window.AndroidBleBridge === 'undefined' && typeof madarEnsureWebIdToken === 'function') {
+          const wt = await madarEnsureWebIdToken(false);
+          if (wt) { _madarIdTokenCache = { token: wt, at: Date.now() }; return wt; }
         }
         if (typeof window.AndroidBleBridge !== 'undefined' && typeof window.AndroidBleBridge.getFirebaseIdToken === 'function') {
           if (!_madarIdTokenInFlight) {
