@@ -4088,7 +4088,18 @@
     const MADAR_RR_VOTES_KEY = 'madar_road_report_votes_v1';
     function loadMadarRrVotes() { try { const v = JSON.parse(localStorage.getItem(MADAR_RR_VOTES_KEY) || '{}'); return (v && typeof v === 'object') ? v : {}; } catch (_) { return {}; } }
     function saveMadarRrVotes(v) { try { localStorage.setItem(MADAR_RR_VOTES_KEY, JSON.stringify(v || {})); } catch (_) {} }
-    function madarRrVoteState(id) { return loadMadarRrVotes()[id] || { still: 0, gone: 0 }; }
+    const MADAR_RR_REMOTE_KEY = 'madar_road_report_votes_remote_v1';
+    function loadMadarRrRemoteVotes() { try { const v = JSON.parse(localStorage.getItem(MADAR_RR_REMOTE_KEY) || '{}'); return (v && typeof v === 'object') ? v : {}; } catch (_) { return {}; } }
+    function madarRrVoteState(id) {
+      const local = loadMadarRrVotes()[id] || { still: 0, gone: 0 };
+      const remote = loadMadarRrRemoteVotes()[id];
+      if (!remote) return local;
+      // Global confirmations (one doc per rider uid) are the truth once
+      // fetched; local counts only cover this device before first sync.
+      return { still: Number(remote.still || 0), gone: Number(remote.gone || 0),
+        renewedUntilMs: Math.max(Number(remote.renewedUntilMs || 0), Number(local.renewedUntilMs || 0)),
+        lastVote: local.lastVote, lastAtMs: local.lastAtMs, global: true };
+    }
     function madarRrEased(r) { const v = madarRrVoteState(r && r.id); return Number(v.gone || 0) >= 2 && Number(v.gone || 0) > Number(v.still || 0); }
     function madarRrCancelledLocal(r) { return false; } // 8.6.54: votes never cancel a report; only the owner cancels/deletes it
     function madarRoadReportApplies(r, nowMs) {
@@ -4567,6 +4578,7 @@
       const list = Object.values(byId).sort((a, b) => Number(b.createdAtMs || 0) - Number(a.createdAtMs || 0));
       saveMadarRoadReports(list);
       try { drawApprovedRoadReports(); } catch (_) {}
+      try { fetchRoadReportConfirmations(); } catch (_) {}
       return list;
     }
     // Approved reports apply to everyone once fetched. Under current
@@ -4599,6 +4611,31 @@
         mergeMadarRoadReports(approved);
         return { ok: true, status: qRes.status, reports: approved };
       } catch (_) { return { ok: false, status: 0, reports: [] }; }
+    }
+
+    // 8.6.56: fetch every rider's confirmation and aggregate per report,
+    // so a vote eases/renews the report for everyone, not only this device.
+    async function fetchRoadReportConfirmations() {
+      try {
+        const headers = await madarRoadAuthHeaders();
+        const res = await fetch(`${madarRoadFsBase()}/roadReportConfirmations?pageSize=500`, { cache: 'no-store', headers });
+        if (!res.ok) return { ok: false, status: res.status };
+        const data = await res.json();
+        const agg = {};
+        (data.documents || []).forEach(doc => {
+          const f = (doc && doc.fields) || {};
+          const reportId = f.reportId && f.reportId.stringValue;
+          const vote = f.vote && f.vote.stringValue;
+          const atMs = Number((f.atMs && f.atMs.integerValue) || 0);
+          if (!reportId || !vote) return;
+          const a = agg[reportId] || (agg[reportId] = { still: 0, gone: 0, renewedUntilMs: 0 });
+          if (vote === 'still') { a.still++; if (atMs) a.renewedUntilMs = Math.max(a.renewedUntilMs, atMs + 30 * 24 * 60 * 60 * 1000); }
+          else if (vote === 'gone') a.gone++;
+        });
+        try { localStorage.setItem(MADAR_RR_REMOTE_KEY, JSON.stringify(agg)); } catch (_) {}
+        try { drawApprovedRoadReports(); } catch (_) {}
+        return { ok: true, status: res.status, reports: Object.keys(agg).length };
+      } catch (_) { return { ok: false, status: 0 }; }
     }
 
     // --- 8.6.53-beta: approved reports visible to everyone + proximity confirm ---
@@ -4682,8 +4719,8 @@
       if (title) title.textContent = `⚠️ ${en ? r.type : (MADAR_ROAD_TYPE_AR[r.type] || r.type)} • ${Math.round(Number(r.lengthM || 0))} ${en ? 'm' : 'م'}`;
       const when = r.createdAtMs ? new Date(Number(r.createdAtMs)).toLocaleString(en ? 'en-GB' : 'ar-SA', { timeZone: 'Asia/Riyadh' }) : '—';
       if (body) body.textContent = en
-        ? `Status: ${r.status || 'pending'} • by ${r.username ? '@' + r.username : 'guest'} • ${when}. Confirmations on this device: still there ${Number(v.still || 0)}, gone ${Number(v.gone || 0)}${madarRrEased(r) ? ' (block eased to a soft penalty)' : ''}. Only the owner can cancel this report.`
-        : `الحالة: ${statusAr[r.status || 'pending'] || r.status} • من ${r.username ? '@' + r.username : 'ضيف'} • ${when}. تأكيدات هذا الجهاز: موجود ${Number(v.still || 0)}، اختفى ${Number(v.gone || 0)}${madarRrEased(r) ? ' (الحظر مخفّف إلى تجنب خفيف)' : ''}. إلغاء البلاغ بيد المالك فقط.`;
+        ? `Status: ${r.status || 'pending'} • by ${r.username ? '@' + r.username : 'guest'} • ${when}. Rider confirmations: still there ${Number(v.still || 0)}, gone ${Number(v.gone || 0)}${madarRrEased(r) ? ' (block eased to a soft penalty)' : ''}. Only the owner can cancel this report.`
+        : `الحالة: ${statusAr[r.status || 'pending'] || r.status} • من ${r.username ? '@' + r.username : 'ضيف'} • ${when}. تأكيدات الراكبين: موجود ${Number(v.still || 0)}، اختفى ${Number(v.gone || 0)}${madarRrEased(r) ? ' (الحظر مخفّف إلى تجنب خفيف)' : ''}. إلغاء البلاغ بيد المالك فقط.`;
       const owner = madarIsOwner();
       if (delBtn) { delBtn.classList.toggle('hidden', !owner); delBtn.textContent = en ? 'Cancel report (owner only)' : 'إلغاء البلاغ (المالك فقط)'; }
       if (card) card.classList.remove('hidden');
@@ -4696,22 +4733,34 @@
     function madarRrDeviceId() {
       try { let id = localStorage.getItem('madar_device_id'); if (!id) { id = 'd' + Math.random().toString(36).slice(2, 10); localStorage.setItem('madar_device_id', id); } return id; } catch (_) { return 'guest'; }
     }
+    function madarAuthUidFromHeaders(headers) {
+      try {
+        const t = String((headers && headers.Authorization) || '').replace(/^Bearer\s+/i, '');
+        const part = t.split('.')[1]; if (!part) return '';
+        const json = JSON.parse(atob(part.replace(/-/g, '+').replace(/_/g, '/')));
+        return String(json.user_id || json.sub || '');
+      } catch (_) { return ''; }
+    }
     async function syncMadarRrVote(report, vote) {
-      // Best-effort only: a confirmation doc needs new Firestore rules to be
-      // accepted globally. Until Ryan approves those rules this may be
-      // refused; the vote still applies on this device and stays queued.
+      // One confirmation doc per rider: id = reportId_authUid, enforced by
+      // Firestore rules (authUid must equal the caller's uid). The vote is
+      // then read back and aggregated by every device.
       try {
         const headers = await madarRoadAuthHeaders();
-        const docId = encodeURIComponent(report.id + '_' + madarRrDeviceId());
+        const uid = madarAuthUidFromHeaders(headers);
+        if (!uid) return false;
+        const docId = encodeURIComponent(report.id + '_' + uid);
         const res = await fetch(`${madarRoadFsBase()}/roadReportConfirmations/${docId}`, {
           method: 'PATCH', headers,
           body: JSON.stringify({ fields: {
             reportId: { stringValue: report.id }, vote: { stringValue: vote },
             username: { stringValue: madarCurrentUsername() || '' },
-            atMs: { integerValue: String(Date.now()) }, source: { stringValue: 'madar-8.6.55' }
+            authUid: { stringValue: uid },
+            atMs: { integerValue: String(Date.now()) }, source: { stringValue: 'madar-8.6.56' }
           } })
         });
-        return !!(res && res.ok);
+        if (res && res.ok) { try { fetchRoadReportConfirmations(); } catch (_) {} return true; }
+        return false;
       } catch (_) { return false; }
     }
     async function answerMadarRrVote(vote) {
@@ -4728,12 +4777,12 @@
       drawApprovedRoadReports();
       const synced = report ? await syncMadarRrVote(report, vote) : false;
       const msg = vote === 'still'
-        ? (en ? 'Thanks — report renewed for 30 days on this device.' : 'شكراً — جُدّد البلاغ 30 يوماً على هذا الجهاز.')
+        ? (en ? 'Thanks — report renewed for 30 days for everyone.' : 'شكراً — جُدّد البلاغ 30 يوماً للجميع.')
         : vote === 'gone'
-          ? (madarRrEased(report || { id }) ? (en ? 'Block eased to a soft penalty on this device. Only the owner can cancel the report.' : 'خُفّف الحظر إلى تجنب خفيف على هذا الجهاز. إلغاء البلاغ بيد المالك فقط.')
+          ? (madarRrEased(report || { id }) ? (en ? 'Block eased to a soft penalty for everyone. Only the owner can cancel the report.' : 'خُفّف الحظر إلى تجنب خفيف للجميع. إلغاء البلاغ بيد المالك فقط.')
             : (en ? 'Thanks — recorded. More gone votes will ease it; only the owner can cancel it.' : 'شكراً — سُجّل. تكرار «اختفى» سيخفف البلاغ، وإلغاؤه بيد المالك فقط.'))
           : (en ? 'OK — no change.' : 'تمام — دون تغيير.');
-      showToast(msg + (synced ? '' : (en ? ' (global sync needs new Firestore rules)' : ' (المزامنة للكل تحتاج قواعد Firestore جديدة)')), 'info');
+      showToast(msg + (synced ? '' : (en ? ' (will sync when connection allows)' : ' (سيُزامَن عند توفر الاتصال)')), 'info');
       return { vote, synced, state: v };
     }
     function checkRoadReportProximity(lat, lng) {
@@ -4998,7 +5047,7 @@
       madarRoadReportDraft.type = btn.dataset.reportType;
       paintMadarReportTypes();
     }));
-    window.__madarRoadReports = { load: loadMadarRoadReports, active: activeMadarRoadReports, penalty: roadReportPenaltyForRoute, draw: drawMadarReportSegment, drawnParts: () => madarRoadReportDrawnParts.slice(), applies: madarRoadReportApplies, setStatus: setMadarRoadReportStatus, loadOwner: loadOwnerRoadReports, renderOwner: renderOwnerRoadReports, showOnMap: showMadarRoadReportOnMap, pickPoint: pickMadarReportPoint, redrawCurrent: () => { if (madarRoadReportCurrentDraw) drawMadarReportSegment(madarRoadReportCurrentDraw.segment, madarRoadReportCurrentDraw.center); }, deleteReport: deleteMadarRoadReport, closeView: closeMadarRoadReportView, picking: () => madarRoadReportPicking, collapsed: () => madarRoadReportCollapsed, setCollapsed: setMadarRoadReportCollapsed, fitSegment: fitMadarReportSegmentInView, lastFit: () => madarRoadReportLastFit, panelHeight: madarRoadReportPanelHeightPx, circleRadius: madarReportCircleRadiusM, scoreCandidate: scoreMadarRouteCandidate, chosen: () => madarRoadReportChosen, draft: () => madarRoadReportDraft, viewId: () => madarRoadReportViewId, emailPayload: buildRoadReportEmailPayload, sendEmail: sendRoadReportEmail, fetchApproved: fetchApprovedRoadReports, drawApproved: drawApprovedRoadReports, approvedVisible: approvedVisibleRoadReports, openDetail: openMadarRoadReportDetail, closeDetail: closeMadarRoadReportDetail, detailId: () => madarRrDetailId, isOwner: madarIsOwner, proximity: checkRoadReportProximity, answerVote: answerMadarRrVote, votes: loadMadarRrVotes, eased: madarRrEased, cancelledLocal: madarRrCancelledLocal, setAskId: id => { madarRrAskId = id; }, merge: mergeMadarRoadReports, classifySurface: classifyMadarSurface, surfaceStats: routeSurfaceStats, extractSegment: extractMadarReportSegment, open: openMadarRoadReport, setAvoidUnpaved: v => { state.avoidUnpaved = !!v; }, setRouteForTest: (coords,lastPos) => { state.currentRoute = { coords, distanceKm: 1 }; state.ride.lastPos = lastPos || null; }, brouterRoute: (feature) => brouterToOsrmRoute(feature) };
+    window.__madarRoadReports = { load: loadMadarRoadReports, active: activeMadarRoadReports, penalty: roadReportPenaltyForRoute, draw: drawMadarReportSegment, drawnParts: () => madarRoadReportDrawnParts.slice(), applies: madarRoadReportApplies, setStatus: setMadarRoadReportStatus, loadOwner: loadOwnerRoadReports, renderOwner: renderOwnerRoadReports, showOnMap: showMadarRoadReportOnMap, pickPoint: pickMadarReportPoint, redrawCurrent: () => { if (madarRoadReportCurrentDraw) drawMadarReportSegment(madarRoadReportCurrentDraw.segment, madarRoadReportCurrentDraw.center); }, deleteReport: deleteMadarRoadReport, closeView: closeMadarRoadReportView, picking: () => madarRoadReportPicking, collapsed: () => madarRoadReportCollapsed, setCollapsed: setMadarRoadReportCollapsed, fitSegment: fitMadarReportSegmentInView, lastFit: () => madarRoadReportLastFit, panelHeight: madarRoadReportPanelHeightPx, circleRadius: madarReportCircleRadiusM, scoreCandidate: scoreMadarRouteCandidate, chosen: () => madarRoadReportChosen, draft: () => madarRoadReportDraft, viewId: () => madarRoadReportViewId, emailPayload: buildRoadReportEmailPayload, sendEmail: sendRoadReportEmail, fetchApproved: fetchApprovedRoadReports, fetchConfirmations: fetchRoadReportConfirmations, drawApproved: drawApprovedRoadReports, approvedVisible: approvedVisibleRoadReports, openDetail: openMadarRoadReportDetail, closeDetail: closeMadarRoadReportDetail, detailId: () => madarRrDetailId, isOwner: madarIsOwner, proximity: checkRoadReportProximity, answerVote: answerMadarRrVote, votes: loadMadarRrVotes, eased: madarRrEased, cancelledLocal: madarRrCancelledLocal, setAskId: id => { madarRrAskId = id; }, merge: mergeMadarRoadReports, classifySurface: classifyMadarSurface, surfaceStats: routeSurfaceStats, extractSegment: extractMadarReportSegment, open: openMadarRoadReport, setAvoidUnpaved: v => { state.avoidUnpaved = !!v; }, setRouteForTest: (coords,lastPos) => { state.currentRoute = { coords, distanceKm: 1 }; state.ride.lastPos = lastPos || null; }, brouterRoute: (feature) => brouterToOsrmRoute(feature) };
 
     // v8.6.15 (Ghaith fix): OSRM public demo ignores the profile in the URL —
     // /route/v1/bike and /route/v1/driving return byte-identical CAR routes, so
@@ -7898,8 +7947,8 @@ ${trkpts}
     } catch (probeErr) { setMadarAiStatus('unavailable', String((probeErr && probeErr.message) || probeErr)); }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.55';
-    const MADAR_BUILT_CODE = 136;
+    const MADAR_BUILT_VERSION = '8.6.56';
+    const MADAR_BUILT_CODE = 137;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
