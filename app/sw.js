@@ -1,10 +1,10 @@
-// Madar Web service worker (8.6.82-beta / madar-web-v46):
+// Madar Web service worker (8.6.82-beta / madar-web-v51):
 // - network-first for navigation HTML (never trap users on a stale version)
 // - network-only for version.json (instant update detection)
 // - stale-while-revalidate for same-origin static shell & audio assets
 // - cache-first for versioned immutable CDN libraries (Leaflet, Lucide, Tailwind)
-const CACHE = 'madar-web-v46';
-const CDN_CACHE = 'madar-cdn-v46';
+const CACHE = 'madar-web-v51';
+const CDN_CACHE = 'madar-cdn-v51';
 const SHELL_URLS = ['./', './index.html', './manifest.webmanifest', './icon.svg'];
 const VERSIONED_CDN_RE = /^https:\/\/(unpkg\.com\/leaflet@1\.9\.4\/|unpkg\.com\/lucide@0\.460\.0\/|cdn\.tailwindcss\.com\/3\.4\.17)/;
 
