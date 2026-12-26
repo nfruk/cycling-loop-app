@@ -10,8 +10,12 @@ import android.bluetooth.le.ScanCallback
 import android.bluetooth.le.ScanFilter
 import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
+import android.app.AlertDialog
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.os.PowerManager
 import android.content.pm.PackageManager
 import android.media.AudioAttributes
 import android.media.AudioFocusRequest
@@ -1866,7 +1870,16 @@ class MainActivity : AppCompatActivity() {
         }
 
         @JavascriptInterface
+        fun fetchPublicLeaderboardPage(myUsernameRaw: String, period: String, metric: String, curWeekKey: String, curMonthKey: String, page: Int, pageSize: Int) {
+            fetchPublicLeaderboardInternal(myUsernameRaw, period, metric, curWeekKey, curMonthKey, page.coerceAtLeast(1), pageSize.coerceIn(1, 50))
+        }
+
+        @JavascriptInterface
         fun fetchPublicLeaderboard(myUsernameRaw: String, period: String, metric: String, curWeekKey: String, curMonthKey: String) {
+            fetchPublicLeaderboardInternal(myUsernameRaw, period, metric, curWeekKey, curMonthKey, 1, 20)
+        }
+
+        private fun fetchPublicLeaderboardInternal(myUsernameRaw: String, period: String, metric: String, curWeekKey: String, curMonthKey: String, page: Int, pageSize: Int) {
             val me = myUsernameRaw.trim().lowercase().replace("@", "")
             ensureAuthSession {
                 firestore.collection("users")
@@ -1926,16 +1939,23 @@ class MainActivity : AppCompatActivity() {
                         rows.sortByDescending { it.first }
                         val topArr = JSONArray()
                         var myRank = -1
+                        val startIdx = (page - 1) * pageSize
+                        val endIdx = startIdx + pageSize
+                        val totalPages = ((rows.size + pageSize - 1) / pageSize).coerceAtLeast(1)
                         for ((idx, pair) in rows.withIndex()) {
                             val obj = pair.second
                             obj.put("rank", idx + 1)
                             if (obj.optBoolean("isMe", false)) myRank = idx + 1
-                            if (idx < 50) topArr.put(obj)
+                            if (idx in startIdx until endIdx) topArr.put(obj)
                         }
                         val result = JSONObject().apply {
                             put("top", topArr)
                             put("myRank", myRank)
                             put("totalCount", rows.size)
+                            put("page", page)
+                            put("pageSize", pageSize)
+                            put("totalPages", totalPages)
+                            put("paged", true)
                             if (myRowObj != null) {
                                 myRowObj!!.put("rank", myRank)
                                 put("me", myRowObj)
@@ -2532,7 +2552,193 @@ class MainActivity : AppCompatActivity() {
                 "5.0"
             }
         }
+
+        // ===== v8.6.83-beta: Background active-ride Foreground Service & on-demand permissions =====
+        @JavascriptInterface
+        fun startRideForegroundService(title: String, subtitle: String): Boolean {
+            val hasLoc = ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+            if (!hasLoc) {
+                mainHandler.post {
+                    webView.evaluateJavascript("window.__madarOnPermissionResult && window.__madarOnPermissionResult('location', false);", null)
+                }
+                return false
+            }
+            return try {
+                val intent = Intent(this@MainActivity, RideTrackingService::class.java).apply {
+                    action = RideTrackingService.ACTION_START
+                    putExtra(RideTrackingService.EXTRA_TITLE, title.ifBlank { "مدار — رحلة جارية" })
+                    putExtra(RideTrackingService.EXTRA_SUBTITLE, subtitle.ifBlank { "التتبّع والتوجيه يعملان في الخلفية" })
+                }
+                ContextCompat.startForegroundService(this@MainActivity, intent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun updateRideForegroundNotification(distanceKm: String, durationText: String): Boolean {
+            if (!RideTrackingService.isRunning) return false
+            return try {
+                val intent = Intent(this@MainActivity, RideTrackingService::class.java).apply {
+                    action = RideTrackingService.ACTION_UPDATE
+                    putExtra(RideTrackingService.EXTRA_DISTANCE_KM, distanceKm)
+                    putExtra(RideTrackingService.EXTRA_DURATION_TEXT, durationText)
+                }
+                startService(intent)
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun stopRideForegroundService(): Boolean {
+            return try {
+                if (RideTrackingService.isRunning) {
+                    val intent = Intent(this@MainActivity, RideTrackingService::class.java).apply {
+                        action = RideTrackingService.ACTION_STOP
+                    }
+                    startService(intent)
+                } else {
+                    stopService(Intent(this@MainActivity, RideTrackingService::class.java))
+                }
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun isRideForegroundServiceRunning(): Boolean = RideTrackingService.isRunning
+
+        @JavascriptInterface
+        fun getBackgroundRideSnapshot(): String = RideTrackingService.snapshotJson()
+
+        @JavascriptInterface
+        fun requestNotificationPermissionWithRationale(): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
+                mainHandler.post {
+                    webView.evaluateJavascript("window.__madarOnPermissionResult && window.__madarOnPermissionResult('notification', true);", null)
+                }
+                return true
+            }
+            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                mainHandler.post {
+                    webView.evaluateJavascript("window.__madarOnPermissionResult && window.__madarOnPermissionResult('notification', true);", null)
+                }
+                return true
+            }
+            mainHandler.post {
+                try {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("تفعيل إشعارات مدار")
+                        .setMessage("نحتاج إذن الإشعارات لإظهار تنبيهات البلاغات والرحلة وإشعار التتبّع الدائم أثناء تشغيل الرحلة في الخلفية. يمكنك رفض الإذن وسيستمر التطبيق بالعمل.")
+                        .setPositiveButton("السماح") { _, _ ->
+                            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1002)
+                        }
+                        .setNegativeButton("ليس الآن") { _, _ ->
+                            webView.evaluateJavascript("window.__madarOnPermissionResult && window.__madarOnPermissionResult('notification', false);", null)
+                        }
+                        .show()
+                } catch (_: Exception) {
+                    requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 1002)
+                }
+            }
+            return false
+        }
+
+        @JavascriptInterface
+        fun requestBackgroundLocationPermission(): Boolean {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                return true
+            }
+            if (ContextCompat.checkSelfPermission(this@MainActivity, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED) {
+                return true
+            }
+            mainHandler.post {
+                try {
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("الموقع في الخلفية أثناء الرحلة")
+                        .setMessage("لكي يستمر تتبّع موقع الدراجة وتقدّم المسار عند إطفاء الشاشة أو تبديل التطبيق، اختر «السماح طوال الوقت» في إعدادات الموقع. لن يعمل التتبّع إلا أثناء رحلة نشطة.")
+                        .setPositiveButton("متابعة") { _, _ ->
+                            requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 1003)
+                        }
+                        .setNegativeButton("لاحقاً") { _, _ ->
+                            webView.evaluateJavascript("window.__madarOnPermissionResult && window.__madarOnPermissionResult('background_location', false);", null)
+                        }
+                        .show()
+                } catch (_: Exception) {
+                    requestPermissions(arrayOf(Manifest.permission.ACCESS_BACKGROUND_LOCATION), 1003)
+                }
+            }
+            return false
+        }
+
+        @JavascriptInterface
+        fun isIgnoringBatteryOptimizations(): Boolean {
+            return try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+                    pm?.isIgnoringBatteryOptimizations(packageName) == true
+                } else {
+                    true
+                }
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun openBatteryOptimizationSettings(): Boolean {
+            return try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                    val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                    startActivity(intent)
+                    true
+                } else {
+                    false
+                }
+            } catch (_: Exception) {
+                try {
+                    val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                        data = Uri.parse("package:$packageName")
+                    }
+                    startActivity(intent)
+                    true
+                } catch (_: Exception) {
+                    false
+                }
+            }
+        }
     }
+
+    private val rideServiceReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                RideTrackingService.BROADCAST_LOCATION -> {
+                    val lat = intent.getDoubleExtra(RideTrackingService.EXTRA_LAT, Double.NaN)
+                    val lng = intent.getDoubleExtra(RideTrackingService.EXTRA_LNG, Double.NaN)
+                    val acc = intent.getFloatExtra(RideTrackingService.EXTRA_ACCURACY, -1f)
+                    val dist = intent.getDoubleExtra(RideTrackingService.EXTRA_TOTAL_DIST_M, 0.0)
+                    val elapsed = intent.getLongExtra(RideTrackingService.EXTRA_ELAPSED_SEC, 0L)
+                    if (!lat.isNaN() && !lng.isNaN()) {
+                        val payload = "{\"lat\":$lat,\"lng\":$lng,\"accuracyM\":$acc,\"totalDistanceM\":$dist,\"elapsedSec\":$elapsed}"
+                        mainHandler.post {
+                            webView.evaluateJavascript("window.__madarOnBackgroundLocation && window.__madarOnBackgroundLocation($payload);", null)
+                        }
+                    }
+                }
+                RideTrackingService.BROADCAST_STOP_REQUEST -> {
+                    mainHandler.post {
+                        webView.evaluateJavascript("window.__madarOnBackgroundStopRequest && window.__madarOnBackgroundStopRequest();", null)
+                    }
+                }
+            }
+        }
+    }
+    private var rideReceiverRegistered: Boolean = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -2620,8 +2826,17 @@ class MainActivity : AppCompatActivity() {
         }
 
         handleAdminFeedbackIntent(intent)
+        try {
+            val filter = IntentFilter().apply {
+                addAction(RideTrackingService.BROADCAST_LOCATION)
+                addAction(RideTrackingService.BROADCAST_STOP_REQUEST)
+            }
+            ContextCompat.registerReceiver(this, rideServiceReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+            rideReceiverRegistered = true
+        } catch (_: Exception) {}
         webView.loadUrl("file:///android_asset/index.html")
-        requestNotificationPermissionIfNeeded()
+        // v8.6.83-beta: Do NOT request POST_NOTIFICATIONS unconditionally on launch.
+        // Permission is requested on-demand with a clear Arabic rationale via AndroidBleBridge.requestNotificationPermissionWithRationale().
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -2642,6 +2857,19 @@ class MainActivity : AppCompatActivity() {
         if (intent?.getBooleanExtra("open_admin_feedback", false) == true) {
             pendingOpenAdminFeedback = true
             pendingHighlightRideId = intent.getStringExtra("highlight_ride_id") ?: ""
+        }
+    }
+
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        val granted = grantResults.isNotEmpty() && grantResults[0] == PackageManager.PERMISSION_GRANTED
+        when (requestCode) {
+            1002 -> mainHandler.post {
+                webView.evaluateJavascript("window.__madarOnPermissionResult && window.__madarOnPermissionResult('notification', $granted);", null)
+            }
+            1003 -> mainHandler.post {
+                webView.evaluateJavascript("window.__madarOnPermissionResult && window.__madarOnPermissionResult('background_location', $granted);", null)
+            }
         }
     }
 
@@ -2981,6 +3209,12 @@ class MainActivity : AppCompatActivity() {
     override fun onResume() {
         super.onResume()
         isAppForeground = true
+        if (RideTrackingService.isRunning) {
+            val snap = RideTrackingService.snapshotJson()
+            mainHandler.post {
+                webView.evaluateJavascript("window.__madarOnBackgroundResume && window.__madarOnBackgroundResume($snap);", null)
+            }
+        }
         val now = System.currentTimeMillis()
         if (now - lastUpdateCheckMs > 10000L) {
             lastUpdateCheckMs = now
@@ -2998,6 +3232,10 @@ class MainActivity : AppCompatActivity() {
             nativeTts?.shutdown()
             nativeTts = null
         } catch (_: Exception) {}
+        if (rideReceiverRegistered) {
+            try { unregisterReceiver(rideServiceReceiver) } catch (_: Exception) {}
+            rideReceiverRegistered = false
+        }
         try { bluetoothGatt?.close() } catch (_: Exception) {}
         super.onDestroy()
     }
