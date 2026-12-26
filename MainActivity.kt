@@ -2,7 +2,6 @@ package com.cyclingloop.app
 
 import android.Manifest
 import android.annotation.SuppressLint
-import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -13,6 +12,7 @@ import android.bluetooth.le.ScanResult
 import android.bluetooth.le.ScanSettings
 import android.app.AlertDialog
 import android.content.BroadcastReceiver
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -27,9 +27,11 @@ import android.speech.tts.TextToSpeech
 import android.util.Base64
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.ParcelUuid
+import android.provider.MediaStore
 import android.provider.Settings
 import android.view.WindowManager
 import android.webkit.*
@@ -71,6 +73,7 @@ import java.net.URL
 import java.security.MessageDigest
 import java.util.Locale
 import java.util.UUID
+import android.app.Notification
 import android.app.Service
 import android.content.pm.ServiceInfo
 import android.location.Location
@@ -1825,6 +1828,115 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
+        // v8.6.87-beta: Direct save to device gallery/Pictures without opening Share sheet.
+        @JavascriptInterface
+        fun saveAchievementImage(base64Png: String, fileNameRaw: String): String {
+            val safeNameBase = fileNameRaw
+                .trim()
+                .replace(Regex("[^a-zA-Z0-9._-]"), "_")
+                .ifBlank { "madar-ride-${System.currentTimeMillis()}.png" }
+            val safeName = if (safeNameBase.lowercase().endsWith(".png")) safeNameBase else "$safeNameBase.png"
+
+            val bytes = try {
+                val clean = base64Png.substringAfter("base64,", base64Png)
+                val decoded = Base64.decode(clean, Base64.DEFAULT)
+                if (decoded.isEmpty()) throw IllegalArgumentException("Empty PNG data")
+                decoded
+            } catch (e: Exception) {
+                val err = JSONObject()
+                    .put("ok", false)
+                    .put("error", e.message ?: "تعذّر قراءة بيانات الصورة")
+                    .toString()
+                notifyWebSaveImageResult(err)
+                return err
+            }
+
+            Thread {
+                val resultJson = try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val values = ContentValues().apply {
+                            put(MediaStore.Images.Media.DISPLAY_NAME, safeName)
+                            put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                            put(MediaStore.Images.Media.RELATIVE_PATH, Environment.DIRECTORY_PICTURES + "/Madar")
+                            put(MediaStore.Images.Media.IS_PENDING, 1)
+                        }
+                        val resolver = contentResolver
+                        val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                            ?: throw IllegalStateException("تعذّر إنشاء ملف الصورة في المعرض")
+                        try {
+                            resolver.openOutputStream(uri)?.use { out ->
+                                out.write(bytes)
+                                out.flush()
+                            } ?: throw IllegalStateException("تعذّر فتح مجرى الكتابة للصورة")
+                            val doneValues = ContentValues().apply {
+                                put(MediaStore.Images.Media.IS_PENDING, 0)
+                            }
+                            resolver.update(uri, doneValues, null, null)
+                        } catch (writeErr: Exception) {
+                            try { resolver.delete(uri, null, null) } catch (_: Exception) {}
+                            throw writeErr
+                        }
+                        JSONObject()
+                            .put("ok", true)
+                            .put("fileName", safeName)
+                            .put("location", "Pictures/Madar/$safeName")
+                            .put("uri", uri.toString())
+                            .toString()
+                    } else {
+                        val publicDir = File(
+                            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                            "Madar"
+                        )
+                        val canWritePublic = checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED
+                        val targetDir = if (canWritePublic && (publicDir.exists() || publicDir.mkdirs())) {
+                            publicDir
+                        } else {
+                            val appDir = File(getExternalFilesDir(Environment.DIRECTORY_PICTURES) ?: filesDir, "Madar")
+                            if (!appDir.exists()) appDir.mkdirs()
+                            appDir
+                        }
+                        val outFile = File(targetDir, safeName)
+                        FileOutputStream(outFile).use { out ->
+                            out.write(bytes)
+                            out.flush()
+                        }
+                        val locLabel = if (targetDir == publicDir) "Pictures/Madar/$safeName" else "Android/data/$packageName/files/Pictures/Madar/$safeName"
+                        JSONObject()
+                            .put("ok", true)
+                            .put("fileName", safeName)
+                            .put("location", locLabel)
+                            .put("uri", Uri.fromFile(outFile).toString())
+                            .toString()
+                    }
+                } catch (e: Exception) {
+                    JSONObject()
+                        .put("ok", false)
+                        .put("fileName", safeName)
+                        .put("error", e.message ?: "تعذّر حفظ الصورة على الجهاز")
+                        .toString()
+                }
+                notifyWebSaveImageResult(resultJson)
+            }.start()
+
+            return JSONObject()
+                .put("ok", true)
+                .put("pending", true)
+                .put("fileName", safeName)
+                .toString()
+        }
+
+        private fun notifyWebSaveImageResult(jsonPayload: String) {
+            mainHandler.post {
+                try {
+                    val escaped = JSONObject.quote(jsonPayload)
+                    webView.evaluateJavascript(
+                        "window.__madarOnSaveImageResult && window.__madarOnSaveImageResult(JSON.parse($escaped));",
+                        null
+                    )
+                } catch (_: Exception) {}
+            }
+        }
+
         @JavascriptInterface
         fun updateUserStatsEx(
             myUsernameRaw: String,
@@ -2731,7 +2843,7 @@ class MainActivity : AppCompatActivity() {
                     val dist = intent.getDoubleExtra(RideTrackingService.EXTRA_TOTAL_DIST_M, 0.0)
                     val elapsed = intent.getLongExtra(RideTrackingService.EXTRA_ELAPSED_SEC, 0L)
                     if (!lat.isNaN() && !lng.isNaN()) {
-                        val payload = "{\"lat\":$lat,\"lng\":$lng,\"accuracyM\":$acc,\"totalDistanceM\":$dist,\"elapsedSec\":$elapsed}"
+                        val payload = "{"lat":$lat,"lng":$lng,"accuracyM":$acc,"totalDistanceM":$dist,"elapsedSec":$elapsed}"
                         mainHandler.post {
                             webView.evaluateJavascript("window.__madarOnBackgroundLocation && window.__madarOnBackgroundLocation($payload);", null)
                         }
@@ -2785,6 +2897,8 @@ class MainActivity : AppCompatActivity() {
             allowFileAccess = false
             allowContentAccess = false
             databaseEnabled = true
+            // v8.6.89-beta: identify the app; public OpenStreetMap servers refuse anonymous clients
+            userAgentString = "$userAgentString MadarCycling/8.6.91"
             mediaPlaybackRequiresUserGesture = false
             cacheMode = android.webkit.WebSettings.LOAD_CACHE_ELSE_NETWORK
         }
@@ -3352,18 +3466,6 @@ fun showMadarFeedbackNotification(ctx: Context, title: String, bodyText: String,
     } catch (_: Exception) {}
 }
 
-// RideTrackingService merged into MainActivity.kt so CI (which moves only MainActivity.kt) compiles it.
-/**
- * Madar 8.6.83-beta (versionCode 164):
- * Foreground Service (foregroundServiceType="location") that keeps active ride
- * GPS tracking, elapsed time, and distance alive when the user switches apps
- * or turns off the screen.
- *
- * Lifecycle rules:
- * - Started ONLY when an active ride starts.
- * - Stopped immediately when the user finishes/stops the ride (or taps "إيقاف الرحلة" in the ongoing notification).
- * - Never runs without an active ride to avoid draining the battery.
- */
 class RideTrackingService : Service(), LocationListener {
 
     companion object {

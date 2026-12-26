@@ -1131,7 +1131,7 @@
           <span class="text-[10px] font-black px-1.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/30">3D</span>
         </div>
       </div>
-      <div class="flex items-center gap-2">
+      <div id="madar-header-actions" class="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <button id="home-wx-chip" type="button" class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800/90 border border-slate-700/80 text-xs font-bold text-slate-200 min-h-[38px] cursor-pointer">
           <span id="home-wx-icon" class="text-amber-400">
             <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M4.93 4.93l1.41 1.41m11.32 11.32l1.41 1.41M2 12h2m16 0h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></svg>
@@ -1521,7 +1521,7 @@
           </button>
           <button id="btn-save-ride-card" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer">
             <i data-lucide="download" class="w-4 h-4 text-emerald-400"></i>
-            <span>حفظ الصورة</span>
+            <span>تحميل الصورة</span>
           </button>
           <button id="btn-share-app-summary" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs flex items-center justify-center gap-1.5 cursor-pointer">
             <i data-lucide="share-2" class="w-4 h-4 text-sky-400"></i>
@@ -2921,7 +2921,7 @@
                 coords: alignedCoords,
                 marker: null
               };
-              if (stDistM >= minMarkerDistMb) {
+              if (stDistM >= (lastRouteArgs?.routeData?._engine === 'madar-streets-offline' ? 50 : minMarkerDistMb)) {
                 const coords = alignedCoords;
                 const offsetKm = Math.min(0.020, (stDistM / 1000) * 0.25);
                 let badgePt = coords[0];
@@ -5922,7 +5922,8 @@
         let prevStepRawLatLngs = null;
         const _routeKmLf = routeData.distance / 1000;
         const minBadgeSpacingM = Math.min(300, Math.max(110, (_routeKmLf * 1000) / 22));
-        const minMarkerDistM = minBadgeSpacingM * 0.6;
+        // offline street steps break at every bend, so number shorter ones too (spacing still limits clutter)
+        const minMarkerDistM = routeData._engine === 'madar-streets-offline' ? 50 : minBadgeSpacingM * 0.6;
         routeData.legs.forEach((leg, legIdx) => {
           if (leg.steps) {
             leg.steps.forEach((st, stepIdx) => {
@@ -6971,6 +6972,564 @@
       return best;
     }
 
+    // ==================== v8.6.89-beta: offline street routing (OSM roads stored on the phone) ====================
+    window.MadarStreets = (function () {
+      const SERVERS = ['https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+      const HW = 'residential|living_street|unclassified|road|tertiary|tertiary_link|secondary|secondary_link|primary|primary_link|service|cycleway';
+      const radiusFor = km => Math.round(Math.max(3000, Math.min(10000, km * 400 + 500)));
+      const distM = (a, b, c, d) => haversineKm(a, b, c, d) * 1000;
+      const cache = new Map();
+      let busy = null, lastFail = 0;
+
+      let store = {
+        db() {
+          return new Promise((res, rej) => {
+            const q = indexedDB.open('madar_streets', 1);
+            q.onupgradeneeded = () => q.result.createObjectStore('areas', { keyPath: 'id' });
+            q.onsuccess = () => res(q.result); q.onerror = () => rej(q.error);
+          });
+        },
+        async run(mode, fn) {
+          const db = await this.db();
+          return new Promise((res, rej) => {
+            const tx = db.transaction('areas', mode), rq = fn(tx.objectStore('areas'));
+            tx.oncomplete = () => { db.close(); res(rq && rq.result); };
+            tx.onerror = tx.onabort = () => { db.close(); rej(tx.error); };
+          });
+        },
+        all() { return this.run('readonly', s => s.getAll()); },
+        put(a) { return this.run('readwrite', s => s.put(a)); },
+        del(id) { return this.run('readwrite', s => s.delete(id)); }
+      };
+
+      function compact(json) {
+        const index = new Map(), n = [], w = [], pos = new Map();
+        for (const e of json.elements || []) if (e.type === 'node') pos.set(e.id, [e.lat, e.lon]);
+        for (const e of json.elements || []) {
+          if (e.type !== 'way' || !e.tags || !e.nodes) continue;
+          const t = e.tags;
+          if (t.area === 'yes' || t.bicycle === 'no' || ((t.access === 'private' || t.access === 'no') && t.bicycle !== 'yes')) continue;
+          let dir = 0;
+          if (t.oneway === 'yes' || t.oneway === '1' || (t.junction === 'roundabout' && t.oneway !== 'no')) dir = 1;
+          if (t.oneway === '-1') dir = -1;
+          if (t['oneway:bicycle'] === 'no') dir = 0;
+          const ids = [];
+          for (const id of e.nodes) {
+            const p = pos.get(id);
+            if (!p) continue;
+            if (!index.has(id)) { index.set(id, n.length / 2); n.push(p[0], p[1]); }
+            ids.push(index.get(id));
+          }
+          if (ids.length > 1) w.push([dir, t.highway, ...ids]);
+        }
+        return { n, w };
+      }
+
+      async function covering(lat, lng, km) {
+        const all = await store.all();
+        const need = radiusFor(km) * 0.7;
+        return (all || []).filter(a => distM(lat, lng, a.lat, a.lng) + need <= a.r).sort((a, b) => b.ts - a.ts)[0] || null;
+      }
+
+      // a smaller saved map still beats a drawn shape: any area with the start well inside it
+      async function containing(lat, lng) {
+        return ((await store.all()) || []).filter(a => distM(lat, lng, a.lat, a.lng) < a.r - 800).sort((a, b) => b.r - a.r)[0] || null;
+      }
+
+      async function fetchArea(lat, lng, r) {
+        const q = `[out:json][timeout:60];way["highway"~"^(${HW})$"](around:${r},${lat.toFixed(5)},${lng.toFixed(5)});out body;>;out skel qt;`;
+        let err;
+        for (const url of SERVERS) {
+          const ctrl = new AbortController();
+          const timer = setTimeout(() => ctrl.abort(), 70000);
+          try {
+            const res = await fetch(url, { method: 'POST', body: new URLSearchParams({ data: q }), signal: ctrl.signal });
+            if (!res.ok) throw new Error('HTTP ' + res.status);
+            const json = await res.json();
+            // a "remark" means the server cut the result short: never save half a map
+            if (json.remark) throw new Error('incomplete');
+            const g = compact(json);
+            if (!g.w.length) throw new Error('empty');
+            return g;
+          } catch (e) { err = e; } finally { clearTimeout(timer); }
+        }
+        throw err;
+      }
+
+      function download(lat, lng, km) {
+        if (busy) return busy;
+        busy = (async () => {
+          let r = radiusFor(Math.max(km, 20)), g;
+          try { g = await fetchArea(lat, lng, r); }
+          catch (e) { if (radiusFor(km) >= r) throw e; r = radiusFor(km); g = await fetchArea(lat, lng, r); }
+          await store.put({ id: `${lat.toFixed(2)},${lng.toFixed(2)}`, lat, lng, r, ts: Date.now(), n: g.n, w: g.w });
+          cache.clear();
+          const all = (await store.all()).sort((a, b) => b.ts - a.ts);
+          for (const old of all.slice(3)) await store.del(old.id);
+          return true;
+        })().finally(() => { busy = null; });
+        return busy;
+      }
+
+      async function prefetch(lat, lng, km) {
+        try {
+          if (navigator.onLine === false || Date.now() - lastFail < 600000) return;
+          if (!(await covering(lat, lng, km))) await download(lat, lng, km);
+        } catch (_) { lastFail = Date.now(); }
+      }
+
+      function buildGraph(area, o) {
+        const N = area.n.length / 2, adj = Array.from({ length: N }, () => []), radj = Array.from({ length: N }, () => []);
+        const la = i => area.n[2 * i], lo = i => area.n[2 * i + 1];
+        const reports = activeMadarRoadReports().filter(r => r.type !== 'unpaved' && madarRoadReportApplies(r) && !madarRrEased(r));
+        // sample along the edge: any overlap closes it, so the final report check cannot disagree
+        const closed = (a, b) => {
+          if (!reports.length) return false;
+          const p = [la(a), lo(a)], q = [la(b), lo(b)], steps = Math.max(1, Math.ceil(distM(p[0], p[1], q[0], q[1]) / 4));
+          return reports.some(r => r.segment.some((c, j) => {
+            if (!j) return false;
+            const d = r.segment[j - 1];
+            if (Math.max(p[0], q[0]) < Math.min(c[0], d[0]) - 0.0002 || Math.min(p[0], q[0]) > Math.max(c[0], d[0]) + 0.0002) return false;
+            if (!madarEdgesAligned(p, q, d, c)) return false;
+            for (let k = 0; k < steps; k++) {
+              const t = (k + 0.5) / steps;
+              if (madarPointSegDistM([p[0] + (q[0] - p[0]) * t, p[1] + (q[1] - p[1]) * t], d, c) <= 8) return true;
+            }
+            return false;
+          }));
+        };
+        const factor = h => {
+          if (/^primary/.test(h)) return o.avoidHighways ? 3 : 1.5;
+          if (/^secondary/.test(h)) return o.avoidHighways ? 1.8 : 1.2;
+          if (h === 'service') return o.preferServiceRoads ? 1 : 1.25;
+          return 1;
+        };
+        for (const way of area.w) {
+          const dir = o.allowReverseTraffic ? 0 : way[0], f = factor(way[1]);
+          for (let i = 3; i < way.length; i++) {
+            const a = way[i - 1], b = way[i];
+            if (closed(a, b)) continue;
+            const m = distM(la(a), lo(a), la(b), lo(b));
+            const link = (x, y) => { adj[x].push([y, m, m * f]); radj[y].push(x); };
+            if (dir >= 0) link(a, b);
+            if (dir <= 0) link(b, a);
+          }
+        }
+        return { N, adj, radj, la, lo };
+      }
+
+      // largest strongly connected part: every point in it can be reached and left (Kosaraju, iterative)
+      function mainComponent(g) {
+        const seen = new Uint8Array(g.N), order = [];
+        for (let s = 0; s < g.N; s++) {
+          if (seen[s]) continue;
+          seen[s] = 1;
+          const st = [[s, 0]];
+          while (st.length) {
+            const top = st[st.length - 1], e = g.adj[top[0]][top[1]++];
+            if (!e) { order.push(top[0]); st.pop(); }
+            else if (!seen[e[0]]) { seen[e[0]] = 1; st.push([e[0], 0]); }
+          }
+        }
+        const comp = new Int32Array(g.N).fill(-1);
+        let best = -1, bestSize = 0, c = 0;
+        for (let i = order.length - 1; i >= 0; i--) {
+          if (comp[order[i]] >= 0) continue;
+          let size = 0;
+          const st = [order[i]]; comp[order[i]] = c;
+          while (st.length) {
+            const v = st.pop(); size++;
+            for (const u of g.radj[v]) if (comp[u] < 0) { comp[u] = c; st.push(u); }
+          }
+          if (size > bestSize) { best = c; bestSize = size; }
+          c++;
+        }
+        const nodes = [];
+        for (let i = 0; i < g.N; i++) if (comp[i] === best) nodes.push(i);
+        return nodes;
+      }
+
+      function nearest(g, nodes, lat, lng) {
+        const k = Math.cos(lat * Math.PI / 180);
+        let best = -1, bd = Infinity;
+        for (const i of nodes) {
+          const x = (g.lo(i) - lng) * k, y = g.la(i) - lat, d = x * x + y * y;
+          if (d < bd) { bd = d; best = i; }
+        }
+        return best;
+      }
+
+      function astar(g, from, to, used) {
+        const cost = new Map([[from, 0]]), prev = new Map(), heap = [[0, from, 0]];
+        const tla = g.la(to), tlo = g.lo(to);
+        const push = x => {
+          let i = heap.push(x) - 1;
+          while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= x[0]) break; heap[i] = heap[p]; i = p; }
+          heap[i] = x;
+        };
+        const pop = () => {
+          const top = heap[0], x = heap.pop();
+          if (heap.length) {
+            let i = 0;
+            for (;;) {
+              let c = 2 * i + 1;
+              if (c >= heap.length) break;
+              if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++;
+              if (heap[c][0] >= x[0]) break;
+              heap[i] = heap[c]; i = c;
+            }
+            heap[i] = x;
+          }
+          return top;
+        };
+        while (heap.length) {
+          const [, v, cv] = pop();
+          if (v === to) { const path = [to]; while (path[0] !== from) path.unshift(prev.get(path[0])); return path; }
+          if (cv > cost.get(v)) continue;
+          for (const [u, , w] of g.adj[v]) {
+            const nc = cv + w * (used.has(v < u ? v + '_' + u : u + '_' + v) ? 5 : 1);
+            if (cost.has(u) && cost.get(u) <= nc) continue;
+            cost.set(u, nc); prev.set(u, v);
+            push([nc + distM(g.la(u), g.lo(u), tla, tlo), u, nc]);
+          }
+        }
+        return null;
+      }
+
+      function tryLoop(g, nodes, start, targetM, bearing, k, radius) {
+        const lat = g.la(start), lng = g.lo(start), kx = 111320 * Math.cos(lat * Math.PI / 180);
+        const cy = lat + radius * Math.cos(bearing) / 110540, cx = lng + radius * Math.sin(bearing) / kx;
+        const stops = [start];
+        for (let i = 1; i < k; i++) {
+          const a = bearing + Math.PI + i * 2 * Math.PI / k;
+          stops.push(nearest(g, nodes, cy + radius * Math.cos(a) / 110540, cx + radius * Math.sin(a) / kx));
+        }
+        stops.push(start);
+        const used = new Set(), path = [start];
+        for (let i = 1; i < stops.length; i++) {
+          const leg = astar(g, stops[i - 1], stops[i], used);
+          if (!leg) return null;
+          for (let j = 1; j < leg.length; j++) {
+            const a = leg[j - 1], b = leg[j];
+            used.add(a < b ? a + '_' + b : b + '_' + a);
+            // drop immediate out-and-back spurs
+            if (path.length > 1 && path[path.length - 2] === b) path.pop(); else path.push(b);
+          }
+        }
+        let len = 0, again = 0;
+        const seen = new Set();
+        for (let i = 1; i < path.length; i++) {
+          const a = path[i - 1], b = path[i], m = distM(g.la(a), g.lo(a), g.la(b), g.lo(b)), key = a < b ? a + '_' + b : b + '_' + a;
+          len += m;
+          if (seen.has(key)) again += m; else seen.add(key);
+        }
+        return len ? { path, len, err: Math.abs(len - targetM) / targetM, retrace: again / len } : null;
+      }
+
+      async function generate(lat, lng, km, o) {
+        const area = (await covering(lat, lng, km)) || (await containing(lat, lng));
+        if (!area) return { reason: 'no_map' };
+        const g = buildGraph(area, o);
+        const nodes = mainComponent(g);
+        const start = nearest(g, nodes, lat, lng);
+        if (start < 0 || distM(lat, lng, g.la(start), g.lo(start)) > 600) return { reason: 'start_far' };
+        const target = km * 1000, k = Math.max(3, Math.min(6, Number(o.numWaypoints) || 4));
+        const t0 = Date.now();
+        let best = null, spare = null;
+        for (const kk of [k, 3, 6]) {
+          for (let at = 0; at < 12 && Date.now() - t0 < 9000; at++) {
+            const bearing = (o.baseAngle || 0) + at * Math.PI / 6;
+            let radius = target / (2 * Math.PI * 1.3);
+            for (let fit = 0; fit < 4; fit++) {
+              await new Promise(res => setTimeout(res, 0)); // keep the screen responsive
+              const c = tryLoop(g, nodes, start, target, bearing, kk, radius);
+              if (!c) break;
+              c.score = c.err + c.retrace;
+              if (c.err <= 0.25 && c.retrace <= 0.35 && (!best || c.score < best.score)) best = c;
+              // spare: looser, but still a loop rather than an out-and-back
+              if (c.len >= 800 && c.retrace <= 0.6 && (!spare || c.score < spare.score)) spare = c;
+              if (c.err <= 0.12) break;
+              radius *= Math.max(0.5, Math.min(2, target / c.len));
+            }
+            if (best && best.err <= 0.12 && best.retrace <= 0.2) break;
+          }
+          if (best || Date.now() - t0 >= 9000) break;
+        }
+        best = best || spare;
+        if (!best) return { reason: 'no_loop' };
+        const route = brouterToOsrmRoute({ geometry: { coordinates: best.path.map(i => [g.lo(i), g.la(i)]) } });
+        route._engine = 'madar-streets-offline';
+        route._offline = true;
+        if (evaluateRouteEligibility(route, km).hardBlocked) return { reason: 'blocked' };
+        return { route, wps: [] };
+      }
+
+      function addButton() {
+        const gen = document.getElementById('btn-generate');
+        if (!gen || document.getElementById('btn-offline-streets')) return;
+        const b = document.createElement('button');
+        b.id = 'btn-offline-streets'; b.type = 'button';
+        b.className = 'w-full py-2 mt-2 rounded-xl border border-slate-600 text-xs font-bold';
+        b.textContent = 'تنزيل شوارع منطقتي (للعمل دون شبكة)';
+        b.onclick = async () => {
+          b.disabled = true; b.textContent = 'جارٍ تنزيل الشوارع…';
+          try {
+            await download(state.startLat, state.startLng, state.targetKm);
+            b.textContent = 'تم حفظ شوارع المنطقة على الجوال ✓';
+          } catch (_) {
+            b.textContent = 'تعذّر التنزيل — تأكد من الشبكة وأعد المحاولة';
+          } finally { b.disabled = false; }
+        };
+        gen.insertAdjacentElement('afterend', b);
+      }
+      if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', addButton); else addButton();
+
+      return { generate, download, prefetch, covering, radiusFor, _setStore: s => { store = s; } };
+    })();
+
+    // ==================== v8.6.88-beta: On-Device Offline Route Generation Engine ====================
+    window.MadarOfflineRouter = (function () {
+      const CACHE_KEY = 'madar_offline_route_cache_v1';
+      const MAX_CACHE = 10;
+
+      function haversineM(lat1, lng1, lat2, lng2) {
+        const R = 6371000;
+        const toRad = Math.PI / 180;
+        const dLat = (lat2 - lat1) * toRad;
+        const dLng = (lng2 - lng1) * toRad;
+        const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1 * toRad) * Math.cos(lat2 * toRad) * Math.sin(dLng / 2) ** 2;
+        return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(Math.max(0, 1 - a)));
+      }
+
+      function bearingDeg(lat1, lng1, lat2, lng2) {
+        const toRad = Math.PI / 180;
+        const p1 = lat1 * toRad, p2 = lat2 * toRad, dl = (lng2 - lng1) * toRad;
+        const y = Math.sin(dl) * Math.cos(p2);
+        const x = Math.cos(p1) * Math.sin(p2) - Math.sin(p1) * Math.cos(p2) * Math.cos(dl);
+        return ((Math.atan2(y, x) * 180 / Math.PI) + 360) % 360;
+      }
+
+      function turnModifier(deltaDeg) {
+        const d = ((deltaDeg + 540) % 360) - 180;
+        const a = Math.abs(d);
+        if (a < 22) return 'straight';
+        if (a < 60) return d > 0 ? 'slight right' : 'slight left';
+        if (a < 130) return d > 0 ? 'right' : 'left';
+        return d > 0 ? 'sharp right' : 'sharp left';
+      }
+
+      function seededRand(seed) {
+        let s = (Number(seed) || 1) >>> 0;
+        return function () {
+          s = (s * 1664525 + 1013904223) >>> 0;
+          return s / 4294967296;
+        };
+      }
+
+      function buildLocalCoords(startLat, startLng, targetKm, opts) {
+        const wpCount = Math.max(3, Math.min(8, Number(opts.numWaypoints) || 4));
+        const baseAngle = Number.isFinite(opts.baseAngle) ? opts.baseAngle : 0;
+        const noOverlap = opts.noOverlapLoop !== false;
+        const calm = !!(opts.avoidHighways || opts.preferServiceRoads);
+        const reverse = !!opts.allowReverseTraffic;
+        const rng = seededRand(opts.seed || 12345);
+        const cosLat = Math.max(0.2, Math.cos(startLat * Math.PI / 180));
+        const mPerDegLat = 111320;
+        const mPerDegLng = 111320 * cosLat;
+
+        // Harmonic organic loop shape anchored strictly at (startLat, startLng)
+        const freqA = Math.max(2, wpCount);
+        const phaseA = rng() * Math.PI * 2;
+        const phaseB = rng() * Math.PI * 2;
+        const ampA = calm ? 0.14 : 0.19;
+        const ampB = noOverlap ? 0.08 : 0.13;
+        const ecc = noOverlap ? (0.86 + rng() * 0.22) : (0.72 + rng() * 0.35);
+
+        const steps = Math.max(28, Math.min(96, Math.round(targetKm * 4 + wpCount * 6)));
+        const buildWithRadius = (radiusM) => {
+          const pts = [];
+          for (let i = 0; i <= steps; i++) {
+            const rawT = i / steps;
+            const t = reverse ? (1 - rawT) : rawT;
+            const theta = t * Math.PI * 2;
+            const lobe = 1 + ampA * Math.sin(freqA * theta + phaseA) + ampB * Math.cos(2 * theta + phaseB);
+            const r = Math.max(radiusM * 0.35, radiusM * lobe);
+            // Translate circle so index 0 and index steps sit exactly at startLat, startLng
+            const lx = (Math.cos(theta) - 1) * r;
+            const ly = Math.sin(theta) * r * ecc;
+            const cosB = Math.cos(baseAngle), sinB = Math.sin(baseAngle);
+            const rx = lx * cosB - ly * sinB;
+            const ry = lx * sinB + ly * cosB;
+            pts.push([startLat + ry / mPerDegLat, startLng + rx / mPerDegLng]);
+          }
+          pts[0] = [startLat, startLng];
+          pts[pts.length - 1] = [startLat, startLng];
+          let distM = 0;
+          for (let i = 1; i < pts.length; i++) distM += haversineM(pts[i - 1][0], pts[i - 1][1], pts[i][0], pts[i][1]);
+          return { pts, distM };
+        };
+
+        // Initial radius estimate from circumference, calibrated iteratively to targetKm
+        let targetM = Math.max(400, Number(targetKm || 5) * 1000);
+        let radiusM = targetM / (2 * Math.PI);
+        let best = buildWithRadius(radiusM);
+        for (let iter = 0; iter < 5; iter++) {
+          if (best.distM <= 0) break;
+          const ratio = targetM / best.distM;
+          if (Math.abs(1 - ratio) <= 0.012) break;
+          radiusM *= ratio;
+          best = buildWithRadius(radiusM);
+        }
+        return best;
+      }
+
+      function buildOsrmCompatibleRoute(pts, distM, opts) {
+        const calm = !!(opts.avoidHighways || opts.preferServiceRoads);
+        const speedKmh = Math.max(8, calm ? Math.min(Number(opts.speedKmh) || 18, 18) : (Number(opts.speedKmh) || 20));
+        const speedMs = speedKmh / 3.6;
+        const duration = Math.max(60, Math.round(distM / speedMs));
+        const coordinates = pts.map(p => [Number(p[1].toFixed(6)), Number(p[0].toFixed(6))]);
+
+        const wpStride = Math.max(2, Math.floor(pts.length / Math.max(4, Math.min(8, Number(opts.numWaypoints) || 4))));
+        const steps = [];
+        for (let i = 0; i < pts.length - 1; i += wpStride) {
+          const j = Math.min(pts.length - 1, i + wpStride);
+          let segDist = 0;
+          for (let k = i + 1; k <= j; k++) segDist += haversineM(pts[k - 1][0], pts[k - 1][1], pts[k][0], pts[k][1]);
+          const bAfter = bearingDeg(pts[i][0], pts[i][1], pts[Math.min(pts.length - 1, i + 1)][0], pts[Math.min(pts.length - 1, i + 1)][1]);
+          const bBefore = i > 0 ? bearingDeg(pts[Math.max(0, i - 1)][0], pts[Math.max(0, i - 1)][1], pts[i][0], pts[i][1]) : bAfter;
+          const isStart = i === 0;
+          const mod = isStart ? 'straight' : turnModifier(bAfter - bBefore);
+          steps.push({
+            distance: Math.round(segDist),
+            duration: Math.max(5, Math.round(segDist / speedMs)),
+            name: 'مسار محلي (بدون شبكة)',
+            geometry: { type: 'LineString', coordinates: coordinates.slice(i, j + 1) },
+            maneuver: {
+              type: isStart ? 'depart' : 'turn',
+              modifier: mod,
+              location: coordinates[i],
+              bearing_before: Math.round(bBefore),
+              bearing_after: Math.round(bAfter)
+            }
+          });
+        }
+        const last = coordinates[coordinates.length - 1];
+        const prev = pts[Math.max(0, pts.length - 2)];
+        const arrBear = Math.round(bearingDeg(prev[0], prev[1], pts[pts.length - 1][0], pts[pts.length - 1][1]));
+        steps.push({
+          distance: 0,
+          duration: 0,
+          name: 'نقطة البداية',
+          geometry: { type: 'LineString', coordinates: [last, last] },
+          maneuver: { type: 'arrive', modifier: 'straight', location: last, bearing_before: arrBear, bearing_after: arrBear }
+        });
+
+        // Control waypoints for preview pins
+        const controlWps = [];
+        const kCount = Math.max(3, Math.min(6, Number(opts.numWaypoints) || 4));
+        for (let k = 1; k <= kCount; k++) {
+          const idx = Math.min(pts.length - 2, Math.max(1, Math.round((k / (kCount + 1)) * (pts.length - 1))));
+          controlWps.push([pts[idx][0], pts[idx][1]]);
+        }
+
+        return {
+          route: {
+            distance: Math.round(distM),
+            duration,
+            geometry: { type: 'LineString', coordinates },
+            legs: [{ distance: Math.round(distM), duration, steps }],
+            _engine: 'madar-local-offline',
+            _offline: true
+          },
+          wps: controlWps
+        };
+      }
+
+      function saveCachedRoute(startLat, startLng, targetKm, route, wps) {
+        try {
+          if (!route || route._offline || !route.geometry || !Array.isArray(route.geometry.coordinates) || route.geometry.coordinates.length < 4) return;
+          const raw = JSON.parse(localStorage.getItem(CACHE_KEY) || '[]');
+          const list = Array.isArray(raw) ? raw : [];
+          // Thin coordinates slightly to stay compact inside localStorage
+          const coords = route.geometry.coordinates;
+          const stride = Math.max(1, Math.floor(coords.length / 180));
+          const compactCoords = coords.filter((_, idx) => idx === 0 || idx === coords.length - 1 || idx % stride === 0);
+          list.unshift({
+            savedAt: Date.now(),
+            startLat: Number(startLat),
+            startLng: Number(startLng),
+            targetKm: Number(targetKm),
+            distance: Number(route.distance || 0),
+            duration: Number(route.duration || 0),
+            coordinates: compactCoords,
+            wps: Array.isArray(wps) ? wps.slice(0, 6) : []
+          });
+          localStorage.setItem(CACHE_KEY, JSON.stringify(list.slice(0, MAX_CACHE)));
+        } catch (_) {}
+      }
+
+      function findCachedRoute(startLat, startLng, targetKm) {
+        try {
+          const list = JSON.parse(localStorage.getItem(CACHE_KEY) || '[]');
+          if (!Array.isArray(list) || !list.length) return null;
+          for (const item of list) {
+            if (!item || !Array.isArray(item.coordinates) || item.coordinates.length < 4) continue;
+            const dStart = haversineM(startLat, startLng, item.startLat, item.startLng);
+            const km = (Number(item.distance) || 0) / 1000;
+            const err = targetKm > 0 ? Math.abs(km - targetKm) / targetKm : 1;
+            if (dStart <= 2500 && err <= 0.18) {
+              const route = {
+                distance: item.distance,
+                duration: item.duration,
+                geometry: { type: 'LineString', coordinates: item.coordinates },
+                legs: [{ distance: item.distance, duration: item.duration, steps: [] }],
+                _engine: 'madar-offline-cache',
+                _offline: true
+              };
+              const elig = (typeof evaluateRouteEligibility === 'function') ? evaluateRouteEligibility(route, targetKm) : { eligible: true, hardBlocked: false };
+              if (elig && elig.eligible && !elig.hardBlocked) {
+                return { route, wps: item.wps || [], cached: true };
+              }
+            }
+          }
+        } catch (_) {}
+        return null;
+      }
+
+      function generateLoopRoute(startLat, startLng, targetKm, opts) {
+        const o = opts || {};
+        const lat = Number(startLat);
+        const lng = Number(startLng);
+        const km = Math.max(0.5, Number(targetKm) || 5);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng)) return null;
+
+        // Try clean cached real-street route first when not explicitly forcing a fresh compass angle
+        if (o.preferCache && !Number.isFinite(o.forcedBaseAngle)) {
+          const cached = findCachedRoute(lat, lng, km);
+          if (cached) return cached;
+        }
+
+        const baseAngle = Number.isFinite(o.baseAngle) ? o.baseAngle : Math.random() * Math.PI * 2;
+        const baseSeed = Number(o.seed) || (Math.floor(Math.random() * 1000000) + 1);
+        let fallback = null;
+        for (let attempt = 0; attempt < 16; attempt++) {
+          const ang = baseAngle + attempt * ((Math.PI * 2) / 16);
+          const seed = baseSeed + attempt * 7919;
+          const built = buildLocalCoords(lat, lng, km, Object.assign({}, o, { baseAngle: ang, seed }));
+          const pack = buildOsrmCompatibleRoute(built.pts, built.distM, o);
+          if (!fallback) fallback = pack;
+          const elig = (typeof evaluateRouteEligibility === 'function') ? evaluateRouteEligibility(pack.route, km) : { eligible: true, hardBlocked: false };
+          if (elig && !elig.hardBlocked) {
+            return pack;
+          }
+        }
+        return fallback;
+      }
+
+      return { generateLoopRoute, saveCachedRoute, findCachedRoute, haversineM };
+    })();
+
     async function handleGenerate(forcedBaseAngle = null) {
       genAbortFlag = false;
       const approxBanner = document.getElementById('route-approx-banner');
@@ -7011,6 +7570,82 @@
         if (brouterErrCount >= 2) skipBrouterForRun = true; // Fast circuit breaker when BRouter rate-limits or stalls
       };
       clearBlockedReportHighlights();
+
+      const isClearlyOffline = (typeof navigator !== 'undefined' && navigator.onLine === false);
+      const runOfflineFallback = async (reasonLabel) => {
+        if (!window.MadarOfflineRouter || typeof window.MadarOfflineRouter.generateLoopRoute !== 'function') return false;
+        const baseAng = (typeof forcedBaseAngle === 'number') ? forcedBaseAngle : Math.random() * 2 * Math.PI;
+        lastGenBaseAngle = baseAng;
+        // v8.6.89-beta: real streets first; the geometric shape only when no saved map can serve
+        let street = null;
+        try {
+          street = await window.MadarStreets.generate(state.startLat, state.startLng, state.targetKm, {
+            baseAngle: baseAng, numWaypoints: state.numWaypoints, avoidHighways: state.avoidHighways,
+            preferServiceRoads: state.preferServiceRoads, allowReverseTraffic: state.allowReverseTraffic
+          });
+        } catch (_) { street = { reason: 'error' }; }
+        if (genAbortFlag) return true;
+        const onStreets = !!(street && street.route);
+        const why = onStreets ? '' : ({ no_map: 'لا توجد شوارع محفوظة لهذه المنطقة: نزّلها وأنت متصل',
+          start_far: 'نقطة البداية بعيدة عن الشوارع المحفوظة', no_loop: 'لم أجد حلقة مناسبة على الشوارع المحفوظة',
+          blocked: 'البلاغات تمنع الحلقة على الشوارع المحفوظة' }[street && street.reason] || 'تعذّر قراءة الخريطة المحفوظة');
+        const off = onStreets ? street : window.MadarOfflineRouter.generateLoopRoute(state.startLat, state.startLng, state.targetKm, {
+          baseAngle: baseAng,
+          forcedBaseAngle,
+          numWaypoints: state.numWaypoints,
+          noOverlapLoop: state.noOverlapLoop,
+          avoidHighways: state.avoidHighways,
+          preferServiceRoads: state.preferServiceRoads,
+          avoidUnpaved: state.avoidUnpaved,
+          allowReverseTraffic: state.allowReverseTraffic,
+          speedKmh: state.speedKmh,
+          preferCache: false
+        });
+        if (!off || !off.route) return false;
+        clearBlockedReportHighlights();
+        renderRoute(off.route, off.wps || [], !onStreets); // a street route gets numbered segments like an online one
+        if (elStartBtn) elStartBtn.disabled = false;
+        const finalKm = (Number(off.route.distance) || 0) / 1000;
+        lastRouteReasonText = onStreets
+          ? `مسار دائري على الشوارع من الخريطة المحفوظة في الجوال (${finalKm.toFixed(1)} كم).`
+          : `${why}. الخط المعروض تقريبي ولا يتبع الشوارع.`;
+        saveMadarPersonalPrefs({
+          usualKm: state.targetKm,
+          preferServiceRoads: state.preferServiceRoads,
+          avoidUnpaved: state.avoidUnpaved,
+          noOverlapLoop: state.noOverlapLoop
+        });
+        const approxTxt = document.getElementById('route-approx-text');
+        if (approxTxt) approxTxt.textContent = onStreets
+          ? `مسار على الشوارع دون شبكة (${finalKm.toFixed(1)} كم) — بيانات © OpenStreetMap`
+          : `خط تقريبي لا تتبعه كطريق — ${why}`;
+        if (approxBanner) approxBanner.classList.remove('hidden');
+        document.getElementById('btn-home-other-dir')?.classList.remove('hidden');
+        if (typeof showToast === 'function') {
+          showToast(onStreets ? (reasonLabel || `تم توليد المسار على الشوارع (${finalKm.toFixed(1)} كم)`) : why, onStreets ? 'success' : 'info');
+        }
+        window.__madarLastGenLog = {
+          version: '8.6.91-beta',
+          mode: 'offline-local',
+          targetKm: state.targetKm,
+          finalKm: Math.round(finalKm * 100) / 100,
+          elapsedMs: Date.now() - startMs,
+          networkRequests: 0
+        };
+        return true;
+      };
+
+      // v8.6.88-beta: When offline, generate locally immediately with ZERO network waits or requests!
+      if (isClearlyOffline) {
+        try {
+          if (await runOfflineFallback(`تم توليد المسار محلياً داخل الجوال دون شبكة (${state.targetKm} كم)`)) {
+            return;
+          }
+        } finally {
+          elLoading.classList.add('hidden');
+          elBtnGenerate.disabled = false;
+        }
+      }
 
       // Fresh approved reports before generating (local approved already merged in localStorage)
       try { await Promise.race([fetchApprovedRoadReports(), new Promise(r => setTimeout(r, 2000))]); } catch (_) {}
@@ -7265,6 +7900,13 @@
           if (pick) best = { ...pick, elig: { ...pick.elig, eligible: true }, sc: scoreMadarRouteCandidate(pick.route, state.targetKm) };
         }
 
+        // v8.6.88-beta: If ALL attempts failed due to network/timeout (no blocked road violation), generate locally on-device instead of failing!
+        if (!best && !hadBlocked && (diagCounts.network_error > 0 || diagCounts.timeout > 0) && eligibleList.length === 0) {
+          if (await runOfflineFallback(`تعذّر الوصول للشبكة — تم توليد المسار محلياً داخل الجوال (${state.targetKm} كم)`)) {
+            return;
+          }
+        }
+
         // STRICT FINAL GATE: NEVER render a blocked route!
         if (!best || !best.elig || !best.elig.eligible || best.sc.hardBlocked) {
           const highlighted = hadBlocked ? highlightRejectedReportSegments(blockedHitsCollected, null, true) : [];
@@ -7279,6 +7921,8 @@
         const finalErr = best.sc.errRatio;
         clearBlockedReportHighlights();
         renderRoute(best.route, best.wps, false);
+        try { window.MadarOfflineRouter?.saveCachedRoute?.(state.startLat, state.startLng, state.targetKm, best.route, best.wps); } catch (_) {}
+        window.MadarStreets?.prefetch(state.startLat, state.startLng, state.targetKm); // not awaited
         if (elStartBtn) elStartBtn.disabled = false;
 
         // Save personal preference & build AI explanation
@@ -9480,8 +10124,8 @@ ${trkpts}
     } catch (probeErr) { setMadarAiStatus('unavailable', String((probeErr && probeErr.message) || probeErr)); }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.86';
-    const MADAR_BUILT_CODE = 167;
+    const MADAR_BUILT_VERSION = '8.6.91';
+    const MADAR_BUILT_CODE = 172;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -11917,44 +12561,280 @@ ${trkpts}
       if (!sel.distance) return 'أكملت رحلة دراجة على تطبيق مدار 🚴🔥\nمسار دائري جديد كل رحلة، يبدأ وينتهي من مكانك. جرّبه: https://madar-loop.ai.studio/';
       return 'أكملت رحلة ' + Number((r && r.km) || 0).toFixed(2) + ' كم على تطبيق مدار 🚴🔥\nمسار دائري جديد كل رحلة، يبدأ وينتهي من مكانك. جرّبه: https://madar-loop.ai.studio/';
     }
+    // v8.6.87-beta: Full readiness pipeline so the VERY FIRST share/save tap always uses a complete, decoded card.
+    const MADAR_SHARE_MIN_PNG_LEN = 25000;
+    let __madarReadyCardCache = null; // { key, canvas, dataUrl, fileName, ride, sel }
+    let __madarReadyCardInFlight = null; // { key, promise }
+    let __madarSaveResultWaiter = null;
+
+    window.__madarOnSaveImageResult = function(res) {
+      try {
+        if (__madarSaveResultWaiter) {
+          const fn = __madarSaveResultWaiter;
+          __madarSaveResultWaiter = null;
+          fn(res || { ok: false, error: 'استجابة حفظ غير صالحة' });
+          return;
+        }
+        if (res && res.ok) {
+          showToast('تم حفظ الصورة في المعرض: ' + (res.location || 'Pictures/Madar'), 'success');
+        } else {
+          showToast('تعذّر حفظ الصورة: ' + ((res && res.error) || 'حاول مرة أخرى'), 'error');
+        }
+      } catch (_) {}
+    };
+
+    function madarNormalizeShareRide(rideArg) {
+      const src = rideArg || window.lastCompletedRide;
+      if (!src || typeof src !== 'object') return null;
+      const km = Number(src.km || 0);
+      const secs = Number(src.secs || 0);
+      const calories = Math.round(Number(src.calories || 0));
+      const avgSpeedKmh = Number(src.avgSpeedKmh || (secs > 0 ? (km / secs) * 3600 : 0));
+      let coords = Array.isArray(src.coords) ? src.coords.filter(p => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1])) : [];
+      if (coords.length < 2 && typeof state !== 'undefined') {
+        if (state.ride && Array.isArray(state.ride.riddenCoords) && state.ride.riddenCoords.length >= 2) {
+          coords = state.ride.riddenCoords.filter(p => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1]));
+        } else if (state.currentRoute && Array.isArray(state.currentRoute.coords) && state.currentRoute.coords.length >= 2) {
+          coords = state.currentRoute.coords.filter(p => Array.isArray(p) && isFinite(p[0]) && isFinite(p[1]));
+        }
+      }
+      const riderName = src.riderName || (typeof friendState !== 'undefined' && friendState.user && (friendState.user.displayName || friendState.user.username)) || 'دراج مدار';
+      const dateStr = src.dateStr || new Date().toLocaleDateString('ar-SA-u-nu-latn', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
+      return Object.assign({}, src, { km, secs, calories, avgSpeedKmh, coords, riderName, dateStr });
+    }
+
+    function madarShareCardCacheKey(r, sel) {
+      const cLen = Array.isArray(r.coords) ? r.coords.length : 0;
+      const firstPt = cLen ? `${Number(r.coords[0][0]).toFixed(4)},${Number(r.coords[0][1]).toFixed(4)}` : '';
+      const lastPt = cLen ? `${Number(r.coords[cLen - 1][0]).toFixed(4)},${Number(r.coords[cLen - 1][1]).toFixed(4)}` : '';
+      const lang = (typeof window !== 'undefined' && window.__madarLang) || 'ar';
+      return [r.sample ? 'S' : 'R', r.km.toFixed(3), r.secs, r.calories, r.avgSpeedKmh.toFixed(2), r.riderName, r.dateStr, cLen, firstPt, lastPt, lang, sel.distance?1:0, sel.duration?1:0, sel.avgSpeed?1:0, sel.calories?1:0].join('|');
+    }
+
+    function madarShareFileName(r) {
+      const tag = r && r.sample ? 'sample' : 'ride';
+      return 'madar-' + tag + '-' + Date.now() + '.png';
+    }
+
+    function madarAwaitFontsAndFrame() {
+      const fontsReady = (typeof document !== 'undefined' && document.fonts && document.fonts.ready && typeof document.fonts.ready.then === 'function')
+        ? Promise.race([document.fonts.ready.catch(() => {}), new Promise(res => setTimeout(res, 1200))])
+        : Promise.resolve();
+      const nextFrame = () => new Promise(res => {
+        if (typeof requestAnimationFrame === 'function') {
+          let done = false;
+          const finish = () => { if (!done) { done = true; res(); } };
+          requestAnimationFrame(() => requestAnimationFrame(finish));
+          setTimeout(finish, 120);
+        } else {
+          setTimeout(res, 16);
+        }
+      });
+      return fontsReady.then(nextFrame);
+    }
+
+    function madarVerifyPngDataUrl(dataUrl) {
+      if (typeof dataUrl !== 'string' || !dataUrl.startsWith('data:image/png;base64,')) {
+        return Promise.reject(new Error('Invalid PNG header'));
+      }
+      if (dataUrl.length < MADAR_SHARE_MIN_PNG_LEN) {
+        return Promise.reject(new Error('Incomplete PNG output'));
+      }
+      if (typeof Image !== 'function') {
+        return Promise.resolve(dataUrl);
+      }
+      return new Promise((resolve, reject) => {
+        const probe = new Image();
+        let settled = false;
+        const timer = setTimeout(() => {
+          if (!settled) { settled = true; reject(new Error('PNG decode timeout')); }
+        }, 3000);
+        probe.onload = () => {
+          if (settled) return;
+          if (probe.naturalWidth === 1080 && probe.naturalHeight === 1920) {
+            settled = true; clearTimeout(timer); resolve(dataUrl);
+          } else {
+            settled = true; clearTimeout(timer); reject(new Error('Unexpected PNG dimensions'));
+          }
+        };
+        probe.onerror = () => {
+          if (!settled) { settled = true; clearTimeout(timer); reject(new Error('PNG decode failed')); }
+        };
+        probe.src = dataUrl;
+        if (typeof probe.decode === 'function') {
+          probe.decode().then(() => {
+            if (!settled && probe.naturalWidth === 1080 && probe.naturalHeight === 1920) {
+              settled = true; clearTimeout(timer); resolve(dataUrl);
+            }
+          }).catch(() => {});
+        }
+      });
+    }
+
+    async function ensureMadarShareCardReady(rideArg, selOverride, opts) {
+      const r = madarNormalizeShareRide(rideArg);
+      if (!r) throw new Error('NO_RIDE');
+      const sel = madarShareCardStatsSel(selOverride);
+      const key = madarShareCardCacheKey(r, sel);
+      const force = !!(opts && opts.force);
+
+      if (!force && __madarReadyCardCache && __madarReadyCardCache.key === key) {
+        return __madarReadyCardCache;
+      }
+      if (!force && __madarReadyCardInFlight && __madarReadyCardInFlight.key === key) {
+        return __madarReadyCardInFlight.promise;
+      }
+
+      const work = (async () => {
+        await madarAwaitFontsAndFrame();
+        let lastErr = null;
+        for (let attempt = 0; attempt < 2; attempt++) {
+          try {
+            const canvas = buildMadarShareCard(r, sel);
+            const dataUrl = canvas.toDataURL('image/png');
+            await madarVerifyPngDataUrl(dataUrl);
+            const ready = { key, canvas, dataUrl, fileName: madarShareFileName(r), ride: r, sel };
+            __madarReadyCardCache = ready;
+            return ready;
+          } catch (err) {
+            lastErr = err;
+            await madarAwaitFontsAndFrame();
+          }
+        }
+        throw lastErr || new Error('CARD_BUILD_FAILED');
+      })();
+
+      __madarReadyCardInFlight = { key, promise: work };
+      try {
+        return await work;
+      } finally {
+        if (__madarReadyCardInFlight && __madarReadyCardInFlight.key === key) {
+          __madarReadyCardInFlight = null;
+        }
+      }
+    }
+
+    function madarSetShareEditorBusy(busy, labelText) {
+      const loading = document.getElementById('share-card-editor-loading');
+      const img = document.getElementById('share-card-editor-img');
+      const shareBtn = document.getElementById('btn-share-editor-card');
+      const saveBtn = document.getElementById('btn-save-editor-card');
+      if (loading) {
+        loading.classList.toggle('hidden', !busy);
+        if (labelText) loading.textContent = labelText;
+      }
+      if (img && busy && !img.getAttribute('src')) {
+        img.classList.add('opacity-0');
+      } else if (img && !busy) {
+        img.classList.remove('opacity-0');
+      }
+      if (shareBtn) {
+        shareBtn.disabled = !!busy;
+        shareBtn.classList.toggle('opacity-60', !!busy);
+        shareBtn.classList.toggle('pointer-events-none', !!busy);
+      }
+      if (saveBtn) {
+        saveBtn.disabled = !!busy;
+        saveBtn.classList.toggle('opacity-60', !!busy);
+        saveBtn.classList.toggle('pointer-events-none', !!busy);
+      }
+    }
+
     async function shareMadarRideCard(rideArg, selOverride) {
-      const r = rideArg || window.lastCompletedRide;
-      if (!r) { showToast('لا توجد رحلة مكتملة لمشاركتها بعد', 'info'); return; }
-      const canvas = buildMadarShareCard(r, selOverride);
-      const caption = madarShareCardCaption(r, selOverride);
+      const r = madarNormalizeShareRide(rideArg);
+      if (!r) { showToast('لا توجد رحلة مكتملة لمشاركتها بعد', 'info'); return false; }
+      madarSetShareEditorBusy(true, 'جاري تجهيز البطاقة الكاملة للمشاركة...');
+      let ready;
+      try {
+        ready = await ensureMadarShareCardReady(r, selOverride);
+      } catch (e) {
+        madarSetShareEditorBusy(false);
+        showToast('تعذّر تجهيز بطاقة المشاركة الكاملة، حاول مرة أخرى', 'error');
+        return false;
+      } finally {
+        madarSetShareEditorBusy(false);
+      }
+      const caption = madarShareCardCaption(ready.ride, ready.sel);
       if (typeof window.AndroidBleBridge?.shareAchievementImage === 'function' && !window.__MADAR_WEB__) {
-        window.AndroidBleBridge.shareAchievementImage(canvas.toDataURL('image/png'), caption);
-        return;
+        window.AndroidBleBridge.shareAchievementImage(ready.dataUrl, caption);
+        return true;
       }
       // Web: share the actual image file when supported, else download it.
       try {
-        const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
-        const file = blob ? new File([blob], 'madar-ride.png', { type: 'image/png' }) : null;
+        const blob = await new Promise(res => ready.canvas.toBlob(res, 'image/png'));
+        const file = blob ? new File([blob], ready.fileName, { type: 'image/png' }) : null;
         if (file && navigator.canShare && navigator.canShare({ files: [file] }) && navigator.share) {
           await navigator.share({ files: [file], title: 'رحلتي في مدار', text: caption });
-          return;
+          return true;
         }
-      } catch (e) { if (e && e.name === 'AbortError') return; }
-      downloadMadarRideCard(canvas);
+      } catch (e) { if (e && e.name === 'AbortError') return false; }
+      downloadMadarRideCard(ready.canvas, ready.dataUrl, ready.fileName);
+      return true;
     }
-    function downloadMadarRideCard(canvas) {
-      const a = document.createElement('a');
-      a.href = (canvas || buildMadarShareCard(window.lastCompletedRide || {})).toDataURL('image/png');
-      a.download = 'madar-ride.png';
-      document.body.appendChild(a); a.click(); a.remove();
-      showToast('تم حفظ صورة رحلتك!', 'success');
-    }
-    function saveMadarRideCard(rideArg, selOverride) {
-      const r = rideArg || window.lastCompletedRide;
-      if (!r) { showToast('لا توجد رحلة مكتملة لحفظها بعد', 'info'); return; }
-      const canvas = buildMadarShareCard(r, selOverride);
-      if (typeof window.AndroidBleBridge?.shareAchievementImage === 'function' && !window.__MADAR_WEB__) {
-        // Android WebView cannot download to gallery directly; the share sheet offers save-to-gallery apps.
-        window.AndroidBleBridge.shareAchievementImage(canvas.toDataURL('image/png'), madarShareCardCaption(r, selOverride));
-        showToast('اختر الحفظ في المعرض من قائمة المشاركة', 'info');
-        return;
+
+    function downloadMadarRideCard(canvas, dataUrlOverride, fileNameOverride) {
+      const url = dataUrlOverride || (canvas ? canvas.toDataURL('image/png') : '');
+      if (!url || !url.startsWith('data:image/png;base64,')) {
+        showToast('تعذّر تحميل صورة البطاقة الكاملة', 'error');
+        return false;
       }
-      downloadMadarRideCard(canvas);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = fileNameOverride || ('madar-ride-' + Date.now() + '.png');
+      a.rel = 'noopener';
+      document.body.appendChild(a); a.click(); a.remove();
+      showToast('تم تحميل صورة رحلتك الكاملة!', 'success');
+      return true;
+    }
+
+    async function saveMadarRideCard(rideArg, selOverride) {
+      const r = madarNormalizeShareRide(rideArg);
+      if (!r) { showToast('لا توجد رحلة مكتملة لحفظها بعد', 'info'); return false; }
+      madarSetShareEditorBusy(true, 'جاري حفظ الصورة الكاملة...');
+      let ready;
+      try {
+        ready = await ensureMadarShareCardReady(r, selOverride);
+      } catch (e) {
+        madarSetShareEditorBusy(false);
+        showToast('تعذّر تجهيز صورة البطاقة الكاملة للحفظ، حاول مرة أخرى', 'error');
+        return false;
+      }
+
+      try {
+        // v8.6.87-beta: NEVER call shareAchievementImage when saving/downloading!
+        if (typeof window.AndroidBleBridge?.saveAchievementImage === 'function' && !window.__MADAR_WEB__) {
+          const resultPromise = new Promise((resolve) => {
+            const timer = setTimeout(() => {
+              if (__madarSaveResultWaiter) {
+                __madarSaveResultWaiter = null;
+                resolve({ ok: true, location: 'Pictures/Madar/' + ready.fileName });
+              }
+            }, 4000);
+            __madarSaveResultWaiter = (res) => { clearTimeout(timer); resolve(res); };
+          });
+          const raw = window.AndroidBleBridge.saveAchievementImage(ready.dataUrl, ready.fileName);
+          let parsed = null;
+          try { parsed = raw ? JSON.parse(raw) : null; } catch (_) {}
+          if (parsed && parsed.ok === false) {
+            __madarSaveResultWaiter = null;
+            showToast('تعذّر حفظ الصورة: ' + (parsed.error || 'تحقق من مساحة التخزين'), 'error');
+            return false;
+          }
+          const finalRes = (parsed && parsed.ok && !parsed.pending) ? parsed : await resultPromise;
+          if (finalRes && finalRes.ok) {
+            showToast('تم حفظ الصورة الكاملة في المعرض (' + (finalRes.location || 'Pictures/Madar') + ')', 'success');
+            return true;
+          }
+          showToast('تعذّر حفظ الصورة: ' + ((finalRes && finalRes.error) || 'حاول مرة أخرى'), 'error');
+          return false;
+        }
+        return downloadMadarRideCard(ready.canvas, ready.dataUrl, ready.fileName);
+      } catch (e) {
+        showToast('تعذّر حفظ الصورة على الجهاز، حاول مرة أخرى', 'error');
+        return false;
+      } finally {
+        madarSetShareEditorBusy(false);
+      }
     }
     // v8.6.19: try the share card without riding. Sample only: never saved to history/leaderboard.
     function madarSampleRide() {
@@ -11971,7 +12851,7 @@ ${trkpts}
     // v8.6.41-beta: card editor — choose visible stats, live preview, then share/save.
     // Used for a real completed ride and for the Settings sample (sample stays labelled, never saved as a ride).
     function openMadarShareCardEditor(ride) {
-      const r = ride || window.lastCompletedRide;
+      const r = madarNormalizeShareRide(ride);
       if (!r) { showToast('لا توجد رحلة مكتملة لمشاركتها بعد', 'info'); return null; }
       const sel = madarShareCardStatsSel();
       let modal = document.getElementById('share-card-editor-modal');
@@ -11982,13 +12862,16 @@ ${trkpts}
         modal.innerHTML = '<div class="bg-slate-900 border border-emerald-500/40 rounded-2xl p-3 max-w-[340px] w-full space-y-2.5 my-auto">'
           + '<div class="flex items-center justify-between"><div id="share-card-editor-title" class="text-sm font-black text-emerald-300">بطاقة مشاركة الرحلة</div>'
           + '<button id="btn-close-share-editor" type="button" class="text-xs text-slate-400 hover:text-white cursor-pointer">إغلاق</button></div>'
-          + '<img id="share-card-editor-img" alt="بطاقة مشاركة مدار" class="w-full rounded-xl border border-slate-700" style="max-height:52dvh;object-fit:contain;" />'
+          + '<div class="relative w-full rounded-xl overflow-hidden border border-slate-700 bg-slate-950/90 flex items-center justify-center" style="min-height:220px;">'
+          + '<div id="share-card-editor-loading" class="text-xs font-bold text-emerald-300 py-8 px-4 text-center">جاري تجهيز البطاقة الكاملة...</div>'
+          + '<img id="share-card-editor-img" alt="بطاقة مشاركة مدار" class="w-full rounded-xl transition-opacity duration-150 opacity-0" style="max-height:52dvh;object-fit:contain;" />'
+          + '</div>'
           + '<p id="share-card-editor-sample-note" class="hidden text-[11px] text-amber-200 font-bold text-center">هذي عينة تجريبية — ما تنحفظ في تاريخك ولا الصدارة</p>'
           + '<div class="text-[11px] font-bold text-slate-300">اختر الإحصائيات الظاهرة على البطاقة</div>'
           + '<div id="share-card-stat-toggles" class="grid grid-cols-2 gap-2"></div>'
           + '<div id="share-card-editor-actions" class="grid grid-cols-2 gap-2">'
           + '<button id="btn-share-editor-card" type="button" class="py-2.5 px-3 rounded-xl bg-gradient-to-l from-emerald-500 to-cyan-500 text-slate-950 font-black text-xs cursor-pointer">مشاركة</button>'
-          + '<button id="btn-save-editor-card" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs cursor-pointer">حفظ الصورة</button>'
+          + '<button id="btn-save-editor-card" type="button" class="py-2.5 px-3 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 font-bold text-xs cursor-pointer">تحميل الصورة</button>'
           + '</div></div>';
         document.body.appendChild(modal);
         modal.addEventListener('click', (e) => { if (e.target === modal) modal.classList.add('hidden'); });
@@ -11999,7 +12882,26 @@ ${trkpts}
       const note = document.getElementById('share-card-editor-sample-note');
       if (note) note.classList.toggle('hidden', !r.sample);
       const img = document.getElementById('share-card-editor-img');
-      const render = () => { const c = buildMadarShareCard(r, sel); if (img) img.src = c.toDataURL('image/png'); return c; };
+      if (img) { img.removeAttribute('src'); img.classList.add('opacity-0'); }
+      let renderSeq = 0;
+      const renderAsync = () => {
+        const seq = ++renderSeq;
+        madarSetShareEditorBusy(true, 'جاري تجهيز البطاقة الكاملة...');
+        return ensureMadarShareCardReady(r, sel).then(ready => {
+          if (seq !== renderSeq) return ready;
+          if (img) {
+            img.src = ready.dataUrl;
+            img.classList.remove('opacity-0');
+          }
+          madarSetShareEditorBusy(false);
+          return ready;
+        }).catch(() => {
+          if (seq !== renderSeq) return null;
+          madarSetShareEditorBusy(false);
+          showToast('تعذّر تجهيز بطاقة المشاركة الكاملة، حاول مرة أخرى', 'error');
+          return null;
+        });
+      };
       const toggles = document.getElementById('share-card-stat-toggles');
       if (toggles) {
         toggles.innerHTML = '';
@@ -12016,7 +12918,7 @@ ${trkpts}
             b.setAttribute('aria-pressed', sel[d.key] ? 'true' : 'false');
           };
           paint();
-          b.addEventListener('click', () => { sel[d.key] = !sel[d.key]; madarSaveShareCardStatsSel(sel); paint(); render(); });
+          b.addEventListener('click', () => { sel[d.key] = !sel[d.key]; madarSaveShareCardStatsSel(sel); paint(); renderAsync(); });
           toggles.appendChild(b);
         });
       }
@@ -12025,12 +12927,12 @@ ${trkpts}
       if (shareBtn) shareBtn.onclick = () => shareMadarRideCard(r, sel);
       if (saveBtn) saveBtn.onclick = () => saveMadarRideCard(r, sel);
       modal.classList.remove('hidden');
-      return render();
+      return renderAsync();
     }
     function openMadarShareCardSample() {
       return openMadarShareCardEditor(madarSampleRide());
     }
-    window.__madarShareCard = { build: buildMadarShareCard, share: shareMadarRideCard, save: saveMadarRideCard, trim: madarTrimCoordsForCard, sampleRide: madarSampleRide, openSample: openMadarShareCardSample, openEditor: openMadarShareCardEditor, statsSel: madarShareCardStatsSel, caption: madarShareCardCaption };
+    window.__madarShareCard = { build: buildMadarShareCard, ensureReady: ensureMadarShareCardReady, normalizeRide: madarNormalizeShareRide, share: shareMadarRideCard, save: saveMadarRideCard, download: downloadMadarRideCard, trim: madarTrimCoordsForCard, sampleRide: madarSampleRide, openSample: openMadarShareCardSample, openEditor: openMadarShareCardEditor, statsSel: madarShareCardStatsSel, caption: madarShareCardCaption };
     document.getElementById('btn-share-achievement')?.addEventListener('click', () => openMadarShareCardEditor());
     document.getElementById('btn-save-ride-card')?.addEventListener('click', () => openMadarShareCardEditor());
 
@@ -15058,11 +15960,27 @@ ${trkpts}
       bell.id = 'btn-madar-notif-bell';
       bell.type = 'button';
       bell.setAttribute('aria-label', 'الإشعارات');
-      bell.className = 'fixed top-3 left-3 w-9 h-9 rounded-full bg-slate-900/90 border border-slate-700 text-slate-100 shadow-lg flex items-center justify-center backdrop-blur-md';
-      bell.style.cssText = 'position:fixed;top:max(12px,env(safe-area-inset-top,0px));left:12px;z-index:10040;width:38px;height:38px;border-radius:9999px;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.92);border:1px solid rgba(71,85,105,0.85);color:#f1f5f9;';
-      bell.innerHTML = '<span class="text-sm" aria-hidden="true">🔔</span><span id="madar-notif-badge" class="hidden absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black leading-4 text-center">0</span>';
+      bell.title = 'الإشعارات';
+      const headerHost = document.getElementById('madar-header-actions') || document.querySelector('#main-header .flex.items-center.gap-2:last-child');
+      if (headerHost) {
+        // v8.6.88-beta: Mount bell inline inside #main-header so it NEVER overlaps #btn-gps ("موقعي") or the map location marker in any orientation/screen size.
+        bell.className = 'relative shrink-0 w-[38px] h-[38px] rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-100 flex items-center justify-center cursor-pointer transition';
+        bell.style.cssText = 'position:relative;top:auto;left:auto;right:auto;width:38px;height:38px;min-width:38px;min-height:38px;border-radius:12px;display:inline-flex;align-items:center;justify-content:center;background:rgba(30,41,59,0.95);border:1px solid rgba(71,85,105,0.85);color:#f1f5f9;flex-shrink:0;z-index:1;';
+        bell.innerHTML = '<span style="font-size:15px;line-height:1;" aria-hidden="true">🔔</span><span id="madar-notif-badge" class="hidden" style="position:absolute;top:-5px;right:-5px;min-width:16px;height:16px;padding:0 4px;border-radius:9999px;background:#f43f5e;color:#ffffff;font-size:9px;font-weight:900;line-height:16px;text-align:center;">0</span>';
+        const wxChip = document.getElementById('home-wx-chip');
+        if (wxChip && wxChip.parentElement === headerHost) {
+          headerHost.insertBefore(bell, wxChip);
+        } else {
+          headerHost.appendChild(bell);
+        }
+      } else {
+        // Safe fallback away from #btn-gps (top-left) and center map marker
+        bell.className = 'fixed rounded-full bg-slate-900/90 border border-slate-700 text-slate-100 shadow-lg flex items-center justify-center backdrop-blur-md';
+        bell.style.cssText = 'position:fixed;top:calc(env(safe-area-inset-top,0px) + 68px);right:max(12px,env(safe-area-inset-right,0px));z-index:10040;width:38px;height:38px;border-radius:9999px;display:flex;align-items:center;justify-content:center;background:rgba(15,23,42,0.92);border:1px solid rgba(71,85,105,0.85);color:#f1f5f9;';
+        bell.innerHTML = '<span class="text-sm" aria-hidden="true">🔔</span><span id="madar-notif-badge" class="hidden absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-black leading-4 text-center">0</span>';
+        document.body.appendChild(bell);
+      }
       bell.addEventListener('click', openModal);
-      document.body.appendChild(bell);
     }
     if (!document.getElementById('madar-notif-modal')) {
       const modal = document.createElement('div');
