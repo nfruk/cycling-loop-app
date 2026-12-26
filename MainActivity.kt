@@ -2843,7 +2843,7 @@ class MainActivity : AppCompatActivity() {
                     val dist = intent.getDoubleExtra(RideTrackingService.EXTRA_TOTAL_DIST_M, 0.0)
                     val elapsed = intent.getLongExtra(RideTrackingService.EXTRA_ELAPSED_SEC, 0L)
                     if (!lat.isNaN() && !lng.isNaN()) {
-                        val payload = "{"lat":$lat,"lng":$lng,"accuracyM":$acc,"totalDistanceM":$dist,"elapsedSec":$elapsed}"
+                        val payload = "{\"lat\":$lat,\"lng\":$lng,\"accuracyM\":$acc,\"totalDistanceM\":$dist,\"elapsedSec\":$elapsed}"
                         mainHandler.post {
                             webView.evaluateJavascript("window.__madarOnBackgroundLocation && window.__madarOnBackgroundLocation($payload);", null)
                         }
