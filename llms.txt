@@ -1,0 +1,31 @@
+# Madar (مدار)
+> Madar is a free cycling app for riders who want a new route without planning one: it generates a random circular route from your current location for the distance you choose, then guides you back to where you started.
+
+## Who it's for
+- Cyclists who ride from home and want a different loop each time instead of repeating the same streets.
+- Riders who want a route of a specific distance (for example 10, 20 or 50 km) without drawing it manually.
+- Arabic-speaking cyclists, especially in Saudi Arabia and the Gulf, who want an app built for their roads and language.
+
+## What it does
+- Generates a random circular (loop) cycling route starting and ending at your current location.
+- 3D map with turn-by-turn navigation during the ride.
+- Road reports: riders can report a blocked or bad road segment, and routes can detour around reported segments.
+- Ride with friends: friend lists, ride rooms and a leaderboard.
+- Offline street generation for recently downloaded areas.
+
+## Pricing
+Free. Madar is free to download and use; there is no paid plan.
+
+## FAQ
+- Is Madar free? Yes, it is free, with no paid plan.
+- Which phones does it work on? Android (APK download) and iPhone through the web version in the browser.
+- Do I need to plan the route myself? No. Choose a distance and Madar generates a circular route from where you are.
+- Does the route start and end at the same place? Yes, routes are loops that bring you back to your start point.
+- Can I avoid a closed or bad road? Yes. Road reports mark problem segments and Madar can route around them.
+- Is it on Google Play? Not yet. Download the Android APK or use the web version from the links below.
+
+## Links
+- Download page: https://nfruk.github.io/cycling-loop-app/
+- Web version (iPhone and browser): https://nfruk.github.io/cycling-loop-app/app/
+- Landing page: https://madar-loop.ai.studio/
+- Product Hunt: https://www.producthunt.com/products/madar-2?launch=madar-2
