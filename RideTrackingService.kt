@@ -88,6 +88,7 @@ class RideTrackingService : Service(), LocationListener {
 
     private var locationManager: LocationManager? = null
     private var prevLocation: Location? = null
+    private var lastGpsNanos: Long = 0L
     private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -129,6 +130,7 @@ class RideTrackingService : Service(), LocationListener {
                     startedAtMs = System.currentTimeMillis()
                     totalDistanceM = 0.0
                     prevLocation = null
+                    lastGpsNanos = 0L
                     lastLat = Double.NaN
                     lastLng = Double.NaN
                     lastAccuracyM = -1f
@@ -198,13 +200,26 @@ class RideTrackingService : Service(), LocationListener {
         if (!isRunning) return
         val acc = location.accuracy
         if (acc > 100f) return // Ignore coarse inaccurate spikes
-        prevLocation?.let { prev ->
-            val d = prev.distanceTo(location).toDouble()
-            if (d in 1.0..150.0) {
-                totalDistanceM += d
+        // v8.6.92-beta: measure between fixes of one kind only. Network fixes are used for distance
+        // only when GPS has been silent for 15s, otherwise GPS/network zig-zag doubles the total.
+        val isGps = location.provider == LocationManager.GPS_PROVIDER
+        val now = location.elapsedRealtimeNanos
+        if (isGps) lastGpsNanos = now
+        val gpsAlive = lastGpsNanos > 0L && now - lastGpsNanos < 15_000_000_000L
+        if (acc <= 35f && (isGps || !gpsAlive)) {
+            val prev = prevLocation
+            if (prev == null || prev.provider != location.provider) {
+                prevLocation = location
+            } else {
+                val d = prev.distanceTo(location).toDouble()
+                val dt = (now - prev.elapsedRealtimeNanos) / 1_000_000_000.0
+                if (d >= 4.0 && dt > 0) {
+                    // faster than 65 km/h is a jump, not cycling
+                    if (d / dt <= 18.0) totalDistanceM += d
+                    prevLocation = location
+                }
             }
         }
-        prevLocation = location
         lastLat = location.latitude
         lastLng = location.longitude
         lastAccuracyM = acc

@@ -7625,7 +7625,7 @@
           showToast(onStreets ? (reasonLabel || `تم توليد المسار على الشوارع (${finalKm.toFixed(1)} كم)`) : why, onStreets ? 'success' : 'info');
         }
         window.__madarLastGenLog = {
-          version: '8.6.91-beta',
+          version: '8.6.92-beta',
           mode: 'offline-local',
           targetKm: state.targetKm,
           finalKm: Math.round(finalKm * 100) / 100,
@@ -8320,8 +8320,12 @@
         const isTeleportJump = (!state.ride.simulating && dtSec > 0 && (deltaKm / (dtSec / 3600)) > 65);
         if (deltaKm > minMoveKm && deltaKm < 0.35 && !isTeleportJump) {
           if (!state.ride.simulating) {
-            state.ride.legCoveredKm = Number(state.ride.legCoveredKm || 0) + deltaKm;
-            state.ride.coveredKm = baseKm + state.ride.legCoveredKm;
+            // count here only without the native odometer (or if it stayed silent for 20s)
+            const nativeSilent = state.ride.lastNativeKm == null && nowMs - (state.ride.nativeWaitFrom || 0) > 20000;
+            if (!state.ride.nativeOdometer || nativeSilent) {
+              state.ride.legCoveredKm = Number(state.ride.legCoveredKm || 0) + deltaKm;
+              state.ride.coveredKm = baseKm + state.ride.legCoveredKm;
+            }
             state.ride.lastMoveMs = nowMs;
           }
           const rawBearing = calculateBearing(state.ride.lastPos[0], state.ride.lastPos[1], lat, lng);
@@ -8782,7 +8786,8 @@
     function beginRide(simulate = false) {
       if (!state.currentRoute) return;
       state.ride.active = true;
-      try { window.MadarBackground?.start(!!simulate); } catch (_) {}
+      let bgOk = false;
+      try { bgOk = !!window.MadarBackground?.start(!!simulate); } catch (_) {}
       try { window.MadarNotifications?.add({ title: simulate ? 'بدأت محاكاة الرحلة' : 'بدأت الرحلة', body: simulate ? 'تتابع المحاكاة التقدّم الآن.' : 'التتبّع في الخلفية فعّال أثناء هذه الرحلة فقط.', category: 'ride_start', target: 'map' }); } catch (_) {}
       state.ride.paused = false;
       state.ride.simulating = simulate;
@@ -8796,7 +8801,13 @@
       state.ride.rerouteCount = 0;
       state.ride._pendingFastSpeed = null;
       state.ride.maxSpeedReliable = false;
+      // v8.6.92-beta: ONE distance source per ride — Android service when it runs, else the GPS ticks here
+      state.ride.nativeOdometer = !simulate && bgOk && !!window.AndroidBleBridge?.startRideForegroundService;
+      state.ride.lastNativeKm = null;
+      state.ride.nativeWaitFrom = Date.now();
       state.ride.coveredKm = 0;
+      state.ride.baseCoveredKm = 0;
+      state.ride.legCoveredKm = 0;
       state.ride.currentSpeedKmh = simulate ? Math.round(getEffectiveSimSpeedKmh()) : 0;
       state.ride.lastPos = null;
       state.ride.lastTimeMs = null;
@@ -10124,8 +10135,8 @@ ${trkpts}
     } catch (probeErr) { setMadarAiStatus('unavailable', String((probeErr && probeErr.message) || probeErr)); }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.91';
-    const MADAR_BUILT_CODE = 172;
+    const MADAR_BUILT_VERSION = '8.6.92';
+    const MADAR_BUILT_CODE = 173;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -16254,14 +16265,24 @@ ${trkpts}
       add({ title: kind === 'notification' ? 'إذن الإشعارات مرفوض' : 'إذن الموقع بالخلفية مرفوض', body: msg, category: 'permission', target: 'settings' });
     }
   };
+  // add only what the native odometer gained since its last report (never overwrite, never re-add)
+  function madarAddNativeDistance(ride, totalKm) {
+    if (!ride.nativeOdometer) return;
+    const first = ride.lastNativeKm == null;
+    const gained = totalKm - (first ? 0 : ride.lastNativeKm);
+    ride.lastNativeKm = totalKm;
+    // first report after the JS fallback already counted: take it as the baseline only
+    if (gained <= 0 || (first && Number(ride.coveredKm || 0) > 0) || ride.paused) return;
+    ride.coveredKm = Number(ride.coveredKm || 0) + gained;
+    ride.legCoveredKm = Math.max(0, ride.coveredKm - Number(ride.baseCoveredKm || 0));
+  }
+
   window.__madarOnBackgroundLocation = function (data) {
     if (!data || typeof data.lat !== 'number' || typeof data.lng !== 'number') return;
     try {
       if (typeof state !== 'undefined' && state.ride && state.ride.active) {
         state.ride.lastPos = [data.lat, data.lng];
-        if (typeof data.totalDistanceM === 'number' && data.totalDistanceM > 0) {
-          state.ride.coveredKm = Math.max(Number(state.ride.coveredKm || 0), data.totalDistanceM / 1000);
-        }
+        if (typeof data.totalDistanceM === 'number' && !state.ride.simulating) madarAddNativeDistance(state.ride, data.totalDistanceM / 1000);
         if (typeof data.elapsedSec === 'number' && data.elapsedSec > Number(state.ride.elapsedSec || 0)) {
           state.ride.elapsedSec = data.elapsedSec;
         }
