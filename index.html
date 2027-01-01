@@ -1105,7 +1105,949 @@
       animation: madarBlockedDash 1.1s linear infinite;
     }
   </style>
-</head>
+<style id='antigravity-stitch-orbit'>
+/* =====================================================================
+   MADAR 8.6.98 — Orbit UI
+   Themes:
+     1) default / data-madar-theme="stealth" -> Stealth Orbit HUD (Stitch v1)
+     2) data-madar-theme="solar"             -> Solar Orbit v2   (Stitch v2)
+     3) body.oled-black / data-madar-theme="oled" -> True OLED Black
+   ===================================================================== */
+
+:root,
+body[data-madar-theme="stealth"] {
+  --st-primary: #C0F500;
+  --st-on-primary: #161F00;
+  --st-primary-container: #273500;
+  --st-on-primary-container: #D9FF75;
+  --st-secondary: #00E3FD;
+  --st-on-secondary: #001F24;
+  --st-secondary-container: #00363D;
+  --st-on-secondary-container: #9CF0FF;
+  --st-tertiary: #FFB84D;
+  --st-tertiary-container: #3F2400;
+  --st-error: #FF5449;
+  --st-error-container: #410002;
+  --st-on-error-container: #FFDAD6;
+  --st-bg: #0B0E13;
+  --st-surface: #101319;
+  --st-surface-low: #151921;
+  --st-surface-card: #1A1E27;
+  --st-surface-high: #232833;
+  --st-surface-highest: #2D3340;
+  --st-on-surface: #F2F4F8;
+  --st-on-surface-muted: #A9ABB2;
+  --st-outline: #5C6270;
+  --st-outline-var: #2A303C;
+  --st-glass: rgba(21, 25, 33, 0.86);
+  --st-glass-strong: rgba(26, 30, 39, 0.94);
+  --st-glow-primary: rgba(192, 245, 0, 0.28);
+  --st-glow-secondary: rgba(0, 227, 253, 0.24);
+  --st-font-ui: 'Cairo', 'Tajawal', system-ui, -apple-system, sans-serif;
+  --st-font-mono: 'Space Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+body[data-madar-theme="solar"] {
+  --st-primary: #FF7A45;
+  --st-on-primary: #260900;
+  --st-primary-container: #3B1708;
+  --st-on-primary-container: #FFDBCF;
+  --st-secondary: #38BDF8;
+  --st-on-secondary: #001E2B;
+  --st-secondary-container: #00354A;
+  --st-on-secondary-container: #C4E7FF;
+  --st-tertiary: #FBBF24;
+  --st-tertiary-container: #3F2900;
+  --st-error: #FB7185;
+  --st-error-container: #4C0519;
+  --st-on-error-container: #FFE4E6;
+  --st-bg: #0E131C;
+  --st-surface: #121824;
+  --st-surface-low: #171E2C;
+  --st-surface-card: #1D2637;
+  --st-surface-high: #263147;
+  --st-surface-highest: #303D56;
+  --st-on-surface: #F1F5F9;
+  --st-on-surface-muted: #94A3B8;
+  --st-outline: #64748B;
+  --st-outline-var: #2B364B;
+  --st-glass: rgba(18, 24, 36, 0.86);
+  --st-glass-strong: rgba(23, 30, 44, 0.94);
+  --st-glow-primary: rgba(255, 122, 69, 0.30);
+  --st-glow-secondary: rgba(56, 189, 248, 0.25);
+  --st-font-ui: 'Tajawal', 'Cairo', system-ui, -apple-system, sans-serif;
+  --st-font-mono: 'Space Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+body[data-madar-theme="oled"],
+body.oled-black.ui-v2 {
+  --st-primary: #C0F500;
+  --st-on-primary: #161F00;
+  --st-primary-container: #1B2600;
+  --st-on-primary-container: #D9FF75;
+  --st-secondary: #00E3FD;
+  --st-on-secondary: #001F24;
+  --st-secondary-container: #00272D;
+  --st-on-secondary-container: #9CF0FF;
+  --st-tertiary: #FFB84D;
+  --st-tertiary-container: #2B1900;
+  --st-error: #FF5449;
+  --st-error-container: #330001;
+  --st-on-error-container: #FFDAD6;
+  --st-bg: #000000;
+  --st-surface: #000000;
+  --st-surface-low: #050709;
+  --st-surface-card: #090C10;
+  --st-surface-high: #11161E;
+  --st-surface-highest: #1A202B;
+  --st-on-surface: #E6E9EF;
+  --st-on-surface-muted: #8E95A2;
+  --st-outline: #3C4352;
+  --st-outline-var: #1E2430;
+  --st-glass: rgba(0, 0, 0, 0.92);
+  --st-glass-strong: rgba(5, 7, 10, 0.97);
+  --st-glow-primary: rgba(192, 245, 0, 0.16);
+  --st-glow-secondary: rgba(0, 227, 253, 0.16);
+}
+
+/* ---------- Base Surface & Typography ---------- */
+html, body.ui-v2 {
+  background: var(--st-bg) !important;
+  background-image: none !important;
+  color: var(--st-on-surface) !important;
+  font-family: var(--st-font-ui) !important;
+  -webkit-font-smoothing: antialiased;
+}
+
+body.ui-v2::before,
+body.ui-v2::after {
+  display: none !important;
+}
+
+body.ui-v2 .font-mono,
+body.ui-v2 #live-next-dist,
+body.ui-v2 #hud-speed,
+body.ui-v2 #hud-covered,
+body.ui-v2 #hud-remaining,
+body.ui-v2 #hud-timer,
+body.ui-v2 #hud-bpm,
+body.ui-v2 #hud-calories,
+body.ui-v2 #hud-progress-pct,
+body.ui-v2 #stat-distance,
+body.ui-v2 #stat-duration,
+body.ui-v2 #stat-calories,
+body.ui-v2 #home-wx-temp,
+body.ui-v2 #distance-value,
+body.ui-v2 .st-mono {
+  font-family: var(--st-font-mono) !important;
+  font-variant-numeric: tabular-nums !important;
+  font-feature-settings: "tnum" 1 !important;
+}
+
+body.ui-v2 #main-layout {
+  padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px)) !important;
+  padding-left: 14px !important;
+  padding-right: 14px !important;
+  padding-top: 12px !important;
+  gap: 14px !important;
+}
+
+/* ---------- Header (Stitch Brand Top Bar) ---------- */
+body.ui-v2 #main-header {
+  background: var(--st-glass) !important;
+  border-bottom: 1px solid var(--st-outline-var) !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+  padding-top: env(safe-area-inset-top, 0px);
+}
+
+body.ui-v2 #main-header > div {
+  padding: 10px 14px !important;
+}
+
+.st-orbit-brand-icon {
+  width: 42px;
+  height: 42px;
+  border-radius: 9999px;
+  background: var(--st-surface-card);
+  border: 1px solid var(--st-primary);
+  box-shadow: 0 0 18px var(--st-glow-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.st-exp-badge {
+  font-family: var(--st-font-mono);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: 0.4px;
+  padding: 2px 7px;
+  border-radius: 9999px;
+  background: var(--st-secondary-container);
+  color: var(--st-on-secondary-container);
+  border: 1px solid rgba(0, 227, 253, 0.35);
+}
+
+body[data-madar-theme="solar"] .st-exp-badge {
+  border-color: rgba(56, 189, 248, 0.4);
+}
+
+body.ui-v2 #main-header > div {
+  padding: 8px 10px !important;
+  max-width: 100% !important;
+  overflow: hidden;
+}
+
+body.ui-v2 #madar-header-actions {
+  gap: 6px !important;
+  min-width: 0;
+}
+
+body.ui-v2 #home-wx-chip {
+  background: var(--st-surface-card) !important;
+  border: 1px solid var(--st-outline-var) !important;
+  border-radius: 9999px !important;
+  color: var(--st-on-surface) !important;
+  min-height: 38px !important;
+  padding: 0 9px !important;
+  gap: 4px !important;
+  white-space: nowrap !important;
+  max-width: 120px;
+}
+
+body.ui-v2 #home-wx-text {
+  max-width: 52px !important;
+  font-size: 10px !important;
+}
+
+body.ui-v2 #btn-gps {
+  background: var(--st-secondary-container) !important;
+  border: 1px solid var(--st-secondary) !important;
+  color: var(--st-on-secondary-container) !important;
+  border-radius: 9999px !important;
+  min-height: 38px !important;
+  padding: 0 10px !important;
+  font-size: 11px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+@media (max-width: 400px) {
+  body.ui-v2 #home-wx-text {
+    display: none !important;
+  }
+  .st-orbit-brand-icon {
+    width: 36px;
+    height: 36px;
+  }
+  body.ui-v2 #main-header h1 {
+    font-size: 15px !important;
+  }
+  .st-exp-badge {
+    font-size: 8px !important;
+    padding: 1px 5px !important;
+  }
+}
+
+/* ---------- Cards & Surfaces ---------- */
+body.ui-v2 #home-bottom-card,
+body.ui-v2 #set-notif-card,
+body.ui-v2 #set-bg-card,
+body.ui-v2 #set-home-card,
+body.ui-v2 #set-map-card,
+body.ui-v2 #set-adv-card,
+body.ui-v2 #set-about-card,
+body.ui-v2 #steps-card,
+body.ui-v2 #route-estimates-card,
+body.ui-v2 #ride-summary-card,
+body.ui-v2 #stitch-theme-card,
+body.ui-v2 #stitch-weekly-strip,
+body.ui-v2 #stitch-stats-card,
+body.ui-v2 #view-settings > div > div,
+body.ui-v2 #view-community > div,
+body.ui-v2 #view-ai > div,
+body.ui-v2 #view-rides > div {
+  background: var(--st-surface-low) !important;
+  border: 1px solid var(--st-outline-var) !important;
+  border-radius: 24px !important;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.35) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+}
+
+body.ui-v2 #home-bottom-card {
+  border-color: color-mix(in srgb, var(--st-primary) 38%, var(--st-outline-var)) !important;
+  padding: 16px !important;
+  gap: 14px !important;
+}
+
+body.ui-v2 #view-home #map-wrapper {
+  border-radius: 24px !important;
+  border: 1px solid var(--st-outline-var) !important;
+  background: var(--st-bg) !important;
+  box-shadow: 0 12px 34px rgba(0, 0, 0, 0.45) !important;
+}
+
+body.ui-v2 #view-home #map-stage {
+  height: 315px !important;
+  background: var(--st-bg) !important;
+}
+
+@media (min-height: 780px) {
+  body.ui-v2 #view-home #map-stage {
+    height: 345px !important;
+  }
+}
+
+/* Home Hero Header injected inside #home-bottom-card */
+.st-hero-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.st-hero-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--st-primary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.st-hero-title {
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--st-on-surface);
+  line-height: 1.2;
+}
+
+.st-dist-pill {
+  padding: 6px 14px;
+  border-radius: 9999px;
+  background: var(--st-primary-container);
+  color: var(--st-on-primary-container);
+  border: 1px solid color-mix(in srgb, var(--st-primary) 45%, transparent);
+  font-family: var(--st-font-mono);
+  font-size: 14px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+/* Distance Slider & Presets */
+body.ui-v2 #distance-slider {
+  accent-color: var(--st-primary) !important;
+  background: var(--st-surface-highest) !important;
+  height: 8px !important;
+  border-radius: 9999px !important;
+}
+
+body.ui-v2 #distance-value {
+  color: var(--st-primary) !important;
+}
+
+body.ui-v2 .preset-dist {
+  border-radius: 9999px !important;
+  background: var(--st-surface-high) !important;
+  border: 1px solid var(--st-outline-var) !important;
+  color: var(--st-on-surface-muted) !important;
+  min-height: 44px !important;
+  font-family: var(--st-font-mono) !important;
+  font-weight: 700 !important;
+  transition: transform 0.1s ease-out, background 0.15s ease, color 0.15s ease !important;
+}
+
+body.ui-v2 .preset-dist:active {
+  transform: scale(0.95);
+}
+
+body.ui-v2 .preset-dist.bg-emerald-500\/20,
+body.ui-v2 .preset-dist.active,
+body.ui-v2 .preset-dist[class*="border-emerald"] {
+  background: var(--st-primary) !important;
+  color: var(--st-on-primary) !important;
+  border-color: var(--st-primary) !important;
+  font-weight: 900 !important;
+  box-shadow: 0 4px 16px var(--st-glow-primary) !important;
+}
+
+/* Primary CTAs */
+body.ui-v2 #btn-generate,
+body.ui-v2 #btn-start-ride {
+  min-height: 54px !important;
+  border-radius: 9999px !important;
+  background: var(--st-primary) !important;
+  color: var(--st-on-primary) !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+  font-weight: 900 !important;
+  font-size: 16px !important;
+  box-shadow: 0 8px 24px var(--st-glow-primary) !important;
+  transition: transform 0.1s ease-out, filter 0.15s ease !important;
+}
+
+body.ui-v2 #btn-generate:active,
+body.ui-v2 #btn-start-ride:active {
+  transform: scale(0.97) !important;
+}
+
+body.ui-v2 #btn-start-ride {
+  background: var(--st-secondary) !important;
+  color: var(--st-on-secondary) !important;
+  box-shadow: 0 8px 24px var(--st-glow-secondary) !important;
+}
+
+body.ui-v2 #btn-open-adv-sheet,
+body.ui-v2 #btn-home-quick-ai {
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 9999px;
+  background: var(--st-surface-card);
+  border: 1px solid var(--st-outline-var);
+  color: var(--st-on-surface) !important;
+}
+
+body.ui-v2 #btn-home-quick-ai {
+  background: var(--st-secondary-container);
+  border-color: color-mix(in srgb, var(--st-secondary) 45%, transparent);
+  color: var(--st-on-secondary-container) !important;
+}
+
+/* Home Weekly Orbit Strip */
+#stitch-weekly-strip {
+  padding: 14px 16px !important;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+
+.st-ring-wrap {
+  position: relative;
+  width: 58px;
+  height: 58px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.st-ring-wrap svg {
+  width: 58px;
+  height: 58px;
+  transform: rotate(-90deg);
+}
+
+.st-ring-label {
+  position: absolute;
+  font-family: var(--st-font-mono);
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--st-on-surface);
+}
+
+/* Map Corner Orbit Badge */
+#st-map-corner-badge {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 25;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 9999px;
+  background: var(--st-glass);
+  border: 1px solid var(--st-outline-var);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  font-size: 11px;
+  font-weight: 800;
+  color: var(--st-on-surface);
+  pointer-events: none;
+}
+
+.st-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 9999px;
+  background: var(--st-primary);
+  box-shadow: 0 0 8px var(--st-primary);
+}
+
+/* ---------- 5-Tab Floating Bottom Navigation Dock ---------- */
+body.ui-v2 #bottom-nav {
+  position: fixed !important;
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+  left: 12px !important;
+  right: 12px !important;
+  max-width: 480px !important;
+  margin: 0 auto !important;
+  background: var(--st-glass-strong) !important;
+  border: 1px solid var(--st-outline-var) !important;
+  border-radius: 24px !important;
+  padding: 6px !important;
+  gap: 4px !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55) !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+  z-index: 5000 !important;
+}
+
+body.ui-v2 #bottom-nav .nav-tab-btn {
+  min-height: 50px !important;
+  border-radius: 16px !important;
+  color: var(--st-on-surface-muted) !important;
+  background: transparent !important;
+  border: 1px solid transparent !important;
+  transition: background 0.14s ease, color 0.14s ease, border-color 0.14s ease !important;
+}
+
+body.ui-v2 #bottom-nav .nav-tab-btn.active {
+  background: var(--st-primary-container) !important;
+  color: var(--st-on-primary-container) !important;
+  border-color: color-mix(in srgb, var(--st-primary) 45%, transparent) !important;
+}
+
+body.ui-v2 #bottom-nav .nav-tab-btn .nav-dot {
+  background: var(--st-primary) !important;
+  height: 3px !important;
+  width: 14px !important;
+  border-radius: 9999px !important;
+}
+
+body.ui-v2 #bottom-nav .nav-tab-btn:not(.active) .nav-dot {
+  opacity: 0 !important;
+}
+
+/* ---------- Live Ride HUD (Full-Screen Stealth Orbit Cockpit) ---------- */
+body.ride-fullscreen #fs-top-hud {
+  top: calc(10px + env(safe-area-inset-top, 0px)) !important;
+  left: 12px !important;
+  right: 12px !important;
+}
+
+body.ride-fullscreen #fs-top-hud > .liquid-glass-card {
+  background: var(--st-glass) !important;
+  border: 1px solid var(--st-outline-var) !important;
+  border-radius: 24px !important;
+  backdrop-filter: blur(16px) !important;
+  -webkit-backdrop-filter: blur(16px) !important;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5) !important;
+  padding: 10px 12px !important;
+}
+
+body.ride-fullscreen #fs-top-hud > .liquid-glass-card > div:first-child {
+  background: var(--st-primary-container) !important;
+  border: 1.5px solid var(--st-primary) !important;
+  box-shadow: 0 0 20px var(--st-glow-primary) !important;
+  color: var(--st-primary) !important;
+}
+
+body.ride-fullscreen #fs-top-hud > .liquid-glass-card > div:first-child svg {
+  color: var(--st-primary) !important;
+  stroke: var(--st-primary) !important;
+  fill: none !important;
+}
+
+body.ride-fullscreen #live-next-dist {
+  color: var(--st-primary) !important;
+  font-size: 32px !important;
+  letter-spacing: -0.5px !important;
+  text-shadow: none !important;
+}
+
+body.ride-fullscreen #live-next-instruction {
+  color: var(--st-on-surface) !important;
+  font-size: 13px !important;
+  font-weight: 800 !important;
+}
+
+body.ride-fullscreen #fs-top-hud .liquid-glass-card.rounded-2xl {
+  background: var(--st-glass) !important;
+  border: 1px solid var(--st-outline-var) !important;
+  border-radius: 18px !important;
+  padding: 8px 10px !important;
+  gap: 6px !important;
+}
+
+body.ride-fullscreen .liquid-glass-orb {
+  background: var(--st-glass) !important;
+  border: 1px solid var(--st-outline-var) !important;
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.45) !important;
+  backdrop-filter: blur(12px) !important;
+  -webkit-backdrop-filter: blur(12px) !important;
+}
+
+/* Bottom Cockpit */
+body.ride-fullscreen #fs-bottom-hud {
+  bottom: calc(10px + env(safe-area-inset-bottom, 0px)) !important;
+  left: 12px !important;
+  right: 12px !important;
+}
+
+body.ride-fullscreen #fs-bottom-hud > .liquid-glass-card {
+  background: var(--st-glass) !important;
+  border: 1px solid var(--st-outline-var) !important;
+  border-radius: 24px !important;
+  backdrop-filter: blur(18px) !important;
+  -webkit-backdrop-filter: blur(18px) !important;
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.6) !important;
+}
+
+body.ride-fullscreen #hud-progress-bar {
+  background: linear-gradient(90deg, var(--st-secondary), var(--st-primary)) !important;
+  box-shadow: 0 0 10px var(--st-glow-primary) !important;
+}
+
+/* Reorganized Hero Speed + Orbit Ring row inside #fs-bottom-hud */
+#st-hud-hero-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px 10px;
+  border-bottom: 1px solid var(--st-outline-var);
+}
+
+.st-hud-speed-block {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+}
+
+body.ride-fullscreen #st-hud-hero-row #hud-speed {
+  font-size: 38px !important;
+  line-height: 1 !important;
+  font-weight: 700 !important;
+  color: var(--st-primary) !important;
+}
+
+.st-hud-ring-block {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.st-hud-grid-tiles {
+  display: grid !important;
+  grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+  gap: 8px !important;
+  padding: 10px 12px 12px !important;
+}
+
+.st-hud-tile {
+  background: var(--st-surface-low);
+  border: 1px solid var(--st-outline-var);
+  border-radius: 16px;
+  padding: 8px 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  min-width: 0;
+}
+
+.st-hud-tile .st-tile-label {
+  font-size: 10px;
+  font-weight: 700;
+  color: var(--st-on-surface-muted);
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.st-hud-tile #hud-timer,
+.st-hud-tile #hud-covered,
+.st-hud-tile #hud-bpm,
+.st-hud-tile #hud-calories {
+  font-size: 17px !important;
+  line-height: 1.2 !important;
+  margin-top: 2px !important;
+}
+
+body.ride-fullscreen #hud-covered {
+  color: var(--st-secondary) !important;
+}
+
+body.ride-fullscreen #hud-calories {
+  color: var(--st-tertiary) !important;
+}
+
+/* Glove-friendly Bottom Controls (balanced for 390px without wrapping) */
+body.ride-fullscreen #fs-bottom-hud > div:last-child {
+  gap: 6px !important;
+}
+
+body.ride-fullscreen #btn-pause-ride {
+  min-height: 52px !important;
+  height: 52px !important;
+  padding: 0 14px !important;
+  border-radius: 9999px !important;
+  background: var(--st-primary) !important;
+  color: var(--st-on-primary) !important;
+  border: 1px solid color-mix(in srgb, var(--st-primary) 80%, #fff) !important;
+  font-weight: 900 !important;
+  font-size: 13px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+  box-shadow: 0 6px 20px var(--st-glow-primary) !important;
+}
+
+body.ride-fullscreen #btn-reroute-ride,
+body.ride-fullscreen #btn-road-report {
+  min-height: 48px !important;
+  height: 48px !important;
+  width: 48px !important;
+  border-radius: 9999px !important;
+  background: var(--st-surface-high) !important;
+  border: 1px solid var(--st-outline-var) !important;
+  flex-shrink: 0 !important;
+}
+
+body.ride-fullscreen #btn-finish-ride {
+  min-height: 52px !important;
+  height: 52px !important;
+  min-width: 118px !important;
+  padding: 0 12px !important;
+  border-radius: 9999px !important;
+  background: var(--st-error-container) !important;
+  border: 1.5px solid var(--st-error) !important;
+  color: var(--st-on-error-container) !important;
+  font-size: 13px !important;
+  white-space: nowrap !important;
+  flex: 1 1 0 !important;
+  gap: 6px !important;
+  box-shadow: 0 6px 22px rgba(255, 84, 73, 0.32) !important;
+}
+
+body.ride-fullscreen #btn-finish-ride > span:first-child {
+  background: var(--st-error) !important;
+}
+
+/* ---------- AI Assistant Screen ---------- */
+body.ui-v2 #ai-score-card {
+  background: var(--st-surface-card) !important;
+  border: 1px solid color-mix(in srgb, var(--st-secondary) 40%, var(--st-outline-var)) !important;
+  border-radius: 20px !important;
+}
+
+body.ui-v2 #ai-score-badge {
+  border-radius: 9999px !important;
+  width: 56px !important;
+  height: 56px !important;
+  background: var(--st-primary-container) !important;
+  border: 2px solid var(--st-primary) !important;
+  color: var(--st-primary) !important;
+  box-shadow: 0 0 16px var(--st-glow-primary);
+}
+
+body.ui-v2 #ai-act-optimize {
+  background: var(--st-primary) !important;
+  color: var(--st-on-primary) !important;
+  border-color: var(--st-primary) !important;
+  border-radius: 9999px !important;
+  min-height: 44px;
+}
+
+body.ui-v2 #ai-act-analyze,
+body.ui-v2 #ai-act-nouturn,
+body.ui-v2 #ai-act-calm {
+  background: var(--st-surface-high) !important;
+  border: 1px solid var(--st-outline-var) !important;
+  color: var(--st-on-surface) !important;
+  border-radius: 9999px !important;
+  min-height: 44px;
+}
+
+body.ui-v2 #ai-chat-form button[type="submit"] {
+  background: var(--st-primary) !important;
+  color: var(--st-on-primary) !important;
+  border-radius: 9999px !important;
+  min-height: 46px;
+}
+
+/* ---------- Stats & History Screen ---------- */
+.st-pr-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.st-pr-tile {
+  background: var(--st-surface-card);
+  border: 1px solid var(--st-outline-var);
+  border-radius: 18px;
+  padding: 12px 8px;
+  text-align: center;
+}
+
+.st-chart-bars {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  align-items: end;
+  gap: 6px;
+  height: 112px;
+  padding-top: 10px;
+}
+
+.st-bar-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 5px;
+  height: 100%;
+}
+
+.st-bar-fill {
+  width: 100%;
+  max-width: 24px;
+  min-height: 6px;
+  border-radius: 9999px;
+  background: var(--st-surface-highest);
+  transition: height 0.35s ease;
+}
+
+.st-bar-fill.has-data {
+  background: linear-gradient(180deg, var(--st-primary), var(--st-secondary));
+  box-shadow: 0 0 10px var(--st-glow-primary);
+}
+
+/* ---------- Community Screen ---------- */
+body.ui-v2 #social-tabs-bar {
+  background: var(--st-surface-card) !important;
+  border: 1px solid var(--st-outline-var) !important;
+  border-radius: 9999px !important;
+  padding: 4px !important;
+}
+
+body.ui-v2 #social-tabs-bar .social-tab-btn {
+  border-radius: 9999px !important;
+  min-height: 36px;
+}
+
+body.ui-v2 #tab-auth-login[aria-selected="true"],
+body.ui-v2 #tab-auth-signup[aria-selected="true"],
+body.ui-v2 #btn-auth-submit {
+  background: var(--st-primary) !important;
+  color: var(--st-on-primary) !important;
+  border-radius: 9999px !important;
+}
+
+body.ui-v2 #social-tabs-bar .social-tab-btn.bg-orange-500 {
+  background: var(--st-primary) !important;
+  color: var(--st-on-primary) !important;
+}
+
+/* ---------- Theme Switcher Cards ---------- */
+.st-theme-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.st-theme-btn {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 6px;
+  border-radius: 18px;
+  background: var(--st-surface-card);
+  border: 1.5px solid var(--st-outline-var);
+  color: var(--st-on-surface-muted);
+  font-size: 11px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: border-color 0.14s ease, transform 0.1s ease-out;
+}
+
+.st-theme-btn:active {
+  transform: scale(0.96);
+}
+
+.st-theme-btn.active {
+  border-color: var(--st-primary);
+  background: var(--st-primary-container);
+  color: var(--st-on-primary-container);
+  box-shadow: 0 0 14px var(--st-glow-primary);
+}
+
+.st-swatch {
+  width: 34px;
+  height: 18px;
+  border-radius: 9999px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+}
+
+/* Inputs & Selects */
+body.ui-v2 input[type="text"],
+body.ui-v2 input[type="number"],
+body.ui-v2 input[type="password"],
+body.ui-v2 input[type="email"],
+body.ui-v2 select,
+body.ui-v2 textarea {
+  background: var(--st-surface-card) !important;
+  border: 1px solid var(--st-outline-var) !important;
+  border-radius: 16px !important;
+  color: var(--st-on-surface) !important;
+}
+
+body.ui-v2 select {
+  min-height: 44px !important;
+  line-height: 1.55 !important;
+  padding-top: 8px !important;
+  padding-bottom: 8px !important;
+}
+
+body.ui-v2 #ride-summary-card {
+  margin-bottom: 8px !important;
+}
+
+body.ui-v2 #st-dist-pill {
+  direction: rtl !important;
+  unicode-bidi: isolate !important;
+}
+
+body.ui-v2 input:focus,
+body.ui-v2 select:focus,
+body.ui-v2 textarea:focus {
+  border-color: var(--st-secondary) !important;
+  box-shadow: 0 0 0 2px var(--st-glow-secondary) !important;
+  outline: none !important;
+}
+
+/* High-Clarity Sunlight Override still wins when toggled */
+body.ui-v2.high-clarity {
+  --st-on-surface: #FFFFFF;
+  --st-on-surface-muted: #E2E8F0;
+  --st-outline-var: #64748B;
+}
+
+/* Modals / Bottom Sheets */
+body.ui-v2 #adv-options-sheet > div,
+body.ui-v2 #wx-detail-modal > div,
+body.ui-v2 #fs-reroute-modal > div,
+body.ui-v2 #mapbox-modal > div {
+  background: var(--st-surface-low) !important;
+  border: 1px solid var(--st-outline-var) !important;
+  border-radius: 28px !important;
+}
+
+/* Small screens safeguard */
+@media (max-width: 360px) {
+  .st-hud-grid-tiles {
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  }
+}
+
+</style></head>
   <!-- Public Announcement Banner (v7.2) -->
   <div id="madar-announcement-banner" class="hidden fixed top-2 left-2 right-2 z-[10020] max-w-xl mx-auto bg-gradient-to-l from-amber-500/95 to-orange-500/95 text-slate-950 rounded-2xl px-4 py-2.5 shadow-2xl border border-amber-200/60 flex items-center justify-between gap-2">
     <div class="flex items-center gap-2 min-w-0">
@@ -10135,8 +11077,8 @@ ${trkpts}
     } catch (probeErr) { setMadarAiStatus('unavailable', String((probeErr && probeErr.message) || probeErr)); }
 
     // --- IN-APP & WEB AUTO-UPDATER (v8.2) ---
-    const MADAR_BUILT_VERSION = '8.6.92';
-    const MADAR_BUILT_CODE = 173;
+    const MADAR_BUILT_VERSION = '8.6.98';
+    const MADAR_BUILT_CODE = 179;
 
     // v8.6.2: Always recalculate map dimensions on viewport resize / orientation change
     (function initMadarMapResizeWatcher() {
@@ -16449,5 +17391,576 @@ ${trkpts}
   };
 })();
 </script>
-</body>
+<script id='antigravity-stitch-orbit-js'>
+(function initMadarStitchOrbit() {
+  const THEME_KEY = 'madar_stitch_theme_v1';
+  const THEME_META = {
+    stealth: { bg: '#0B0E13', label: 'المدار الداكن' },
+    solar: { bg: '#0E131C', label: 'المدار الشمسي' },
+    oled: { bg: '#000000', label: 'أسود OLED' }
+  };
+
+  const GOAL_KEY = 'madar_weekly_goal_km_v1';
+  const GOAL_OPTIONS = [25, 50, 75, 100, 150];
+  function isEn() { try { return document.documentElement.lang === 'en' || localStorage.getItem('madar_lang') === 'en'; } catch (_) { return document.documentElement.lang === 'en'; } }
+  function T(ar, en) { return isEn() ? en : ar; }
+  function getWeeklyGoalKm() {
+    try { const v = Number(localStorage.getItem(GOAL_KEY)); if (GOAL_OPTIONS.includes(v)) return v; } catch (_) {}
+    return 50;
+  }
+  function setWeeklyGoalKm(v) {
+    if (!GOAL_OPTIONS.includes(Number(v))) return;
+    try { localStorage.setItem(GOAL_KEY, String(Number(v))); } catch (_) {}
+    refreshStitchStats();
+  }
+  window.setMadarWeeklyGoalKm = setWeeklyGoalKm;
+  function goalChipsHtml() {
+    const cur = getWeeklyGoalKm();
+    return '<div class="st-goal-chips" style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">' +
+      GOAL_OPTIONS.map(v => '<button type="button" class="st-goal-chip" data-goal="' + v + '" aria-pressed="' + (v===cur) + '" style="padding:5px 10px;border-radius:999px;font-size:11px;font-weight:800;cursor:pointer;border:1px solid var(--st-outline-var);background:' + (v===cur ? 'var(--st-primary)' : 'transparent') + ';color:' + (v===cur ? '#0B0E13' : 'var(--st-on-surface)') + ';">' + v + ' ' + T('كم','km') + '</button>').join('') +
+      '</div>';
+  }
+  function bindGoalChips(root) {
+    (root || document).querySelectorAll('.st-goal-chip').forEach(btn => {
+      if (btn.dataset.bound) return; btn.dataset.bound = '1';
+      btn.addEventListener('click', (e) => { e.stopPropagation(); setWeeklyGoalKm(Number(btn.getAttribute('data-goal'))); });
+    });
+  }
+
+  function applyStitchTheme(theme, persist) {
+    const t = THEME_META[theme] ? theme : 'stealth';
+    document.body.setAttribute('data-madar-theme', t);
+    const isOled = t === 'oled';
+    // UI theme is separate from map night mode. OLED theme also turns map
+    // night on; stealth/solar must not force it off.
+    const nightOn = isOled || (typeof state !== 'undefined' && state && state.nightMode);
+    document.body.classList.toggle('oled-black', !!nightOn);
+    if (isOled && typeof state !== 'undefined' && state && !state.nightMode) {
+      state.nightMode = true; state.oledBlack = true;
+      document.body.classList.add('map-dark');
+      try { if (typeof updateMapTiles === 'function') updateMapTiles(); } catch (_) {}
+    }
+    try {
+      if (persist) {
+        localStorage.setItem(THEME_KEY, t);
+        if (isOled) { localStorage.setItem('cycling_loop_night', '1'); localStorage.setItem('madar_oled_black_v1', '1'); }
+      }
+    } catch (_) {}
+    document.querySelectorAll('.st-theme-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-theme') === t);
+    });
+    try {
+      if (window.AndroidBleBridge && typeof window.AndroidBleBridge.setSystemBarTheme === 'function') {
+        window.AndroidBleBridge.setSystemBarTheme(THEME_META[t].bg);
+      }
+    } catch (_) {}
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) metaTheme.setAttribute('content', THEME_META[t].bg);
+  }
+  window.applyMadarStitchTheme = applyStitchTheme;
+
+  function orbitLogoSvg(size) {
+    return '<svg viewBox="0 0 36 36" width="' + size + '" height="' + size + '" aria-hidden="true">' +
+      '<circle cx="18" cy="18" r="13" fill="none" stroke="var(--st-secondary)" stroke-width="2" stroke-opacity="0.4"></circle>' +
+      '<path d="M18 5 A13 13 0 1 1 7 25" fill="none" stroke="var(--st-primary)" stroke-width="3.2" stroke-linecap="round"></path>' +
+      '<circle cx="18" cy="18" r="3.6" fill="var(--st-primary)"></circle>' +
+      '<circle cx="18" cy="5" r="2.2" fill="var(--st-secondary)"></circle>' +
+      '</svg>';
+  }
+
+  function loadRideHistory() {
+    try {
+      const raw = localStorage.getItem('cycling_loop_history_v2');
+      const arr = raw ? JSON.parse(raw) : [];
+      return Array.isArray(arr) ? arr : [];
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function computeRideStats() {
+    const list = loadRideHistory();
+    const now = Date.now();
+    const dayMs = 86400000;
+    const days = [0, 0, 0, 0, 0, 0, 0]; // 6 days ago .. today
+    let weekKm = 0, totalKm = 0, longestKm = 0;
+
+    list.forEach(item => {
+      const km = Number(item.actualKm ?? item.distanceKm ?? item.distKm ?? item.coveredKm ?? item.km ?? 0) || 0;
+      totalKm += km;
+      if (km > longestKm) longestKm = km;
+      let rawTs = item.timestamp ?? item.ts ?? item.dateMs ?? item.createdAt ?? item.dateIso ?? item.date ?? 0;
+      if (!rawTs && typeof item.rideId === 'string' && /^ride_\d+$/.test(item.rideId)) {
+        rawTs = Number(item.rideId.slice(5));
+      }
+      const ts = typeof rawTs === 'number' ? rawTs : (rawTs ? Date.parse(rawTs) : 0);
+      if (ts > 0 && now >= ts) {
+        const diffDays = Math.floor((now - ts) / dayMs);
+        if (diffDays >= 0 && diffDays < 7) {
+          days[6 - diffDays] += km;
+          weekKm += km;
+        }
+      }
+    });
+
+    if (weekKm === 0) {
+      try {
+        const wp = JSON.parse(localStorage.getItem('madar_weekly_progress') || '{}');
+        if (wp && Number(wp.km) > 0) weekKm = Number(wp.km);
+      } catch (_) {}
+    }
+
+    const goalKm = getWeeklyGoalKm();
+    const pctRaw = Math.round((weekKm / goalKm) * 100);
+    const pct = Math.min(100, pctRaw);
+    const extraKm = Math.max(0, weekKm - goalKm);
+    return { count: list.length, totalKm, longestKm, weekKm, goalKm, pct, pctRaw, extraKm, days };
+  }
+
+  function upgradeHeader() {
+    const header = document.getElementById('main-header');
+    if (!header || document.getElementById('st-orbit-logo')) return;
+    const brandIcon = header.querySelector('.w-9.h-9');
+    if (brandIcon) {
+      brandIcon.id = 'st-orbit-logo';
+      brandIcon.className = 'st-orbit-brand-icon';
+      brandIcon.innerHTML = orbitLogoSvg(28);
+    }
+    const badge3d = header.querySelector('h1 + span');
+    if (badge3d) {
+      badge3d.className = 'st-exp-badge';
+      badge3d.textContent = '3D';
+    }
+  }
+
+  function upgradeHomeDashboard() {
+    const homeCard = document.getElementById('home-bottom-card');
+    if (homeCard && !document.getElementById('st-home-hero-head')) {
+      const isEn = (document.documentElement.lang === 'en') || (localStorage.getItem('madar_lang') === 'en');
+      const head = document.createElement('div');
+      head.id = 'st-home-hero-head';
+      head.className = 'st-hero-head';
+      head.setAttribute('data-st-i18n', '1');
+      head.innerHTML =
+        '<div>' +
+          '<div class="st-hero-kicker"><span class="st-live-dot"></span><span>' + (isEn ? 'Circular Route Generator' : 'مولّد المسارات الدائرية') + '</span></div>' +
+          '<h2 class="st-hero-title">' + (isEn ? 'Design Your Loop Now' : 'صمّم مدارك الآن') + '</h2>' +
+        '</div>' +
+        '<span id="st-dist-pill" class="st-dist-pill" dir="' + (isEn ? 'ltr' : 'rtl') + '"><bdi dir="ltr">15</bdi> ' + (isEn ? 'km' : 'كم') + '</span>';
+      homeCard.insertBefore(head, homeCard.firstChild);
+
+      const syncDistPill = () => {
+        const dv = document.getElementById('distance-value');
+        const pill = document.getElementById('st-dist-pill');
+        const en = (document.documentElement.lang === 'en') || (localStorage.getItem('madar_lang') === 'en');
+        if (dv && pill) {
+          const val = (dv.textContent || '15').trim();
+          pill.setAttribute('dir', en ? 'ltr' : 'rtl');
+          pill.innerHTML = '<bdi dir="ltr">' + val + '</bdi> ' + (en ? 'km' : 'كم');
+        }
+      };
+      const dvEl = document.getElementById('distance-value');
+      if (dvEl && typeof MutationObserver !== 'undefined') {
+        new MutationObserver(syncDistPill).observe(dvEl, { childList: true, characterData: true, subtree: true });
+      }
+      document.getElementById('distance-slider')?.addEventListener('input', syncDistPill);
+      syncDistPill();
+    }
+
+    // Map corner status pill
+    const mapWrapper = document.getElementById('map-wrapper');
+    if (mapWrapper && !document.getElementById('st-map-corner-badge')) {
+      const isEn = (document.documentElement.lang === 'en') || (localStorage.getItem('madar_lang') === 'en');
+      const b = document.createElement('div');
+      b.id = 'st-map-corner-badge';
+      b.setAttribute('dir', isEn ? 'ltr' : 'rtl');
+      b.innerHTML = '<span class="st-live-dot"></span><span>' + (isEn ? 'Live <bdi dir="ltr">3D</bdi> Map' : 'خريطة <bdi dir="ltr">3D</bdi> حية') + '</span>';
+      mapWrapper.appendChild(b);
+    }
+
+    // Weekly Goal Orbit Ring Strip on Home
+    const viewHome = document.getElementById('view-home');
+    if (viewHome && !document.getElementById('stitch-weekly-strip')) {
+      const s = computeRideStats();
+      const circ = 150.8;
+      const offset = circ - (circ * s.pct) / 100;
+      const strip = document.createElement('div');
+      strip.id = 'stitch-weekly-strip';
+      strip.setAttribute('role', 'button');
+      strip.setAttribute('tabindex', '0');
+      strip.innerHTML =
+        '<div style="display:flex;align-items:center;gap:12px;">' +
+          '<div class="st-ring-wrap">' +
+            '<svg viewBox="0 0 58 58" aria-hidden="true">' +
+              '<circle cx="29" cy="29" r="24" fill="none" stroke="var(--st-outline-var)" stroke-width="5"></circle>' +
+              '<circle id="st-week-ring-arc" cx="29" cy="29" r="24" fill="none" stroke="var(--st-primary)" stroke-width="5" stroke-dasharray="' + circ + '" stroke-dashoffset="' + offset.toFixed(1) + '" stroke-linecap="round"></circle>' +
+            '</svg>' +
+            '<span id="st-week-ring-pct" class="st-ring-label">' + s.pct + '%</span>' +
+          '</div>' +
+          '<div>' +
+            '<div id="st-week-goal-label" style="font-size:11px;font-weight:700;color:var(--st-on-surface-muted);">' + T('الهدف الأسبوعي','Weekly goal') + '</div>' +
+            '<div id="st-week-ring-text" class="st-mono" style="font-size:16px;font-weight:700;color:var(--st-on-surface);">' + s.weekKm.toFixed(1) + ' / ' + s.goalKm + ' ' + T('كم','km') + '</div>' +
+            '<div id="st-week-extra" style="font-size:11px;font-weight:800;color:var(--st-primary);">' + (s.extraKm > 0 ? ('+' + s.extraKm.toFixed(1) + ' ' + T('كم فوق الهدف','km above goal')) : '') + '</div>' +
+          '</div>' +
+        '</div>' +
+        '<div style="text-align:left;">' +
+          '<div id="st-home-rides-link" style="font-size:12px;font-weight:800;color:var(--st-secondary);">' + T('رحلاتي ←','My rides →') + '</div>' +
+          '<div id="st-home-rides-count" style="font-size:11px;color:var(--st-on-surface-muted);">' + s.count + ' ' + T('مدار مسجّل','loops recorded') + '</div>' +
+        '</div>' +
+        '<div style="flex-basis:100%;"><div id="st-goal-choose-label" style="font-size:11px;font-weight:700;color:var(--st-on-surface-muted);">' + T('اختر هدفك','Choose your goal') + '</div>' + goalChipsHtml() + '</div>';
+      strip.style.flexWrap = 'wrap';
+      bindGoalChips(strip);
+      strip.addEventListener('click', (e) => {
+        if (e.target.closest && e.target.closest('.st-goal-chip')) return;
+        if (typeof window.switchMainNav === 'function') window.switchMainNav('rides');
+      });
+      viewHome.appendChild(strip);
+    }
+  }
+
+  function upgradeLiveRideHud() {
+    const fsBottom = document.getElementById('fs-bottom-hud');
+    if (!fsBottom || document.getElementById('st-hud-hero-row')) return;
+    const card = fsBottom.querySelector('.liquid-glass-card');
+    if (!card) return;
+
+    const oldGrid = card.querySelector('.grid.grid-cols-3');
+    const elSpeed = document.getElementById('hud-speed');
+    const elSpeedUnit = document.getElementById('hud-speed-unit');
+    const elRem = document.getElementById('hud-remaining');
+    const elPct = document.getElementById('hud-progress-pct');
+    const elCal = document.getElementById('hud-calories');
+    const elTimer = document.getElementById('hud-timer');
+    const elBpm = document.getElementById('hud-bpm');
+    const elBpmIcon = document.getElementById('hud-bpm-icon');
+    const elBpmUnit = document.getElementById('hud-bpm-unit');
+    const elCov = document.getElementById('hud-covered');
+    if (!oldGrid || !elSpeed || !elRem || !elPct || !elCal || !elTimer || !elBpm || !elCov) return;
+
+    const heroRow = document.createElement('div');
+    heroRow.id = 'st-hud-hero-row';
+
+    const speedBlock = document.createElement('div');
+    speedBlock.className = 'st-hud-speed-block';
+    elSpeed.className = 'font-mono font-bold leading-none';
+    speedBlock.appendChild(elSpeed);
+    const speedMeta = document.createElement('div');
+    speedMeta.style.cssText = 'display:flex;flex-direction:column;';
+    if (elSpeedUnit) {
+      elSpeedUnit.style.cssText = 'font-size:13px;font-weight:800;color:var(--st-on-surface);';
+      speedMeta.appendChild(elSpeedUnit);
+    }
+    const speedSub = document.createElement('span');
+    speedSub.style.cssText = 'font-size:10px;font-weight:700;color:var(--st-on-surface-muted);';
+    speedSub.textContent = 'السرعة الحالية';
+    speedMeta.appendChild(speedSub);
+    speedBlock.appendChild(speedMeta);
+
+    const ringBlock = document.createElement('div');
+    ringBlock.className = 'st-hud-ring-block';
+    const remWrap = document.createElement('div');
+    remWrap.style.cssText = 'display:flex;flex-direction:column;align-items:flex-end;';
+    elRem.className = 'font-mono font-bold leading-none';
+    elRem.style.cssText = 'font-size:20px;color:var(--st-secondary);';
+    remWrap.appendChild(elRem);
+    const remLbl = document.createElement('span');
+    remLbl.style.cssText = 'font-size:10px;font-weight:700;color:var(--st-on-surface-muted);';
+    remLbl.textContent = 'كم متبقي';
+    remWrap.appendChild(remLbl);
+
+    const ringWrap = document.createElement('div');
+    ringWrap.className = 'st-ring-wrap';
+    ringWrap.style.width = '50px';
+    ringWrap.style.height = '50px';
+    ringWrap.innerHTML =
+      '<svg viewBox="0 0 48 48" style="width:50px;height:50px;" aria-hidden="true">' +
+        '<circle cx="24" cy="24" r="20" fill="none" stroke="var(--st-outline-var)" stroke-width="4.5"></circle>' +
+        '<circle id="st-hud-ring-arc" cx="24" cy="24" r="20" fill="none" stroke="var(--st-primary)" stroke-width="4.5" stroke-dasharray="125.66" stroke-dashoffset="125.66" stroke-linecap="round"></circle>' +
+      '</svg>';
+    elPct.className = 'st-ring-label';
+    elPct.style.fontSize = '11px';
+    ringWrap.appendChild(elPct);
+
+    ringBlock.appendChild(remWrap);
+    ringBlock.appendChild(ringWrap);
+    heroRow.appendChild(speedBlock);
+    heroRow.appendChild(ringBlock);
+
+    const tiles = document.createElement('div');
+    tiles.className = 'st-hud-grid-tiles';
+    const makeTile = (label, valueEl, subText) => {
+      const t = document.createElement('div');
+      t.className = 'st-hud-tile';
+      const lbl = document.createElement('div');
+      lbl.className = 'st-tile-label';
+      lbl.innerHTML = label;
+      t.appendChild(lbl);
+      t.appendChild(valueEl);
+      if (subText) {
+        const sub = document.createElement('div');
+        sub.style.cssText = 'font-size:9px;font-weight:700;color:var(--st-on-surface-muted);margin-top:1px;';
+        if (typeof subText === 'string') sub.textContent = subText;
+        else sub.appendChild(subText);
+        t.appendChild(sub);
+      }
+      return t;
+    };
+
+    tiles.appendChild(makeTile('المقطوع', elCov, 'كم'));
+    tiles.appendChild(makeTile('الوقت', elTimer, 'مباشر'));
+    const bpmLabel = document.createElement('div');
+    bpmLabel.className = 'st-tile-label';
+    if (elBpmIcon) bpmLabel.appendChild(elBpmIcon);
+    const bpmTxt = document.createElement('span');
+    bpmTxt.textContent = 'النبض';
+    bpmLabel.appendChild(bpmTxt);
+    const bpmTile = document.createElement('div');
+    bpmTile.className = 'st-hud-tile';
+    bpmTile.appendChild(bpmLabel);
+    bpmTile.appendChild(elBpm);
+    if (elBpmUnit) {
+      elBpmUnit.style.fontSize = '9px';
+      bpmTile.appendChild(elBpmUnit);
+    }
+    tiles.appendChild(bpmTile);
+    tiles.appendChild(makeTile('السعرات', elCal, 'سعرة'));
+
+    oldGrid.innerHTML = '';
+    oldGrid.className = '';
+    oldGrid.appendChild(heroRow);
+    oldGrid.appendChild(tiles);
+
+    const syncHudRing = () => {
+      const raw = parseInt((elPct.textContent || '0').replace(/[^\d]/g, ''), 10) || 0;
+      const clamped = Math.max(0, Math.min(100, raw));
+      const arc = document.getElementById('st-hud-ring-arc');
+      if (arc) arc.setAttribute('stroke-dashoffset', String((125.66 * (1 - clamped / 100)).toFixed(2)));
+    };
+    if (typeof MutationObserver !== 'undefined') {
+      new MutationObserver(syncHudRing).observe(elPct, { childList: true, characterData: true, subtree: true });
+    }
+    syncHudRing();
+  }
+
+  function upgradeRidesAndStats() {
+    const viewRides = document.getElementById('view-rides');
+    if (!viewRides || document.getElementById('stitch-stats-card')) return;
+    const s = computeRideStats();
+
+    const card = document.createElement('div');
+    card.id = 'stitch-stats-card';
+    card.style.cssText = 'padding:16px;';
+    card.innerHTML =
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;">' +
+        '<div>' +
+          '<div id="st-stats-kicker" style="font-size:11px;font-weight:700;color:var(--st-secondary);">' + T('الإحصائيات الأسبوعية','Weekly stats') + '</div>' +
+          '<h3 id="st-stats-title" style="font-size:17px;font-weight:900;color:var(--st-on-surface);">' + T('نشاط الأسبوع وأرقامك القياسية','This week and your records') + '</h3>' +
+        '</div>' +
+        '<span class="st-dist-pill" id="st-stats-week-pill">' + s.weekKm.toFixed(1) + ' ' + T('كم','km') + '</span>' +
+      '</div>' +
+      '<div class="st-pr-grid" style="margin-bottom:12px;">' +
+        '<div class="st-pr-tile">' +
+          '<div style="font-size:10px;color:var(--st-on-surface-muted);font-weight:700;" id="st-pr-total-label">' + T('الإجمالي','Total') + '</div>' +
+          '<div id="st-pr-total" class="st-mono" style="font-size:18px;font-weight:700;color:var(--st-primary);">' + s.totalKm.toFixed(1) + '</div>' +
+          '<div class="st-km-unit" style="font-size:10px;color:var(--st-on-surface-muted);">' + T('كم','km') + '</div>' +
+        '</div>' +
+        '<div class="st-pr-tile">' +
+          '<div style="font-size:10px;color:var(--st-on-surface-muted);font-weight:700;" id="st-pr-longest-label">' + T('أطول رحلة','Longest ride') + '</div>' +
+          '<div id="st-pr-longest" class="st-mono" style="font-size:18px;font-weight:700;color:var(--st-secondary);">' + s.longestKm.toFixed(1) + '</div>' +
+          '<div class="st-km-unit" style="font-size:10px;color:var(--st-on-surface-muted);">' + T('كم','km') + '</div>' +
+        '</div>' +
+        '<div class="st-pr-tile">' +
+          '<div style="font-size:10px;color:var(--st-on-surface-muted);font-weight:700;" id="st-pr-count-label">' + T('الرحلات','Rides') + '</div>' +
+          '<div id="st-pr-count" class="st-mono" style="font-size:18px;font-weight:700;color:var(--st-tertiary);">' + s.count + '</div>' +
+          '<div id="st-pr-count-unit" style="font-size:10px;color:var(--st-on-surface-muted);">' + T('مدار','loops') + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div style="margin-bottom:12px;"><div id="st-stats-goal-label" style="font-size:11px;font-weight:700;color:var(--st-on-surface-muted);">' + T('الهدف الأسبوعي — اختر هدفك','Weekly goal — choose yours') + '</div>' + goalChipsHtml() + '<div id="st-stats-extra" style="font-size:11px;font-weight:800;color:var(--st-primary);margin-top:6px;">' + (s.extraKm > 0 ? ('+' + s.extraKm.toFixed(1) + ' ' + T('كم فوق الهدف','km above goal')) : (s.weekKm.toFixed(1) + ' / ' + s.goalKm + ' ' + T('كم','km'))) + '</div></div>' +
+      '<div class="st-chart-bars" id="st-week-chart-bars"></div>';
+
+    bindGoalChips(card);
+    viewRides.insertBefore(card, viewRides.firstChild);
+    renderWeeklyBars(s);
+  }
+
+  function renderWeeklyBars(s) {
+    const host = document.getElementById('st-week-chart-bars');
+    if (!host) return;
+    const todayIdx = new Date().getDay();
+    const arabicShort = isEn() ? ['S','M','T','W','T','F','S'] : ['ح', 'ن', 'ث', 'ر', 'خ', 'ج', 'س'];
+    const labels = [];
+    for (let i = 6; i >= 0; i--) labels.push(arabicShort[(todayIdx - i + 7) % 7]);
+    const maxVal = Math.max(10, ...s.days);
+    host.innerHTML = s.days.map((v, i) => {
+      const h = Math.max(8, Math.round((v / maxVal) * 76));
+      return '<div class="st-bar-col">' +
+        '<span class="st-mono" style="font-size:9px;color:var(--st-on-surface-muted);">' + (v > 0 ? v.toFixed(0) : '') + '</span>' +
+        '<div class="st-bar-fill ' + (v > 0 ? 'has-data' : '') + '" style="height:' + h + 'px;"></div>' +
+        '<span style="font-size:10px;font-weight:700;color:var(--st-on-surface-muted);">' + labels[i] + '</span>' +
+      '</div>';
+    }).join('');
+  }
+
+  function refreshStitchStats() {
+    const s = computeRideStats();
+    const circ = 150.8;
+    const arc = document.getElementById('st-week-ring-arc');
+    if (arc) arc.setAttribute('stroke-dashoffset', String((circ - (circ * s.pct) / 100).toFixed(1)));
+    const pct = document.getElementById('st-week-ring-pct');
+    if (pct) pct.textContent = s.pctRaw + '%';
+    const txt = document.getElementById('st-week-ring-text');
+    if (txt) txt.textContent = s.weekKm.toFixed(1) + ' / ' + s.goalKm + ' ' + T('كم','km');
+    const extraTxt = s.extraKm > 0 ? ('+' + s.extraKm.toFixed(1) + ' ' + T('كم فوق الهدف','km above goal')) : '';
+    const ex = document.getElementById('st-week-extra'); if (ex) ex.textContent = extraTxt;
+    const sex = document.getElementById('st-stats-extra');
+    if (sex) sex.textContent = extraTxt || (s.weekKm.toFixed(1) + ' / ' + s.goalKm + ' ' + T('كم','km'));
+    const cnt = document.getElementById('st-home-rides-count');
+    if (cnt) cnt.textContent = s.count + ' ' + T('مدار مسجّل','loops recorded');
+    const pill = document.getElementById('st-stats-week-pill');
+    if (pill) pill.textContent = s.weekKm.toFixed(1) + ' ' + T('كم','km');
+    // relabel localized stitch text (language may have changed)
+    const setT = (id, ar, en) => { const el = document.getElementById(id); if (el) el.textContent = T(ar, en); };
+    setT('st-week-goal-label','الهدف الأسبوعي','Weekly goal');
+    setT('st-goal-choose-label','اختر هدفك','Choose your goal');
+    setT('st-home-rides-link','رحلاتي ←','My rides →');
+    setT('st-stats-kicker','الإحصائيات الأسبوعية','Weekly stats');
+    setT('st-stats-title','نشاط الأسبوع وأرقامك القياسية','This week and your records');
+    setT('st-stats-goal-label','الهدف الأسبوعي — اختر هدفك','Weekly goal — choose yours');
+    setT('st-pr-total-label','الإجمالي','Total');
+    setT('st-pr-longest-label','أطول رحلة','Longest ride');
+    setT('st-pr-count-label','الرحلات','Rides');
+    setT('st-pr-count-unit','مدار','loops');
+    setT('st-theme-title','مظهر مدار','Madar appearance');
+    setT('st-theme-sub','اختر مظهر التطبيق','Choose the app appearance');
+    setT('st-theme-stealth-label','المدار الداكن','Dark Orbit');
+    setT('st-theme-solar-label','المدار الشمسي','Solar Orbit');
+    setT('st-theme-oled-label','أسود OLED','OLED Black');
+    document.querySelectorAll('.st-km-unit').forEach(el => { el.textContent = T('كم','km'); });
+    document.querySelectorAll('.st-goal-chip').forEach(btn => {
+      const active = Number(btn.getAttribute('data-goal')) === s.goalKm;
+      btn.setAttribute('aria-pressed', String(active));
+      btn.style.background = active ? 'var(--st-primary)' : 'transparent';
+      btn.style.color = active ? '#0B0E13' : 'var(--st-on-surface)';
+      btn.textContent = btn.getAttribute('data-goal') + ' ' + T('كم','km');
+    });
+    bindGoalChips(document);
+    const pTot = document.getElementById('st-pr-total');
+    if (pTot) pTot.textContent = s.totalKm.toFixed(1);
+    const pLon = document.getElementById('st-pr-longest');
+    if (pLon) pLon.textContent = s.longestKm.toFixed(1);
+    const pCnt = document.getElementById('st-pr-count');
+    if (pCnt) pCnt.textContent = String(s.count);
+    renderWeeklyBars(s);
+  }
+  window.refreshMadarStitchStats = refreshStitchStats;
+
+  function injectThemeSwitcher() {
+    const viewSettings = document.getElementById('view-settings');
+    if (!viewSettings || document.getElementById('stitch-theme-card')) return;
+    const card = document.createElement('div');
+    card.id = 'stitch-theme-card';
+    card.style.cssText = 'padding:16px;margin-bottom:12px;';
+    card.innerHTML =
+      '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">' +
+        '<div>' +
+          '<div id="st-theme-title" style="font-size:14px;font-weight:900;color:var(--st-on-surface);">' + T('مظهر مدار','Madar appearance') + '</div>' +
+          '<div id="st-theme-sub" style="font-size:11px;color:var(--st-on-surface-muted);">' + T('اختر مظهر التطبيق','Choose the app appearance') + '</div>' +
+        '</div>' +
+      '</div>' +
+      '<div class="st-theme-grid">' +
+        '<button type="button" class="st-theme-btn" data-theme="stealth">' +
+          '<span class="st-swatch" style="background:linear-gradient(90deg,#0B0E13 40%,#00E3FD 70%,#C0F500 100%);"></span>' +
+          '<span id="st-theme-stealth-label">' + T('المدار الداكن','Dark Orbit') + '</span>' +
+        '</button>' +
+        '<button type="button" class="st-theme-btn" data-theme="solar">' +
+          '<span class="st-swatch" style="background:linear-gradient(90deg,#0E131C 40%,#38BDF8 70%,#FF7A45 100%);"></span>' +
+          '<span id="st-theme-solar-label">' + T('المدار الشمسي','Solar Orbit') + '</span>' +
+        '</button>' +
+        '<button type="button" class="st-theme-btn" data-theme="oled">' +
+          '<span class="st-swatch" style="background:linear-gradient(90deg,#000000 55%,#00E3FD 80%,#C0F500 100%);"></span>' +
+          '<span id="st-theme-oled-label">' + T('أسود OLED','OLED Black') + '</span>' +
+        '</button>' +
+      '</div>';
+
+    card.querySelectorAll('.st-theme-btn').forEach(btn => {
+      btn.addEventListener('click', () => applyStitchTheme(btn.getAttribute('data-theme'), true));
+    });
+    const host = viewSettings.firstElementChild || viewSettings;
+    host.insertBefore(card, host.firstChild);
+  }
+
+  function syncVersionBadge() {
+    const lbl = document.getElementById('app-version-label');
+    if (!lbl) return;
+    try {
+      if (window.AndroidBleBridge && typeof window.AndroidBleBridge.getAppVersion === 'function') {
+        const v = String(window.AndroidBleBridge.getAppVersion() || '').trim();
+        if (v) { lbl.textContent = 'v' + v; return; }
+      }
+    } catch (_) {}
+    lbl.textContent = 'v8.6.98';
+  }
+
+  function boot() {
+    let saved = 'stealth';
+    try {
+      const s = localStorage.getItem(THEME_KEY);
+      if (s && THEME_META[s]) saved = s;
+      else if (localStorage.getItem('cycling_loop_night') === '1') saved = 'oled';
+    } catch (_) {}
+
+    upgradeHeader();
+    upgradeHomeDashboard();
+    upgradeLiveRideHud();
+    upgradeRidesAndStats();
+    injectThemeSwitcher();
+    applyStitchTheme(saved, false);
+    syncVersionBadge();
+
+    // Hook existing night toggle button so it stays in sync with theme cards
+    const onNightToggle = () => {
+      setTimeout(() => {
+        const theme = document.body.getAttribute('data-madar-theme');
+        const nightOn = (typeof state !== 'undefined' && state) ? !!state.nightMode
+          : document.body.classList.contains('oled-black');
+        if (!nightOn && theme === 'oled') {
+          // Night button must exit OLED theme too.
+          applyStitchTheme('stealth', true);
+          document.body.classList.remove('oled-black');
+        } else if (nightOn) {
+          document.body.classList.add('oled-black');
+        } else if (theme !== 'oled') {
+          document.body.classList.remove('oled-black');
+        }
+      }, 60);
+    };
+    document.getElementById('btn-night-toggle')?.addEventListener('click', onNightToggle);
+    document.getElementById('btn-night-toggle-fs')?.addEventListener('click', onNightToggle);
+    document.addEventListener('change', (e) => {
+      if (e.target && e.target.id === 'madar-lang-select') setTimeout(refreshStitchStats, 80);
+    });
+
+    // Keep stats fresh when switching to home or rides
+    const origSwitch = window.switchMainNav;
+    if (typeof origSwitch === 'function') {
+      window.switchMainNav = function(tabKey) {
+        origSwitch(tabKey);
+        if (tabKey === 'home' || tabKey === 'rides') {
+          setTimeout(refreshStitchStats, 80);
+        }
+      };
+    }
+
+    // Never leave the app looking like an outdated build if Tailwind CDN is slow
+    setTimeout(refreshStitchStats, 1000);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => setTimeout(boot, 50));
+  } else {
+    setTimeout(boot, 50);
+  }
+})();
+
+</script></body>
 </html>
